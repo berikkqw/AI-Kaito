@@ -9,7 +9,7 @@ ColumnLayout {
     readonly property var library:B.musicLibrary
     readonly property var rows:library.filter(function(r){return (section==="favorites"?r.favorite:section==="radio"?r.kind==="radio":r.kind==="file")&&r.title.toLowerCase().indexOf(search.text.toLowerCase())>=0})
     function clock(seconds){return Math.floor(seconds/60)+":"+("0"+Math.floor(seconds%60)).slice(-2)}
-    FileDialog { id:audioFiles;fileMode:FileDialog.OpenFiles;nameFilters:["Audio (*.mp3 *.flac *.wav *.ogg *.opus *.m4a *.aac *.wma)"];onAccepted:win.act("music_import",{urls:selectedFiles.map(function(u){return u.toString()})}) }
+    FileDialog { id:audioFiles;fileMode:FileDialog.OpenFiles;nameFilters:["Audio (*.mp3 *.flac *.wav *.ogg *.opus *.m4a *.aac *.wma)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:win.act("music_import",{urls:selectedFiles.map(function(u){return u.toString()})}) }
     RowLayout { Layout.fillWidth:true;spacing:4
         Repeater { model:[{id:"library",icon:"music",label:"music_library"},{id:"favorites",icon:"heart",label:"music_favorites"},{id:"radio",icon:"radio",label:"music_radio"},{id:"spotify",icon:"link",label:"Spotify"}]
             ActionButton { required property var modelData;symbol:modelData.icon;text:modelData.label==="Spotify"?"Spotify":win.tr(modelData.label);primary:root.section===modelData.id;onClicked:root.section=modelData.id }

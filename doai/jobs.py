@@ -37,6 +37,6 @@ class Job(QRunnable):
             self.signals.done.emit(self.function())
         except ValueError as error:
             key = str(error)
-            self.signals.failed.emit(key if key in {"attachment_large", "attachment_error"} else self.error_key)
+            self.signals.failed.emit(key if key in {"attachment_large", "attachment_error", "voice_clone_sample_length", "voice_clone_sample_silent", "voice_clone_sample_error"} else self.error_key)
         except Exception:
             self.signals.failed.emit(self.error_key)

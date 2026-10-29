@@ -1,5 +1,9 @@
 # Third-party components
 
+Do AI 0.13 includes the OpenVoice V2 conversion model and a subset of the MIT-licensed OpenVoice source (Copyright 2024 MyShell.ai). The original notice is in `voice_engine/vendor/openvoice/LICENSE` and `voice-runtime/engine/vendor/openvoice/LICENSE`. `voice_engine/worker.py` adapts the public OpenVoice spectrogram and conversion procedure. Source commits, model revisions and file hashes are recorded in `voice_engine/sources.json`.
+
+The optional local speech runtime includes Meta's `facebook/mms-tts-kaz`, `facebook/mms-tts-rus` and `facebook/mms-tts-eng` models. These weights are licensed **CC-BY-NC 4.0** (noncommercial use); their original model cards and attribution accompany each model under `voice-runtime/models/`. It also includes Python, CPU PyTorch, Transformers, SciPy, NumPy, SoundFile/libsndfile and their dependencies; license texts remain beside those packages. These model licenses do not change the licenses of the rest of the application.
+
 Do AI 0.11 adapts the Windows panel layout and plan-monitoring approach from the user-supplied Coucou 0.5.5 source archive. Coucou's source is MIT licensed, Copyright (c) 2026 Louis Raillé; its full notice is included in third_party/coucou/LICENSE and in licenses/coucou/LICENSE in the distribution. The reference files were windows/src/core/layout.ts, windows/src/core/plan.ts, windows/src-tauri/src/codex_plan.rs and windows/src/style.css.
 
 Do AI's vector icons, Orbit/Seed/Ribbon/Cat/Ghost/Moth/Nova mascots and animations remain original project assets. Coucou's separately licensed Mochi character, name, appearance, artwork, sounds and animations are not included.

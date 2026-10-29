@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 ScrollView {
     id:root; clip:true; property string section:"general";property var initial: win.s; Component.onCompleted: initial=win.s
+    FileDialog { id:referenceFile;fileMode:FileDialog.OpenFile;nameFilters:["Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aac)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:win.act("voice_reference",{url:selectedFile.toString()}) }
     ColumnLayout { width:root.availableWidth; spacing:6
         Row { spacing:6
             ActionButton { symbol:"settings";iconOnly:false;text:win.tr("general_short");primary:root.section==="general";onClicked:root.section="general" }
@@ -26,11 +28,20 @@ ScrollView {
         RoundedCheck { visible:root.section==="general";id:always; text:win.tr("always_pill"); checked:root.initial.alwaysShow }
         RoundedCheck { visible:root.section==="general";id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
         RoundedCheck { visible:root.section==="advanced";id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
+        RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
+        RowLayout { visible:root.section==="voice";Layout.fillWidth:true
+            RoundedCombo { model:[win.tr("voice_system"),win.tr("voice_cloned")];currentIndex:win.s.ttsVoice==="clone"?1:0;enabled:!win.s.cloneBusy;onActivated:win.act("tts_voice",{mode:currentIndex===1?"clone":"system"});Layout.fillWidth:true }
+            ActionButton { symbol:"folder";text:win.tr("voice_choose_sample");enabled:!win.s.voiceImporting;onClicked:referenceFile.open() }
+            ActionButton { symbol:win.s.cloneBusy?"stop":"play";text:win.tr(win.s.cloneBusy?"stop":"voice_test");enabled:!win.s.voiceImporting;onClicked:win.act(win.s.cloneBusy?"voice_stop":"voice_preview") }
+            ActionButton { symbol:"close";text:win.tr("voice_reset");enabled:win.s.voiceReference;onClicked:win.act("voice_reset") }
+        }
+        Text { visible:root.section==="voice"&&win.s.voiceName.length>0;text:win.s.voiceName;color:win.ink;font.pixelSize:11;elide:Text.ElideRight;Layout.fillWidth:true }
+        Text { visible:root.section==="voice";text:win.tr("voice_clone_hint");color:win.muted;font.pixelSize:10;wrapMode:Text.Wrap;Layout.fillWidth:true }
+        Text { visible:root.section==="voice";text:win.s.voiceImporting?win.tr("working"):!win.s.cloneReady?win.tr("voice_clone_missing"):win.s.voiceStatus?win.tr(win.s.voiceStatus):"";color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:voice; text:win.tr("enable_voice");checked:root.initial.voiceEnabled }
         RoundedCheck { visible:root.section==="voice";id:wake; text:win.tr("wake_by_name")+" · "+root.initial.name;checked:root.initial.wakeEnabled;enabled:voice.checked }
         RoundedCheck { visible:root.section==="voice";id:dictation; text:win.tr("dictation");checked:root.initial.dictationEnabled;enabled:voice.checked }
         RoundedCombo { visible:root.section==="voice";id:dictationKey;model:["Right Ctrl","Right Alt","F8","F9"];currentIndex:model.indexOf(root.initial.dictationKey);enabled:dictation.checked }
-        RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:root.initial.speakAnswers }
         ActionButton { visible:root.section==="voice";text:win.tr("notetaker");onClicked:win.act("notetaker") }
         ActionButton { visible:root.section==="ai";text:win.tr("tab_agents");onClicked:win.act("agents") }
         ActionButton { visible:root.section==="general";text:win.tr("skins");onClicked:win.act("addons") }

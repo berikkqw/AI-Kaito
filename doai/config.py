@@ -35,6 +35,9 @@ class Config:
     save_history: bool = False
     notifications: bool = True
     speak_answers: bool = False
+    tts_voice: str = 'system'
+    voice_reference: str = ''
+    voice_name: str = ''
     wake_word_enabled: bool = False
     always_on_top: bool = True
     camera_docked: bool = False
@@ -86,6 +89,10 @@ def load_config(path: Path | None = None) -> Config:
             if key in Config.__dataclass_fields__ and type(value) is type(getattr(defaults, key)):
                 setattr(defaults, key, value)
         defaults.name = defaults.name.strip()[:24]
+        defaults.tts_voice=defaults.tts_voice if defaults.tts_voice in ('system','clone') else 'system'
+        if not re.fullmatch(r'[a-f0-9]{24}\.wav',defaults.voice_reference):defaults.voice_reference=''
+        defaults.voice_name=defaults.voice_name[:48]
+        if not defaults.voice_reference:defaults.tts_voice='system'
         defaults.provider = defaults.provider if defaults.provider in {'ollama', 'anthropic', 'demo'} else 'ollama'
         if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_model):
             defaults.local_model = 'qwen3:4b-local'

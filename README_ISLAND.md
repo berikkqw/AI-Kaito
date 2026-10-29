@@ -1,3 +1,21 @@
+# Do AI Island 0.13.0
+
+Run `dist/voice-013/DoAI/DoAI.exe` with its entire folder, including `voice-runtime`. Quit older releases first. This version includes the top dock, native music and vector skins described below.
+
+## Local voice cloning
+
+Settings → Voice → folder selects a local WAV, MP3, FLAC, Ogg, M4A or AAC recording. Use clear speech from one person without music, ideally 5–30 seconds. Import retains up to 30 seconds as a mono WAV in the local Do AI data folder; the original file is unchanged. Clips shorter than 3 seconds, silence, network URLs and files over 64 MB are rejected. Selecting a sample enables **My voice** and reading answers aloud. Play previews it; Stop or Escape cancels inference and playback; the × button restores Windows speech. Wake acknowledgements use the selected voice too. This is generated speech with a similar vocal tone, not a guarantee of an exact reproduction.
+
+The offline pipeline uses Meta MMS-TTS models for Kazakh, Russian and English, then OpenVoice V2 to convert the synthesized tone using the chosen sample. It requires no API key and sends neither text nor reference recordings to a service. A separate portable Python process uses two CPU threads; model imports and inference never execute in the UI process. Audio is delivered in bounded chunks. The helper keeps models warm between nearby requests and releases them after two idle minutes. Cancellation terminates only that helper. A cold start takes longer than later utterances. The mouth animation follows actual audio playback rather than model loading.
+
+Source models are pinned in `voice_engine/sources.json`. `python tools/build_voice_runtime.py` builds the optional runtime using public downloads; `build/island.ps1` copies an existing runtime into the distribution. Runtime inference is forced offline and uses local model paths. OpenVoice is MIT licensed. Meta MMS weights are **CC-BY-NC 4.0**, so this bundled speech model combination is for noncommercial use; retain their model cards and licenses when sharing the build. Python and dependency notices remain in the runtime and its package metadata. Windows speech remains available without the extra model runtime.
+
+Validation: 134 automated test cases pass across isolated groups; the legacy widget startup check needs its isolated retry as noted below. Normal and 2× QML checks pass. Real offline synthesis and tone conversion generated WAV files in all three languages using a synthetic test reference. Short warm-process samples took 5.64 seconds for Kazakh, 3.72 for Russian and 3.84 for English on this machine. A muted playback test exercises loading/speaking/idle transitions and immediate cancellation while the UI event loop continues. Local Whisper-base transcription recovered the English and Russian test sentences; its Kazakh transcript was unreliable, so Kazakh pronunciation quality still needs listening evaluation with the chosen reference. No real person's recording was used in these tests.
+
+The packaged 0.13.0 executable passes native GUI startup, offline speech recognition, music playback, and real offline cloned speech playback/cancellation checks. The voice helper clears the DLL search directory inherited from the frozen parent so its scientific libraries load from its own runtime. File choosers hold the panel open until selection or cancellation. All packaged UI files and pinned voice-model/vendor hashes are checked against the verified source.
+
+---
+
 # Do AI Island 0.12.0
 
 Run `dist/docked-012/DoAI/DoAI.exe` with its entire folder. Quit older Do AI versions first. Two older releases were observed running together during development. New 0.12 launches share one instance per user data directory and reveal the existing window on repeat launch.

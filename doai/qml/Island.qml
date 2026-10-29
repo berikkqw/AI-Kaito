@@ -25,6 +25,8 @@ ApplicationWindow {
     property bool focusPending:false
     property bool menuOpen:false
     property bool languageOpen:false
+    property bool dialogOpen:false
+    onDialogOpenChanged:updateFormFocus()
     onSChanged: {
         var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
         var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
@@ -34,6 +36,7 @@ ApplicationWindow {
     palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
     function tr(k){s.language;return B.text(k)}
     function act(k,data){B.action(k,data?JSON.stringify(data):"")}
+    function updateFormFocus(){act("form_active",{active:dialogOpen||(activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.cursorPosition==="number"&&!activeFocusItem.readOnly)})}
     function languageName(code){return ({kk:"Қазақша",en:"English",ru:"Русский"})[code]}
     function maskNow(){if(!maskFrame.running)maskFrame.start()}
     function sendDraft(){if(draftText.trim().length&&!s.busy){act("send",{text:draftText});draftText=""}}
@@ -46,7 +49,7 @@ ApplicationWindow {
         for(var key in icons)if(label===tr(key))return icons[key];return "more"
     }
 
-    onActiveFocusItemChanged:act("form_active",{active:activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.cursorPosition==="number"&&!activeFocusItem.readOnly})
+    onActiveFocusItemChanged:updateFormFocus()
     Timer { id:maskFrame;interval:16;running:true;onTriggered:B.mask(island.x,island.y,island.width,island.height,island.radius) }
     onClosing:function(close){close.accepted=false;act("hide")}
     Shortcut { sequence:"Escape";onActivated:act("collapse") }
@@ -57,7 +60,7 @@ ApplicationWindow {
     Shortcut { sequence:"Ctrl+P";onActivated:act("pin") }
     Shortcut { sequence:"Ctrl+K";onActivated:act("clear_chat") }
     Connections { target:B;function onFocusInput(){win.focusComposer()} function onReviewText(text){win.draftText=text;win.focusPending=true;if(win.chatEditor)win.chatEditor.forceActiveFocus()} }
-    FileDialog { id:files;fileMode:FileDialog.OpenFile;onAccepted:act("attach",{url:selectedFile.toString()}) }
+    FileDialog { id:files;fileMode:FileDialog.OpenFile;onVisibleChanged:win.dialogOpen=visible;onAccepted:act("attach",{url:selectedFile.toString()}) }
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
         y:0

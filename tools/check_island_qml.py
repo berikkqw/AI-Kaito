@@ -31,6 +31,10 @@ assert not window.mask().isEmpty(),'Initial input mask was not applied'
 assert not window.mask().contains(QPoint(0,0)),'Transparent corner captures clicks'
 bridge.pool.waitForDone(5000);app.processEvents()
 bridge.clock.stop()
+window.setProperty('dialogOpen',True);app.processEvents()
+assert bridge.form_active,'File chooser must prevent the panel from auto-hiding'
+window.setProperty('dialogOpen',False);app.processEvents()
+assert not bridge.form_active,'Closing the file chooser must release the auto-hide hold'
 header_pixels=[]
 def snapshot():
     image=window.grabWindow()
