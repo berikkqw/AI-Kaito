@@ -1,3 +1,25 @@
+# Do AI Island 0.12.0
+
+Run `dist/docked-012/DoAI/DoAI.exe` with its entire folder. Quit older Do AI versions first. Two older releases were observed running together during development. New 0.12 launches share one instance per user data directory and reveal the existing window on repeat launch.
+
+## Top dock, motion and music
+
+The island is flush with the monitor's top center under the camera. Its upper corners are square and only its lower corners are rounded. The native mouse region follows that shape; redundant updates are cached and coalesced to one per frame. The menu and dock are icons with hover labels. The chat, quota details and essential forms retain readable text.
+
+Streaming text notifications are batched every 50 ms. The full conversation is no longer copied through the global QML state; the existing incremental list model carries messages. Hidden idle ticks do not rebuild the UI, animation preferences are cached, and hidden skin previews stop animating. Cat, Ghost, Moth and Nova join Orbit, Seed and Ribbon as original vector skins.
+
+The music page plays user-selected MP3, FLAC, WAV, Ogg, Opus, M4A, AAC and WMA files through Qt Multimedia (codec availability varies). It has a local persistent library, favorites, search, queue, shuffle, repeat, seeking and volume. Removing a library item never deletes the file. SomaFM's Groove Salad, Drone Zone and Indie Pop Rocks use the broadcaster's [public external-player playlists](https://somafm.com/listen/), fetched only when Play is pressed. No radio music is bundled or downloaded to the library. The audio engine loads on first playback; its progress updates are separate from the main interface.
+
+Spotify Free remains available through the official web player. Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/reference) requires Premium for full in-app playback. This release does not claim a QR account connection or synchronize Spotify liked tracks. Its Favorites list belongs to Do AI. No Spotify credentials or browser sessions are read.
+
+Validation: all 127 automated test cases passed across isolated groups. The legacy widget startup check exceeded its 20-second subprocess deadline in a grouped run; its isolated retry passed in 6.2 seconds. Audio-backend tests run in their own subprocess so Qt widget and multimedia lifecycles remain separate. Normal and 2× QML checks cover all pages, three languages, seven skins, music sections, chat drafts, Enter-to-send, approval states and the two-corner input mask. Muted local audio passed play/pause/resume/seek checks; a live SomaFM stream played and advanced without errors.
+
+On this machine, the compact idle sample fell from 2.73% to 1.56% of one CPU core; the hidden sample fell from 0.58% to 0.39%. An eight-transition run recorded a 7.04 ms median frame interval, 16.69 ms at the 95th percentile and a 37.51 ms maximum (271 intervals, one over 33 ms). These are local measurements, not a guarantee of identical performance on other hardware. Screenshots use synthetic quota values for layout checks.
+
+The packaged 0.12.0 executable passes GUI startup, offline speech recognition and muted music playback checks. QML loads with zero warnings; all 38 packaged UI/language files match source. The offline voice model, native audio backend, relay, quota adapters and supplied licenses are included.
+
+---
+
 # Do AI Island 0.11.0
 
 Run `dist/island-011/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/`, `relay/` and `licenses/`. Existing settings, notes and local AI models are retained.

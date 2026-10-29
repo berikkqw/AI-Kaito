@@ -28,14 +28,14 @@ ApplicationWindow {
     onSChanged: {
         var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
         var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
-        if(s.level===0)input.focus=false
+        if(s.level===0){input.focus=false;menuOpen=false;languageOpen=false}
     }
     background:null
     palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
     function tr(k){s.language;return B.text(k)}
     function act(k,data){B.action(k,data?JSON.stringify(data):"")}
     function languageName(code){return ({kk:"Қазақша",en:"English",ru:"Русский"})[code]}
-    function maskNow(){B.mask(island.x,island.y,island.width,island.height,island.radius)}
+    function maskNow(){if(!maskFrame.running)maskFrame.start()}
     function sendDraft(){if(draftText.trim().length&&!s.busy){act("send",{text:draftText});draftText=""}}
     function focusComposer(){if(s.level<2)input.forceActiveFocus();else {focusPending=true;act("tab",{tab:"chat"});if(chatEditor){chatEditor.forceActiveFocus();focusPending=false}}}
     function agentSymbol(a){return a.catalogId==="codex"?"hexagon":a.id==="ollama"?"home":a.id==="claude_cli"?"claude":a.catalogId==="gemini"?"spark":"agents"}
@@ -46,8 +46,8 @@ ApplicationWindow {
         for(var key in icons)if(label===tr(key))return icons[key];return "more"
     }
 
-    onActiveFocusItemChanged:act("form_active",{active:activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.text==="string"})
-    Timer { interval:1;running:true;onTriggered:win.maskNow() }
+    onActiveFocusItemChanged:act("form_active",{active:activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.cursorPosition==="number"&&!activeFocusItem.readOnly})
+    Timer { id:maskFrame;interval:16;running:true;onTriggered:B.mask(island.x,island.y,island.width,island.height,island.radius) }
     onClosing:function(close){close.accepted=false;act("hide")}
     Shortcut { sequence:"Escape";onActivated:act("collapse") }
     Shortcut { sequence:"Ctrl+Return";onActivated:win.sendDraft() }
@@ -60,17 +60,17 @@ ApplicationWindow {
     FileDialog { id:files;fileMode:FileDialog.OpenFile;onAccepted:act("attach",{url:selectedFile.toString()}) }
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
-        y:s.level===0?1:6
+        y:0
         width:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-        height:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messages.length*20):300)
-        radius:s.level===0?15:s.level===1?22:24;color:surface;antialiasing:true
+        height:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
         layer.enabled:true;clip:true
-        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:parent.radius-1.5;color:"transparent";border.color:line;border.width:1;antialiasing:true }
+        Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { duration:s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
-        Behavior on radius { NumberAnimation { duration:s.reduceMotion?0:240 } }
-        Behavior on y { NumberAnimation { duration:s.reduceMotion?0:240 } }
+
+
         Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0;skin:s.skin;animate:false;mood:s.mood }
         TapHandler { enabled:s.level===0;onTapped:act("expand") }
         Rectangle { visible:s.level===0&&s.wakeListening;x:parent.width-9;y:8;width:3;height:3;radius:2;color:ink }
@@ -79,7 +79,7 @@ ApplicationWindow {
             id:pill;layer.enabled:true;visible:s.level===1;x:10;width:parent.width-20;height:44
             Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:s.mood;gazeX:s.gazeX;gazeY:s.gazeY;animate:!s.reduceMotion
                 TapHandler { onTapped:act("expand") }
-                DragHandler { target:null;property real startY:0;onActiveChanged:{if(active)startY=win.y;else act("dock",{y:win.y})} onTranslationChanged:if(active)win.y=Math.max(Screen.virtualY,startY+translation.y) }
+                DragHandler { target:null;onActiveChanged:if(!active&&translation.y< -8)act("hide") }
             }
             TextField { id:input;x:38;y:6;width:parent.width-68;height:32;text:win.draftText;onTextChanged:win.draftText=text;color:ink;placeholderText:activeFocus?tr("ask_short"):"Do AI";placeholderTextColor:muted;background:null;font.pixelSize:12;readOnly:s.busy;onAccepted:win.sendDraft();onActiveFocusChanged:act("input_active",{active:activeFocus&&text.length>0}) }
             ActionButton { x:parent.width-28;y:8;width:28;height:28;symbol:input.text.length?"paperclip":input.activeFocus?"mic":"down";text:tr(input.text.length?"attach":input.activeFocus?"voice":"open");onClicked:{if(input.text.length)files.open();else if(input.activeFocus)act("voice");else act("expand")} }
@@ -111,7 +111,7 @@ ApplicationWindow {
                 Flickable { id:dockView;layer.enabled:true;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;required property int index;iconOnly:!primary;height:24;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
                                 Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
                             }
                         }
@@ -119,10 +119,10 @@ ApplicationWindow {
                     }
                 }
             }
-            Rectangle { visible:win.menuOpen;z:30;x:10;y:38;width:parent.width-20;height:150;color:raised;radius:18;border.color:line
-                Grid { anchors.centerIn:parent;columns:2;spacing:7
+            Rectangle { visible:win.menuOpen;z:30;x:10;y:38;width:208;height:110;color:raised;radius:18;border.color:line
+                Grid { anchors.centerIn:parent;columns:4;spacing:8
                     Repeater { model:["settings","addons","screen_vision","permissions","audit","clear_chat","hide","quit"]
-                        ActionButton { required property string modelData;iconOnly:false;width:200;text:tr(modelData);onClicked:{win.menuOpen=false;act(modelData)} }
+                        ActionButton { required property string modelData;iconOnly:true;width:40;height:40;text:tr(modelData);onClicked:{win.menuOpen=false;act(modelData)} }
                     }
                 }
             }

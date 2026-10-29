@@ -374,5 +374,20 @@
   "added_short": "Added",
   "chat_greeting": "How can I help?",
   "open_on_hover": "Expand on hover",
-  "open_agent": "Open agent"
+  "open_agent": "Open agent",
+  "music_library": "Library",
+  "music_favorites": "Favorites",
+  "music_radio": "Radio",
+  "music_add": "Add music",
+  "music_search": "Search…",
+  "music_select": "Choose a track",
+  "music_empty": "Add songs from your computer with ＋.",
+  "music_no_favorites": "Tap a heart to save a favorite.",
+  "music_remove": "Remove from library",
+  "music_shuffle": "Shuffle",
+  "music_repeat": "Repeat track",
+  "music_error": "Playback failed. Check the file or connection.",
+  "music_missing": "Track file was not found.",
+  "spotify_web": "Spotify web player",
+  "spotify_free_info": "Spotify Free plays in the official web player. Full Spotify playback inside Do AI requires Premium. Favorites here belong to your Do AI library."
 }

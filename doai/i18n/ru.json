@@ -374,5 +374,20 @@
   "added_short": "Добавлен",
   "chat_greeting": "Чем могу помочь?",
   "open_on_hover": "Раскрывать при наведении",
-  "open_agent": "Открыть агента"
+  "open_agent": "Открыть агента",
+  "music_library": "Музыка",
+  "music_favorites": "Избранное",
+  "music_radio": "Радио",
+  "music_add": "Добавить музыку",
+  "music_search": "Поиск…",
+  "music_select": "Выберите трек",
+  "music_empty": "Добавьте музыку с компьютера через ＋.",
+  "music_no_favorites": "Нажмите на сердце, чтобы добавить избранное.",
+  "music_remove": "Убрать из списка",
+  "music_shuffle": "Перемешать",
+  "music_repeat": "Повтор трека",
+  "music_error": "Не удалось воспроизвести. Проверьте файл или интернет.",
+  "music_missing": "Файл трека не найден.",
+  "spotify_web": "Веб-плеер Spotify",
+  "spotify_free_info": "Spotify Free воспроизводит музыку в официальном веб-плеере. Для полного воспроизведения Spotify внутри Do AI нужен Premium. Здесь «Избранное» — библиотека Do AI."
 }

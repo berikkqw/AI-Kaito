@@ -49,6 +49,7 @@ class NativeHotkey(QAbstractNativeEventFilter):
 
 class IslandController(QObject):
     changed = Signal()
+    musicLibraryChanged = Signal()
     focusInput = Signal()
     requestDecision = Signal(object)
     textChunk = Signal(str)
@@ -80,6 +81,10 @@ class IslandController(QObject):
         self.catalog_rows=[];self.catalog_loading=False
         self.codex_usage={};self.plan_loading=False;self.plan_error='';self.plan_attempt=0;self.plan_source='claude'
         self.pinned=False;self.hover_since=None
+        self._mask_geometry=None
+        self.animations_enabled=platform_win.animation_effects()
+        self.stream_update=QTimer(self);self.stream_update.setSingleShot(True);self.stream_update.setInterval(50)
+        self.stream_update.timeout.connect(self.changed.emit)
         self.mail_rows=[];self.mail_unread=0;self.mail_loading=False;self.mail_status=''
         self.mail_model=ListModel(self)
         self.changed.connect(lambda:self.mail_model.sync(self.mail_rows))
@@ -101,6 +106,10 @@ class IslandController(QObject):
         self.media={'available':False,'title':'','artist':'','playing':False,'position':0,'duration':0,'artwork':''}
         self.volume={'value':50,'muted':False}
         self.media_loading=False
+        from .services.music import MusicLibrary,MusicPlayer
+        self.music_library=MusicLibrary(data_dir()/'music.json');self.music_rows=self.music_library.snapshot()
+        self.music_player=MusicPlayer(self);self.music_request=0
+        self.music_player.advance.connect(lambda direction:self.play_music(self.music_player.adjacent(direction)))
         self.recording=False
         self.voice_mode=''
         self.voice_text=''
@@ -169,7 +178,7 @@ class IslandController(QObject):
                     mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
                     mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
                     language=self.config.language, theme=self.config.island_theme,
-                    reduceMotion=self.config.reduce_motion or not platform_win.animation_effects(),
+                    reduceMotion=self.config.reduce_motion or not self.animations_enabled,
                     accessory=self.config.mascot_accessory, mascotColor=self.config.avatar_color,
                     gazeX=self.gaze[0],gazeY=self.gaze[1],startup=self.config.startup,
                     hookTimeout=self.config.hook_timeout,hookAutoPeek=self.config.hook_auto_peek,
@@ -178,7 +187,7 @@ class IslandController(QObject):
                     pending=[dict(id=r['id'],text=r['text']) for r in self.requests.values()],
                     alwaysShow=self.config.always_show_pill, mood=self.mood, busy=self.busy,
                     time=time.strftime('%H:%M'), date=time.strftime('%d.%m.%Y'),
-                    card=self.card_text, error=self.settings_error, messages=self.messages,
+                    card=self.card_text, error=self.settings_error, messageCount=len(self.messages),
                     sessions=self.sessions, inbox=self.inbox, notes=self.notes, approval=self.approval,
                     attachments=self.attachment_names, allowedTools=self.config.allowed_tools,
                     attachmentPreview=self.attachment_preview,
@@ -202,6 +211,30 @@ class IslandController(QObject):
 
     @Property(QObject,constant=True)
     def mailModel(self):return self.mail_model
+
+    @Property(QObject,constant=True)
+    def music(self):return self.music_player
+
+    @Property('QVariantList',notify=musicLibraryChanged)
+    def musicLibrary(self):return self.music_rows
+
+    def music_library_ready(self,rows):
+        self.music_rows=rows;valid={r['id'] for r in rows}
+        self.music_player.queue=[i for i in self.music_player.queue if i in valid]
+        self.musicLibraryChanged.emit()
+
+    def play_music(self,identifier,queue=None):
+        if not identifier:return
+        valid={r['id'] for r in self.music_rows}
+        if identifier not in valid:return
+        if queue is not None:self.music_player.queue=[i for i in queue[:503] if i in valid]
+        if identifier not in self.music_player.queue:self.music_player.queue=[identifier]
+        self.music_request+=1;request=self.music_request;self.music_player.prepare()
+        def ready(result):
+            if request==self.music_request:self.music_player.play(*result)
+        def error(_):
+            if request==self.music_request:self.music_player.failed()
+        self.run_job(lambda:self.music_library.resolve(identifier),ready,'music_error',error)
 
     def agent_cards(self):
         rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
@@ -266,15 +299,21 @@ class IslandController(QObject):
             screen = next((s for s in self.app.screens() if s.name() == self.config.screen_name), self.app.primaryScreen())
             area = screen.geometry()
             self.window.setScreen(screen)
-            y=area.top()+int(self.config.position.get('y',0)*max(0,area.height()-self.window.height()))
-            self.window.setPosition(area.center().x() - self.window.width() // 2,y)
+            self.window.setPosition(area.center().x() - self.window.width() // 2,area.top())
 
     @Slot(float, float, float, float, float)
     def mask(self, x, y, width, height, radius):
         if self.window:
+            geometry=tuple(round(v) for v in (x,y,width,height,radius))
+            if geometry==self._mask_geometry:return
+            self._mask_geometry=geometry
             path = QPainterPath()
-            # Leave the anti-aliased painted edge inside the integer Win32 region.
-            path.addRoundedRect(QRectF(x-1,y-1,width+2,height+2),radius+1,radius+1)
+            # Flush top edge, two rounded bottom corners. Include the painted AA edge.
+            left,top,right,bottom=x-1,y-1,x+width+1,y+height+1
+            r=min(radius+1,width/2,height)
+            path.moveTo(left,top);path.lineTo(right,top);path.lineTo(right,bottom-r)
+            path.quadTo(right,bottom,right-r,bottom);path.lineTo(left+r,bottom)
+            path.quadTo(left,bottom,left,bottom-r);path.closeSubpath()
             self.window.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def tick(self):
@@ -319,14 +358,13 @@ class IslandController(QObject):
                 self.run_job(database.due_reminders,reminders)
             if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
-            if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
             if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
                 elif self.approval.get('id')==request['id']:
                     self.approval['remaining']=int(request['deadline']-now)
-            self.changed.emit()
+            if self.level>0 or self.approval:self.changed.emit()
 
     def wake(self, focus=True):
         if focus:self.wake_paused=False
@@ -389,7 +427,7 @@ class IslandController(QObject):
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
                 self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='skin':
-            if data.get('skin') in ('orbit','seed','ribbon'):
+            if data.get('skin') in ('orbit','seed','ribbon','cat','ghost','moth','nova'):
                 self.config.mascot_skin=data['skin'];self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='select_agent' and not self.busy:
             if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
@@ -427,8 +465,24 @@ class IslandController(QObject):
                 save_config(self.config)
             self.run_job(forget_mail,lambda _:None)
         elif name=='spotify':
-            self.config.music_enabled=True;self.config.music_source='spotify'
-            self.run_job(lambda:save_config(self.config),lambda _:None);self.run_job(platform_win.open_spotify,lambda _:self.refresh_media(),'spotify_missing')
+            import webbrowser
+            self.run_job(lambda:webbrowser.open('https://open.spotify.com/'),lambda _:None)
+        elif name=='music_import':
+            self.run_job(lambda:self.music_library.add(data.get('urls',[])),self.music_library_ready,'music_error')
+        elif name=='music_favorite':
+            self.run_job(lambda:self.music_library.favorite(data.get('id')),self.music_library_ready,'music_error')
+        elif name=='music_remove':
+            if self.music_player.row.get('id')==data.get('id'):
+                self.music_request+=1;self.music_player.command('stop')
+                self.music_player.row={};self.music_player.changed.emit()
+            self.run_job(lambda:self.music_library.remove(data.get('id')),self.music_library_ready,'music_error')
+        elif name=='music_play':self.play_music(data.get('id'),data.get('queue'))
+        elif name=='music_control':
+            action=data.get('action')
+            if action in ('next','previous'):self.play_music(self.music_player.adjacent(1 if action=='next' else -1))
+            else:
+                if action=='stop':self.music_request+=1
+                self.music_player.command(action,data.get('value',0))
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
@@ -444,12 +498,7 @@ class IslandController(QObject):
             self.level, self.page = 0, '';self.pinned=False
             if self.window:self.window.setY(self.window.screen().geometry().top())
         elif name == 'dock' and self.window:
-            area=self.window.screen().geometry()
-            y=max(area.top(),min(int(data.get('y',area.top())),area.bottom()-self.window.height()))
-            self.window.setY(y)
-            self.config.position={'x':0.5,'y':(y-area.top())/max(1,area.height()-self.window.height())}
-            self.run_job(lambda:save_config(self.config),lambda _:None)
-            if y-area.top()<40:self.action('hide')
+            self.place();self.action('hide')
         elif name == 'tab':
             self.tab, self.page, self.level = data['tab'], '', 3
         elif name == 'settings':
@@ -1041,7 +1090,7 @@ class IslandController(QObject):
     def append_token(self,token):
         if self.messages and self.messages[-1]['role']=='assistant':
             self.messages[-1]['text']+=token
-            self.changed.emit()
+            if not self.stream_update.isActive():self.stream_update.start()
 
     def send(self,text):
         text=str(text).strip()
@@ -1125,6 +1174,7 @@ class IslandController(QObject):
 
     def shutdown(self):
         if self.window:self.window.hide()
+        self.music_request+=1;self.music_player.close();self.stream_update.stop()
         self.cancelled.set()
         self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
         if hasattr(self,'speech'):self.speech.stop()
@@ -1141,12 +1191,19 @@ class IslandController(QObject):
 
 
 def main():
+    if '--music-smoke-test' in sys.argv:
+        from .services.music import smoke_test
+        return smoke_test()
     if '--legacy' in sys.argv or '--voice-smoke-test' in sys.argv:
         from .app import main as legacy
         return legacy()
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
+    if '--smoke-test' not in sys.argv:
+        from .services.instance import InstanceGuard
+        instance=InstanceGuard(data_dir(),app)
+        if not instance.acquire(lambda:bridge.wake()):return 0
     from PySide6.QtQuickControls2 import QQuickStyle
     QQuickStyle.setStyle('Basic')
     engine = QQmlApplicationEngine()

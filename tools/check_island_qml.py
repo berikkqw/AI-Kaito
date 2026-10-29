@@ -41,7 +41,9 @@ def snapshot():
         chrome=sum(image.pixelColor(px,py).red()>100 for px in range(round((x+w-135)*ratio),round((x+w-10)*ratio)) for py in range(round((y+7)*ratio),round((y+32)*ratio)))
         assert chrome>40*ratio*ratio,f'Missing header controls on {bridge.page or bridge.tab}: {chrome}'
         # Assert the shell survives every clipped page and language transition.
-        for px,py in ((x+w/2,y+2),(x+2,y+h/2),(x+w-2,y+h/2),(x+w/2,y+h-2)):
+        assert window.y()==window.screen().geometry().top(),'Island is not flush with the monitor top'
+        assert window.mask().contains(QPoint(round(x+2),round(y+2))),'Square top corner is missing'
+        for px,py in ((x+2,y+h/2),(x+w-2,y+h/2),(x+w/2,y+h-2)):
             ix,iy=round(px*ratio),round(py*ratio)
             assert any(image.pixelColor(ix+dx,iy+dy).red()>10 for dx in (-1,0,1) for dy in (-1,0,1)),f'Missing shell on {bridge.page or bridge.tab}'
     return image
@@ -63,11 +65,15 @@ for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','
         assert round(surface.property('width'))==520 and round(surface.property('height'))==310
         corner_image=snapshot();ratio=window.devicePixelRatio()
         x,y,r=surface.property('x'),surface.property('y'),surface.property('radius')
-        # The white top-left arc must stay continuous inside the native input mask.
-        for angle in range(180,271,3):
+        # Bottom-left arc remains continuous; both top corners are square and flush.
+        for angle in range(90,181,3):
             px=round((x+r+(r-2)*math.cos(math.radians(angle)))*ratio)
-            py=round((y+r+(r-2)*math.sin(math.radians(angle)))*ratio)
+            py=round((y+surface.property('height')-r+(r-2)*math.sin(math.radians(angle)))*ratio)
             assert any(corner_image.pixelColor(px+dx,py+dy).red()>10 for dx in (-1,0,1) for dy in (-1,0,1)),f'Clipped corner at {angle} degrees'
+    if tab=='music':
+        music=next(item for item in window.findChildren(QObject) if item.property('section')=='library')
+        for section in ('radio','favorites','spotify'):
+            music.setProperty('section',section);QTest.qWait(300);snapshot().save(str(out/('music-'+section+'.png')))
     if tab=='agents':
         form=next(item for item in window.findChildren(QObject) if item.property('adding') is not None)
         form.setProperty('adding',True);QTest.qWait(650)
@@ -91,6 +97,9 @@ for page in ('catalog','settings','permissions','volume','hooks','onboarding','n
             settings.setProperty('section',section);QTest.qWait(350)
             snapshot().save(str(out/('settings-'+section+'.png')))
         settings.setProperty('section','general')
+for skin in ('orbit','seed','ribbon','cat','ghost','moth','nova'):
+    bridge.config.mascot_skin=skin;bridge.page='';bridge.tab='home';bridge.changed.emit();QTest.qWait(300)
+    snapshot().save(str(out/('skin-'+skin+'.png')))
 window.setProperty('languageOpen',True);QTest.qWait(350)
 snapshot().save(str(out/'languages.png'));window.setProperty('languageOpen',False)
 for language in ('kk','en','ru'):

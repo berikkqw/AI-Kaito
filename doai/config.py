@@ -102,7 +102,7 @@ def load_config(path: Path | None = None) -> Config:
         from .services.agent_catalog import CATALOG
         valid_catalog={r[0] for r in CATALOG}
         defaults.catalog_agents=list(dict.fromkeys(v for v in defaults.catalog_agents if isinstance(v,str) and v in valid_catalog))
-        defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in ('orbit','seed','ribbon') else 'orbit'
+        defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in ('orbit','seed','ribbon','cat','ghost','moth','nova') else 'orbit'
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
             defaults.avatar_color = "#FFFFFF"
         defaults.allowed_tools = [v for v in defaults.allowed_tools if isinstance(v, str)]

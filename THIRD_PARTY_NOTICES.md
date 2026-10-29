@@ -2,7 +2,7 @@
 
 Do AI 0.11 adapts the Windows panel layout and plan-monitoring approach from the user-supplied Coucou 0.5.5 source archive. Coucou's source is MIT licensed, Copyright (c) 2026 Louis Raillé; its full notice is included in third_party/coucou/LICENSE and in licenses/coucou/LICENSE in the distribution. The reference files were windows/src/core/layout.ts, windows/src/core/plan.ts, windows/src-tauri/src/codex_plan.rs and windows/src/style.css.
 
-Do AI's vector icons, Orbit/Seed/Ribbon mascots and animations remain original project assets. Coucou's separately licensed Mochi character, name, appearance, artwork, sounds and animations are not included.
+Do AI's vector icons, Orbit/Seed/Ribbon/Cat/Ghost/Moth/Nova mascots and animations remain original project assets. Coucou's separately licensed Mochi character, name, appearance, artwork, sounds and animations are not included.
 
 The Windows build includes Python, Qt/PySide6 and Shiboken, Anthropic's Python SDK, keyring, NumPy, faster-whisper, CTranslate2, PyAV/FFmpeg, ONNX Runtime, sounddevice/PortAudio, Hugging Face client libraries, pycaw/comtypes, PyWinRT, psutil and their dependencies. Each remains under its own upstream license.
 
@@ -11,3 +11,5 @@ Wheel-supplied license texts and a version/license inventory are included in `li
 Qt libraries are dynamically linked and remain separate in `_internal/`. Keep the supplied Qt notices with the distribution. Windows Segoe UI fonts are used from the operating system and are not redistributed. The optional Whisper model is supplied separately in `models/whisper-base`; retain its upstream model license when distributing it. Ollama and its models are separate installations.
 
 This project has no affiliation with Anthropic, Microsoft, Qt or Coucou. The unsigned local executable is a development build, not an authenticated public release.
+
+The optional internet radio entries link to public SomaFM playlists for external media players. Do AI does not bundle their broadcasts or artwork; streams are requested only on Play. Station names identify their respective broadcaster.

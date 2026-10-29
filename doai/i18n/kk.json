@@ -374,5 +374,20 @@
   "added_short": "Қосылды",
   "chat_greeting": "Қалай көмектесейін?",
   "open_on_hover": "Меңзерді апарғанда ашу",
-  "open_agent": "Агентті ашу"
+  "open_agent": "Агентті ашу",
+  "music_library": "Әндер",
+  "music_favorites": "Ұнағандар",
+  "music_radio": "Радио",
+  "music_add": "Ән қосу",
+  "music_search": "Іздеу…",
+  "music_select": "Ән таңдаңыз",
+  "music_empty": "＋ арқылы компьютердегі әндерді қосыңыз.",
+  "music_no_favorites": "Ұнаған әнді жүрекшеге басып сақтаңыз.",
+  "music_remove": "Тізімнен алып тастау",
+  "music_shuffle": "Араластыру",
+  "music_repeat": "Әнді қайталау",
+  "music_error": "Ойнату мүмкін болмады. Файлды немесе интернетті тексеріңіз.",
+  "music_missing": "Ән файлы табылмады.",
+  "spotify_web": "Spotify веб-плеері",
+  "spotify_free_info": "Spotify Free әндері ресми веб-плеерде ойнатылады. Do AI ішіндегі толық Spotify ойнатуы Premium талап етеді. Мұндағы «Ұнағандар» — Do AI тізімі."
 }
