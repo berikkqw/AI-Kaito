@@ -1,0 +1,68 @@
+"""Opt-in offline voice workers. Dictation audio never leaves RAM."""
+import re
+import time
+import tempfile
+import wave
+from pathlib import Path
+from threading import Event
+from .. import platform_win,local_voice
+from ..config import data_dir
+
+
+def wake_phrase(text,name):
+    pattern=r'^\s*(?:ok|okay|ок|окей)\s+'+re.escape(name.strip())+r'(?:\s*[,!:]\s*|\s+|$)(.*)$'
+    match=re.match(pattern,text,re.I|re.S)
+    return match.group(1).strip() if match else None
+
+
+def wait_for_phrase(name,language,cancelled):
+    while not cancelled.is_set():
+        value=platform_win.recognize_speech(language,cancelled)
+        command=wake_phrase(value,name)
+        if command is not None:return command
+    return None
+
+
+def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,system=False):
+    import numpy as np
+    import sounddevice as sd
+    from contextlib import nullcontext
+    chunks=[];path=None;writer=None
+    if meeting:
+        directory=data_dir()/'recording-temp';directory.mkdir(exist_ok=True)
+        handle=tempfile.NamedTemporaryFile(suffix='.wav',dir=directory,delete=False);path=Path(handle.name);handle.close()
+        writer=wave.open(str(path),'wb');writer.setnchannels(1);writer.setsampwidth(2);writer.setframerate(16000)
+    try:
+        loop=platform_win.LoopbackCapture() if system else nullcontext(None)
+        started=time.monotonic()
+        with loop as speaker,sd.InputStream(samplerate=16000,channels=1,dtype='float32',blocksize=1600) as microphone:
+            while not stop.is_set() and not cancelled.is_set() and time.monotonic()-started<(1800 if meeting else 120):
+                block,_=microphone.read(1600);audio=block[:,0].copy()
+                if speaker:
+                    system_audio=speaker.read()
+                    if len(system_audio):
+                        resampled=np.interp(np.linspace(0,len(system_audio)-1,len(audio)),np.arange(len(system_audio)),system_audio)
+                        audio=(audio+resampled)*.5
+                if writer:writer.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+                else:chunks.append(audio)
+        if writer:writer.close();writer=None
+        if cancelled.is_set():return ''
+        audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
+        return local_voice.transcribe(audio,language,cancelled)
+    finally:
+        if writer:writer.close()
+        if path:path.unlink(missing_ok=True)
+
+
+def download_model(progress):
+    from huggingface_hub import snapshot_download
+    from tqdm.auto import tqdm
+    class Progress(tqdm):
+        def update(self,amount=1):
+            result=super().update(amount)
+            if self.total:progress(min(100,int(self.n/self.total*100)))
+            return result
+    target=data_dir()/'models'/'whisper-base'
+    snapshot_download('Systran/faster-whisper-base',token=False,local_dir=target,
+        allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.*','preprocessor_config.json'],tqdm_class=Progress)
+    return str(target)

@@ -16,6 +16,13 @@ ScrollView {
         CheckBox { id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
         CheckBox { id:music; text:win.tr("enable_music");checked:root.initial.musicEnabled }
         CheckBox { id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
+        CheckBox { id:voice; text:win.tr("enable_voice");checked:root.initial.voiceEnabled }
+        CheckBox { id:wake; text:"OK "+root.initial.name;checked:root.initial.wakeEnabled;enabled:voice.checked }
+        CheckBox { id:dictation; text:win.tr("dictation");checked:root.initial.dictationEnabled;enabled:voice.checked }
+        ComboBox { id:dictationKey;model:["Right Ctrl","Right Alt","F8","F9"];currentIndex:model.indexOf(root.initial.dictationKey);enabled:dictation.checked }
+        CheckBox { id:speech; text:win.tr("speak_answers");checked:root.initial.speakAnswers }
+        Text { text:win.tr("dictation_hint");color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true }
+        ActionButton { text:win.tr("notetaker");onClicked:win.act("notetaker") }
         ComboBox { id:provider; model:["ollama","anthropic","demo"]; currentIndex:model.indexOf(root.initial.provider) }
         TextField { id:modelField; text:root.initial.model; placeholderText:win.tr("model"); Layout.fillWidth:true }
         TextField { id:endpoint; text:root.initial.endpoint; placeholderText:win.tr("api_endpoint"); Layout.fillWidth:true }
@@ -24,6 +31,6 @@ ScrollView {
         Text { text:win.tr("hook_status")+": "+win.s.hookStatus; color:win.muted; Layout.fillWidth:true }
         RowLayout { ActionButton { text:win.tr("install_hooks");onClicked:win.act("install_hooks") } ActionButton { text:win.tr("uninstall_hooks");onClicked:win.act("uninstall_hooks") } }
         Text { text:win.s.error; color:"#EEA39D"; visible:text.length>0; wrapMode:Text.Wrap; Layout.fillWidth:true }
-        ActionButton { text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{name:name.text,language:language.currentText,island_theme:theme.currentText,mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,music_enabled:music.checked,clipboard_enabled:clipboard.checked,provider:provider.currentText,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
+        ActionButton { text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{name:name.text,language:language.currentText,island_theme:theme.currentText,mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,music_enabled:music.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:provider.currentText,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
     }
 }

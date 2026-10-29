@@ -162,6 +162,70 @@ def media_control(action='status'):
     return asyncio.run(run())
 
 
+def hotkey_down(name:str):
+    codes={'Right Ctrl':0xA3,'Right Alt':0xA5,'F8':0x77,'F9':0x78}
+    return sys.platform=='win32' and name in codes and bool(ctypes.windll.user32.GetAsyncKeyState(codes[name])&0x8000)
+
+
+class LoopbackCapture:
+    """WASAPI shared-mode loopback using the documented IAudioCaptureClient API."""
+    def __enter__(self):
+        import comtypes
+        from comtypes import COMMETHOD,GUID,IUnknown
+        from ctypes import POINTER,c_uint32,c_uint64,c_ubyte,HRESULT
+        from pycaw.api.audioclient import IAudioClient
+        from pycaw.pycaw import AudioUtilities
+        class Capture(IUnknown):
+            _iid_=GUID('{C8ADBD64-E71E-48A0-A4DE-185C395CD317}')
+            _methods_=[
+                COMMETHOD([],HRESULT,'GetBuffer',(['out'],POINTER(POINTER(c_ubyte)),'data'),(['out'],POINTER(c_uint32),'frames'),(['out'],POINTER(c_uint32),'flags'),(['out'],POINTER(c_uint64),'device'),(['out'],POINTER(c_uint64),'performance')),
+                COMMETHOD([],HRESULT,'ReleaseBuffer',(['in'],c_uint32,'frames')),
+                COMMETHOD([],HRESULT,'GetNextPacketSize',(['out'],POINTER(c_uint32),'frames'))]
+        comtypes.CoInitialize();self.format=None;self.client=None
+        try:
+            device=AudioUtilities.GetSpeakers()
+            self.client=device._dev.Activate(IAudioClient._iid_,comtypes.CLSCTX_ALL,None).QueryInterface(IAudioClient)
+            self.format=self.client.GetMixFormat()
+            fmt=self.format.contents
+            self.channels=fmt.nChannels;self.bits=fmt.wBitsPerSample;self.tag=fmt.wFormatTag
+            if self.tag==0xFFFE:
+                self.tag=ctypes.c_uint32.from_address(ctypes.addressof(fmt)+24).value
+            if (self.tag,self.bits) not in ((3,32),(1,16),(1,32)):raise OSError('unsupported_audio_format')
+            self.client.Initialize(0,0x00020000,1000000,0,self.format,None)
+            self.capture=self.client.GetService(Capture._iid_).QueryInterface(Capture)
+            self.client.Start()
+            return self
+        except Exception:
+            self.__exit__(None,None,None);raise
+
+    def read(self):
+        import numpy as np
+        chunks=[]
+        while self.capture.GetNextPacketSize():
+            data,frames,flags,_,_=self.capture.GetBuffer()
+            try:
+                if flags&2:audio=np.zeros(frames*self.channels,dtype=np.float32)
+                else:
+                    raw=ctypes.string_at(data,frames*self.channels*self.bits//8)
+                    dtype='<f4' if self.tag==3 else '<i2' if self.bits==16 else '<i4'
+                    audio=np.frombuffer(raw,dtype=dtype).astype(np.float32)
+                    if self.tag!=3:audio/=float(2**(self.bits-1))
+                chunks.append(audio.reshape(-1,self.channels).mean(axis=1))
+            finally:self.capture.ReleaseBuffer(frames)
+        return np.concatenate(chunks) if chunks else np.zeros(0,dtype=np.float32)
+
+    def __exit__(self,*args):
+        import comtypes
+        if self.client:
+            try:self.client.Stop()
+            except Exception:pass
+        self.capture=None;self.client=None
+        if self.format:
+            ctypes.windll.ole32.CoTaskMemFree.argtypes=[ctypes.c_void_p]
+            ctypes.windll.ole32.CoTaskMemFree(self.format)
+        comtypes.CoUninitialize()
+
+
 def recognize_speech(language: str, cancelled: Event) -> str:
     """Prefer bundled multilingual Whisper, then an installed local SAPI recognizer."""
     from . import local_voice

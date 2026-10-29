@@ -51,6 +51,8 @@ class Config:
     music_enabled: bool = False
     voice_enabled: bool = False
     dictation_enabled: bool = False
+    dictation_key: str = 'Right Ctrl'
+    recording_notice_seen: bool = False
     hook_timeout: int = 60
     hook_auto_peek: bool = True
     last_recap: str = ''

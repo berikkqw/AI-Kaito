@@ -9,6 +9,9 @@ _lock = Lock()
 
 
 def model_directory():
+    from .config import data_dir
+    downloaded=data_dir()/'models'/'whisper-base'
+    if (downloaded/'model.bin').exists():return downloaded
     root = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[1]
     return root / 'models' / 'whisper-base'
 

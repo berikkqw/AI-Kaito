@@ -74,6 +74,7 @@ Window {
                     ToolTip.visible: hover.hovered; ToolTip.text:tr(input.text.length?"attach":"voice")
                     HoverHandler { id:hover }
                 }
+                Rectangle { visible:s.recording||s.wakeListening;x:48;y:8;width:6;height:6;radius:3;color:"#E88D82" }
             }
             Rectangle { x:20; y:58; width:parent.width-40; height:1; color:dark?"#30333A":"#C5C7CA"; visible:s.level>1 }
             Item {
@@ -88,7 +89,7 @@ Window {
                         Item { width:24; height:24; Icon { anchors.fill:parent; name:"hexagon"; color:muted } TapHandler { onTapped:win.menuOpen=!win.menuOpen } }
                     }
                     Loader { id:pageLoader; Layout.fillWidth:true; Layout.fillHeight:true
-                        source: s.level===2 ? (s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml") : s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : s.page==="volume" ? "Volume.qml" : "Panel.qml"
+                        source: s.level===2 ? (s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml") : s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : s.page==="volume" ? "Volume.qml" : s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
                     }
                 }
             }

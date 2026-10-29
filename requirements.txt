@@ -7,5 +7,5 @@ pytest>=8,<10
 psutil>=5.9,<8
 pywin32>=306; sys_platform == "win32"
 pycaw>=20240210; sys_platform == "win32"
-winrt-Windows.Media.Control>=3,<4; sys_platform == "win32"
-winrt-Windows.Storage.Streams>=3,<4; sys_platform == "win32"
+winrt-Windows.Media.Control>=4!10.0.28000.2705,<5!0; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=4!10.0.28000.2705,<5!0; sys_platform == "win32"

@@ -8,7 +8,7 @@ import uuid
 from threading import Event
 from urllib.parse import urlparse
 from pathlib import Path
-from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QUrl, QRectF, QPoint, QThreadPool
+from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QUrl, QRectF, QPoint, QThreadPool, QAbstractNativeEventFilter, Qt
 from PySide6.QtGui import QCursor, QPainterPath, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -34,6 +34,14 @@ from .services.clipboard import ClipboardService
 from .services.toolset import island_tools
 
 
+class NativeHotkey(QAbstractNativeEventFilter):
+    def __init__(self,callback):super().__init__();self.callback=callback
+    def nativeEventFilter(self,event_type,message):
+        if platform_win.is_hotkey_message(bytes(event_type),int(message)):
+            self.callback();return True,0
+        return False,0
+
+
 class IslandController(QObject):
     changed = Signal()
     focusInput = Signal()
@@ -41,11 +49,13 @@ class IslandController(QObject):
     textChunk = Signal(str)
     reviewText = Signal(str)
     hookEvent = Signal(object)
+    voiceProgress = Signal(int)
 
     def __init__(self, app, integration=True):
         super().__init__()
         self.app, self.integration = app, integration
         self.config = load_config()
+        if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
         self.level = 3 if not self.config.name else 1
         self.tab = 'home'
@@ -74,6 +84,18 @@ class IslandController(QObject):
         self.media={'available':False,'title':'','artist':'','playing':False,'position':0,'duration':0,'artwork':''}
         self.volume={'value':50,'muted':False}
         self.media_loading=False
+        self.recording=False
+        self.voice_mode=''
+        self.voice_text=''
+        self.voice_target={}
+        self.voice_stop=Event()
+        self.voice_cancel=Event()
+        self.wake_cancel=Event()
+        self.wake_active=False
+        self.dictation_pressed=False
+        self.download_percent=0
+        self.save_answer_note=False
+        self.voiceProgress.connect(self.set_download_progress)
         self.provider = DemoProvider(self.config.language)
         self.requestDecision.connect(self.present_request)
         self.textChunk.connect(self.append_token)
@@ -101,6 +123,11 @@ class IslandController(QObject):
         self.clock.setInterval(200)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
+        self.hotkey=platform_win.Hotkey()
+        self.native_filter=NativeHotkey(self.wake)
+        if integration:
+            app.installNativeEventFilter(self.native_filter)
+            if not self.hotkey.register(self.config.hotkey):self.add_inbox('error',self.text('hotkey_failed'))
 
     @Property('QVariantMap', notify=changed)
     def state(self):
@@ -122,6 +149,10 @@ class IslandController(QObject):
                     personality=self.config.personality, hotkey=self.config.hotkey,
                     clipboardEnabled=self.config.clipboard_enabled, musicEnabled=self.config.music_enabled,
                     voiceEnabled=self.config.voice_enabled, dictationEnabled=self.config.dictation_enabled,
+                    dictationKey=self.config.dictation_key,wakeEnabled=self.config.wake_word_enabled,
+                    speakAnswers=self.config.speak_answers,
+                    recording=self.recording,wakeListening=self.wake_active,voiceText=self.voice_text,voiceMode=self.voice_mode,
+                    voiceTarget=self.voice_target.get('title',''),downloadPercent=self.download_percent,
                     usage=selected.get('usage',-1), activeLine=next((s.get('action','') for s in self.session_rows.values() if s.get('active')),''),
                     selectedSession=selected, elapsed=f'{int(elapsed)//60}:{int(elapsed)%60:02d}', recap=self.recap,
                     hookDiff=self.hook_diff, hookStatus=self.hook_status,
@@ -152,6 +183,12 @@ class IslandController(QObject):
 
     def tick(self):
         if self.relay:self.relay.heartbeat=time.monotonic()
+        if self.integration and self.config.voice_enabled and self.config.dictation_enabled:
+            down=platform_win.hotkey_down(self.config.dictation_key)
+            if down and not self.dictation_pressed and not self.busy:
+                self.voice_target=platform_win.foreground_identity();self.start_capture('dictation')
+            if not down and self.dictation_pressed and self.voice_mode=='dictation':self.voice_stop.set()
+            self.dictation_pressed=down
         if not self.window:
             return
         point = QCursor.pos()
@@ -162,7 +199,7 @@ class IslandController(QObject):
         now = time.monotonic()
         if hot and self.level == 0:
             self.wake(False)
-        if self.level == 1 and not self.busy and not self.config.always_show_pill:
+        if self.level == 1 and not self.busy and not self.recording and not self.wake_active and not self.config.always_show_pill:
             if inside or self.window.isActive():
                 self.away_since = None
             elif self.away_since is None:
@@ -174,6 +211,7 @@ class IslandController(QObject):
             self._second = int(now)
             if self.timer_service.tick():self.add_inbox('timer',self.text('tab_timer')+' · '+self.text(self.timer_service.phase))
             if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
+            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -209,6 +247,7 @@ class IslandController(QObject):
         elif name == 'collapse':
             self.level, self.page = 1, ''
             self.cancelled.set()
+            self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
             for request in list(self.requests.values()):
                 self.resolve_request(request['id'], False)
         elif name == 'hide':
@@ -294,6 +333,35 @@ class IslandController(QObject):
         elif name == 'inbox_open':
             row=next((r for r in self.inbox if r['id']==data['id']),None)
             if row:self.show_card(row['text'])
+        elif name == 'voice':
+            if self.recording:self.voice_stop.set()
+            else:self.start_capture('chat')
+        elif name == 'voice_stop':
+            self.voice_stop.set()
+        elif name == 'notetaker':
+            self.page,self.level='notetaker',3
+        elif name == 'record_meeting':
+            if not self.config.recording_notice_seen:
+                def start():
+                    self.config.recording_notice_seen=True
+                    self.run_job(lambda:save_config(self.config),lambda _:None)
+                    self.start_capture('meeting',bool(data.get('system')))
+                self.confirm(self.text('recording_notice'),start)
+            else:self.start_capture('meeting',bool(data.get('system')))
+        elif name == 'insert_dictation':
+            text=str(data.get('text',''))[:2000]
+            target=dict(self.voice_target)
+            if target and text:
+                self.confirm(target['title']+'\n\n'+text,lambda:self.run_job(lambda:platform_win.type_text(target['window_id'],target['title'],text),lambda _:self.show_card(self.text('done_step'))))
+        elif name == 'summarize_meeting':
+            self.voice_text=str(data.get('text',self.voice_text))[:200000]
+            self.save_answer_note=True
+            self.send(self.text('summarize')+'; '+self.text('planner')+':\n'+self.voice_text)
+        elif name == 'download_voice':
+            from .services.voice import download_model
+            self.busy=True;self.page='voice';self.level=2;self.card_text=self.text('download_progress')
+            def ready(_):self.busy=False;self.show_card(self.text('download_ready'))
+            self.run_job(lambda:download_model(self.voiceProgress.emit),ready,'voice_error')
         elif name == 'quit':
             self.shutdown()
         self.changed.emit()
@@ -309,9 +377,13 @@ class IslandController(QObject):
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled'):
+        for field in ('always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
+        if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
+        if not self.config.voice_enabled:
+            self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+        elif not self.config.wake_word_enabled:self.wake_cancel.set()
         if data.get('screen_name') in [s.name() for s in self.app.screens()]:
             self.config.screen_name = data['screen_name']
         for field in ('model','personality','hotkey'):
@@ -335,7 +407,7 @@ class IslandController(QObject):
         self.place()
         self.rebuild_provider()
 
-    def run_job(self, function, completed, error='service_error'):
+    def run_job(self, function, completed, error='service_error',on_error=None):
         job=Job(function,error)
         self.jobs.add(job)
         def done(value):
@@ -345,7 +417,8 @@ class IslandController(QObject):
         def failed(key):
             self.jobs.discard(job)
             self.busy=False
-            self.show_card(self.text(key))
+            if on_error:on_error(key)
+            else:self.show_card(self.text(key))
         job.signals.done.connect(done)
         job.signals.failed.connect(failed)
         self.pool.start(job)
@@ -427,9 +500,9 @@ class IslandController(QObject):
             if not expired:self.run_job(lambda:self.session_store.consume(dict(session_id=event['session_id'],hook_event_name='PermissionAnswered')),lambda _:None)
         self.approval={}
         self.mood='thinking' if self.busy else 'idle'
-        if allow and request.get('callback'): request['callback']()
-        if self.requests: self.present_request(next(iter(self.requests.values())))
-        else: self.level=3 if self.messages else 1
+        if self.requests:self.present_request(next(iter(self.requests.values())))
+        else:self.level=3 if self.messages else 1
+        if allow and request.get('callback'):request['callback']()
         self.changed.emit()
 
     def load_sessions(self,rows):
@@ -473,6 +546,65 @@ class IslandController(QObject):
             except Exception:return dict(self.media,available=False)
         def done(value):self.media=value;self.media_loading=False
         self.run_job(read,done)
+
+    def set_download_progress(self,value):
+        self.download_percent=value;self.changed.emit()
+
+    def start_capture(self,mode,system=False):
+        from . import local_voice
+        if not self.config.voice_enabled:
+            self.page,self.level='settings',3;self.changed.emit();return
+        if not local_voice.available():
+            self.page,self.level='voice_download',2;self.changed.emit();return
+        if self.wake_active:
+            self.wake_cancel.set()
+            if mode!='dictation' or platform_win.hotkey_down(self.config.dictation_key):
+                QTimer.singleShot(150,lambda:self.start_capture(mode,system))
+            return
+        if self.recording or self.busy:return
+        from .services.voice import record_and_transcribe
+        self.voice_mode=mode;self.recording=True;self.busy=True;self.voice_text=''
+        self.voice_stop=Event();self.voice_cancel=Event()
+        self.mood='listening';self.level=2;self.page='voice'
+        def finished(text):
+            self.recording=False;self.busy=False;self.mood='idle';self.voice_text=text
+            if self.voice_cancel.is_set():self.page='';self.level=1
+            elif mode=='meeting':self.page='notetaker';self.level=3
+            elif mode=='dictation':self.page='voice_review';self.level=3
+            else:
+                self.page='';self.level=3;self.tab='chat';self.reviewText.emit(text)
+            self.changed.emit()
+        def failed(key):
+            self.recording=False;self.busy=False;self.mood='error';self.page='';self.show_card(self.text(key))
+        self.run_job(lambda:record_and_transcribe(self.config.language,self.voice_stop,self.voice_cancel,mode=='meeting',system),finished,'voice_error',failed)
+        self.changed.emit()
+
+    def start_wake(self):
+        from . import local_voice
+        if not self.config.name or not local_voice.available():return
+        from .services.voice import wait_for_phrase
+        self.wake_active=True;self.wake_cancel=Event();self.level=max(1,self.level)
+        name,language=self.config.name,self.config.language
+        def finished(command):
+            self.wake_active=False
+            if command is not None and not self.wake_cancel.is_set():
+                self.wake()
+                if command:self.send(command)
+            self.changed.emit()
+        def failed(key):
+            self.wake_active=False;self.config.wake_word_enabled=False;self.add_inbox('error',self.text(key))
+        self.run_job(lambda:wait_for_phrase(name,language,self.wake_cancel),finished,'voice_error',failed)
+
+    def speak(self,text):
+        from PySide6.QtTextToSpeech import QTextToSpeech
+        from PySide6.QtCore import QLocale
+        if not hasattr(self,'speech'):
+            self.speech=QTextToSpeech(self)
+            def state_changed(state):
+                self.mood='speaking' if state==QTextToSpeech.Speaking else 'idle';self.changed.emit()
+            self.speech.stateChanged.connect(state_changed)
+        self.wake_cancel.set()
+        self.speech.setLocale(QLocale(self.config.language));self.speech.say(text[:6000])
 
     def start_relay(self):
         import secrets
@@ -583,13 +715,21 @@ class IslandController(QObject):
             self.busy=False;self.mood='happy'
             if self.config.save_history:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
             self.refresh_notes()
+            if self.save_answer_note:
+                self.save_answer_note=False
+                self.run_job(lambda:storage.create_note(self.text('notetaker')+' '+datetime.now().strftime('%Y-%m-%d %H:%M'),self.voice_text+'\n\n'+str(answer)),lambda _:self.refresh_notes())
+            if self.config.speak_answers:self.speak(str(answer))
             QTimer.singleShot(550,self.idle_mood)
         self.run_job(reply,finished)
 
     def shutdown(self):
         self.cancelled.set()
+        self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+        if hasattr(self,'speech'):self.speech.stop()
         for request in self.requests.values():request['event'].set()
         self.clock.stop()
+        self.hotkey.unregister()
+        if self.integration:self.app.removeNativeEventFilter(self.native_filter)
         if self.relay:
             self.relay.heartbeat=0
             self.run_job(self.relay.close,lambda _:None)
