@@ -184,7 +184,7 @@ class IslandController(QObject):
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
         return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,
-                    skin=self.config.mascot_skin,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    skin=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.config.mascot_skin),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
                     autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
@@ -465,7 +465,8 @@ class IslandController(QObject):
                 self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='skin':
             if data.get('skin') in ('orbit','seed','ribbon','cat','ghost','moth','nova'):
-                self.config.mascot_skin=data['skin'];self.run_job(lambda:save_config(self.config),lambda _:None)
+                identifier=data.get('id') or self.config.active_agent or self.config.provider
+                self.config.agent_skins[identifier]=data['skin'];self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='select_agent' and not self.busy:
             if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
                 self.config.active_agent=data['id'];self.agent_status='';self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)

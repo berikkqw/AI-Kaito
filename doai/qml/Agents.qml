@@ -14,7 +14,9 @@ ScrollView {
         Repeater { model:win.agentItems
             Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:44;radius:15;color:win.raised;border.color:win.line;border.width:win.s.activeAgent===modelData.id?1.5:1
                 RowLayout { anchors.fill:parent;anchors.margins:6;spacing:4
+                    Mascot { Layout.preferredWidth:24;Layout.preferredHeight:24;skin:win.s.agentSkins[modelData.id]||"orbit";animate:false;mood:"idle" }
                     Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
+                    RoundedCombo { Layout.preferredWidth:92;model:["orbit","seed","ribbon","cat","ghost","moth","nova"];currentIndex:Math.max(0,model.indexOf(win.s.agentSkins[modelData.id]||"orbit"));onActivated:win.act("skin",{id:modelData.id,skin:currentText}) }
                     Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:12
                         HoverHandler { id:quotaHover }
                         CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }
