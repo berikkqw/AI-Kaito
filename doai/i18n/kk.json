@@ -340,5 +340,18 @@
   "ask_short": "Сұраңыз…",
   "theme_dark": "Қара",
   "theme_light": "Ақ",
-  "theme_system": "Жүйе"
+  "theme_system": "Жүйе",
+  "usage_title": "Лимиттер",
+  "quota_five": "5 сағат",
+  "quota_week": "Апта",
+  "quota_unreported": "Дерек жоқ",
+  "choose_agent": "Агентті таңдаңыз",
+  "add_short": "Қосу",
+  "local_short": "Құрылғыда",
+  "minutes_short": "мин",
+  "voice_short": "Дауыс",
+  "general_short": "Жалпы",
+  "advanced_short": "Қосымша",
+  "active_short": "Белсенді",
+  "open_chat": "Чатты ашу"
 }

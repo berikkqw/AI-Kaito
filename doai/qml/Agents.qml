@@ -6,19 +6,19 @@ ScrollView {
     ColumnLayout { width:root.availableWidth;spacing:6
         Row {
             spacing:6
-            ActionButton { symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");onClicked:root.adding=!root.adding }
+            ActionButton { iconOnly:false;symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");onClicked:root.adding=!root.adding }
             ActionButton { visible:!root.adding;symbol:"refresh";text:win.tr("fallback_hint");primary:win.s.autoFallback;onClicked:win.act("auto_fallback",{enabled:!win.s.autoFallback}) }
             ActionButton { visible:!root.adding;symbol:"claude";text:win.tr("tab_claude");onClicked:win.act("tab",{tab:"claude"}) }
         }
         Repeater { model:win.agentItems
-            Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:44;radius:15;color:win.surface;border.color:win.ink;border.width:win.s.activeAgent===modelData.id?1.5:1
+            Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:44;radius:15;color:win.raised;border.color:win.line;border.width:win.s.activeAgent===modelData.id?1.5:1
                 RowLayout { anchors.fill:parent;anchors.margins:6;spacing:4
                     Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
                     Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:10
                         HoverHandler { id:quotaHover }
                         CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"% / 5h · "+(modelData.weekly<0?"—":Math.round(100-modelData.weekly)+"%")+" / 7d" }
                     }
-                    ActionButton { symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
+                    ActionButton { iconOnly:false;symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
                     ActionButton { visible:modelData.id==="claude_cli";symbol:"claude";text:win.tr("agent_login");onClicked:win.act("launch_agent",{id:modelData.id}) }
                     ActionButton { visible:modelData.kind!=="chat";symbol:"trash";text:win.tr("remove");onClicked:win.act("remove_agent",{id:modelData.id}) }
                 }
@@ -31,6 +31,6 @@ ScrollView {
         RoundedField { id:modelName;visible:root.adding&&kind.currentValue==="compatible";placeholderText:win.tr("model");Layout.fillWidth:true }
         RoundedField { id:key;visible:root.adding&&kind.currentValue==="compatible";placeholderText:win.tr("api_key");echoMode:TextInput.Password;Layout.fillWidth:true }
         RoundedField { id:executable;visible:root.adding&&kind.currentValue==="launcher";placeholderText:win.tr("agent_executable");Layout.fillWidth:true }
-        ActionButton { visible:root.adding;symbol:"check";text:win.tr("save");primary:true;onClicked:{win.act("add_agent",{name:name.text,kind:kind.currentValue,endpoint:endpoint.text,model:modelName.text,key:key.text,executable:executable.text});key.text=""} }
+        ActionButton { visible:root.adding;symbol:"check";iconOnly:false;text:win.tr("save");primary:true;onClicked:{win.act("add_agent",{name:name.text,kind:kind.currentValue,endpoint:endpoint.text,model:modelName.text,key:key.text,executable:executable.text});key.text=""} }
     }
 }

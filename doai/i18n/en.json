@@ -340,5 +340,18 @@
   "ask_short": "Ask…",
   "theme_dark": "Black",
   "theme_light": "White",
-  "theme_system": "System"
+  "theme_system": "System",
+  "usage_title": "Plan usage",
+  "quota_five": "5 hours",
+  "quota_week": "Week",
+  "quota_unreported": "Not reported",
+  "choose_agent": "Choose an agent",
+  "add_short": "Add",
+  "local_short": "On device",
+  "minutes_short": "min",
+  "voice_short": "Voice",
+  "general_short": "General",
+  "advanced_short": "More",
+  "active_short": "Active",
+  "open_chat": "Open chat"
 }

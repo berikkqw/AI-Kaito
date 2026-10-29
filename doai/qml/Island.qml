@@ -5,15 +5,17 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: win
-    width: Math.min(360,Screen.width); height: Math.min(280,Screen.height); visible: true; color: "transparent"
+    width: Math.min(490,Screen.width); height: Math.min(280,Screen.height); visible: true; color: "transparent"
     title: "Do AI"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     readonly property var s: B.state
     readonly property bool dark: s.theme === "system" ? Application.styleHints.colorScheme === Qt.Dark : s.theme !== "light"
     readonly property color ink: dark ? "#FFFFFF" : "#000000"
-    readonly property color muted: ink
+    readonly property color muted: dark ? "#A4A7AE" : "#5C626B"
+    readonly property color line: dark ? "#272A30" : "#DCE0E5"
+    readonly property color hoverFill: dark ? "#252930" : "#E7EBEF"
     readonly property color surface: dark ? "#000000" : "#FFFFFF"
-    readonly property color raised: surface
+    readonly property color raised: dark ? "#111317" : "#F2F4F6"
     readonly property color accent: ink
     property var dockItems: ["chat","agents","music","timer","mail"]
     property string dockSignature: ""
@@ -56,11 +58,11 @@ ApplicationWindow {
         id:island;objectName:"islandSurface"
         anchors.horizontalCenter:parent.horizontalCenter
         y: s.level===0 ? 1 : 6
-        width: s.level===0 ? 46 : s.level===3 ? Math.min(330,win.width-12) : s.level===2 ? Math.min(330,win.width-12) : 244
+        width: s.level===0 ? 46 : s.level===3 ? Math.min(460,win.width-12) : s.level===2 ? Math.min(460,win.width-12) : 244
         height: s.level===0 ? 30 : s.level===1 ? 44+Math.min(2,Math.max(0,input.lineCount-1))*16 : Math.min(255,win.height-12)
         radius: s.level===0 ? 15 : s.level===1 ? height/2 : 24
         color:win.surface;antialiasing:true
-        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:Math.max(1,parent.radius-1.5);color:"transparent";border.color:win.ink;border.width:1;antialiasing:true }
+        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:Math.max(1,parent.radius-1.5);color:"transparent";border.color:win.line;border.width:1;antialiasing:true }
         // Compose clipped pages together so their scissor state cannot erase the shell.
         layer.enabled:true
         clip:true
@@ -83,7 +85,7 @@ ApplicationWindow {
             anchors.fill:parent; opacity:s.level===0?0:1
             Behavior on opacity { NumberAnimation { duration:s.reduceMotion?0:120 } }
             Item {
-                id:pill; x:10; width:parent.width-20; height:44
+                id:pill; layer.enabled:true;x:10; width:parent.width-20; height:44
                 Mascot { x:0; y:7; width:30; height:30; skin:s.skin;mood:s.mood; accessory:s.accessory; bodyColor:s.mascotColor;gazeX:s.gazeX;gazeY:s.gazeY; animate:s.level>0&&!s.reduceMotion
                     TapHandler { onTapped:act("expand") }
                     DragHandler { id:drag; target:null; property real startY:0; onActiveChanged: { if(active) startY=win.y;else act("dock",{y:win.y}) } onTranslationChanged: { if(active) win.y=Math.max(Screen.virtualY,startY+translation.y) } }
@@ -116,7 +118,7 @@ ApplicationWindow {
                 id:body;x:14;y:76;width:parent.width-28;height:parent.height-y-(s.level===3?43:10)
                 visible:s.level>1
                 ColumnLayout { anchors.fill:parent;spacing:4
-                    Loader { id:pageLoader; Layout.fillWidth:true; Layout.fillHeight:true;Layout.minimumHeight:0;asynchronous:true
+                    Loader { id:pageLoader; layer.enabled:true;Layout.fillWidth:true; Layout.fillHeight:true;Layout.minimumHeight:0;asynchronous:true
                         active:s.level>1
                         onLoaded: { if(!s.reduceMotion) pageEnter.restart() }
                         NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:180 }
@@ -124,9 +126,11 @@ ApplicationWindow {
                     }
                 }
             }
-            Row {
-                x:14;y:43;spacing:5;visible:s.level>1
-                ActionButton { symbol:s.page==="addons"?"plus":s.page==="settings"?"settings":s.tab;text:s.page?tr(s.page):tr("tab_"+s.tab);onClicked:win.act("tab",{tab:"chat"}) }
+            RowLayout {
+                layer.enabled:true;x:14;y:43;width:parent.width-28;spacing:5;visible:s.level>1
+                ActionButton { symbol:"home";text:tr("tab_home");width:26;height:26;onClicked:win.act("tab",{tab:"home"}) }
+                Text { text:s.page?tr(s.page):tr("tab_"+s.tab);color:ink;font.pixelSize:12;font.weight:Font.DemiBold;Layout.fillWidth:true;Layout.minimumWidth:0;elide:Text.ElideRight }
+                UsageBadge { agent:win.agentItems.length?win.agentItems[0]:({});onClicked:win.act("tab",{tab:"home"}) }
                 ActionButton { symbol:"agents";text:tr("tab_agents");onClicked:win.act("agents") }
                 ActionButton { symbol:"language";text:win.languageName(s.language);onClicked:{win.languageOpen=!win.languageOpen;win.menuOpen=false} }
                 ActionButton { symbol:"settings";text:tr("settings");onClicked:{win.menuOpen=!win.menuOpen;win.languageOpen=false} }
@@ -134,28 +138,28 @@ ApplicationWindow {
             }
             Rectangle {
                 id:tabs;height:34;width:parent.width-28;radius:17
-                anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-40;color:surface;border.color:ink;border.width:0.7;visible:s.level===3
-                Flickable { id:dockView;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
+                anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-40;color:raised;border.color:line;border.width:1;visible:s.level===3
+                Flickable { id:dockView;layer.enabled:true;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;x:Math.max(0,(dockView.width-implicitWidth)/2);spacing:3
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;width:26;height:28;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:win.act("tab",{tab:modelData}) }
+                            ActionButton { required property string modelData;iconOnly:!primary;height:28;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:win.act("tab",{tab:modelData}) }
                         }
                         ActionButton { width:26;height:28;symbol:"plus";text:tr("addons");onClicked:win.act("addons") }
                         ActionButton { width:26;height:28;symbol:"volume";text:tr("volume");onClicked:win.act("volume_panel") }
                     }
                 }
             }
-            Rectangle { visible:win.menuOpen;z:30;x:14;y:76;width:parent.width-28;height:82;color:surface;radius:18;border.color:ink
-                Grid { anchors.centerIn:parent;columns:4;spacing:8
+            Rectangle { visible:win.menuOpen;z:30;x:14;y:76;width:parent.width-28;height:150;color:raised;radius:18;border.color:line
+                Grid { anchors.centerIn:parent;columns:2;spacing:7
                     Repeater { model:["settings","addons","screen_vision","permissions","audit","clear_chat","hide","quit"]
-                        ActionButton { required property string modelData;text:tr(modelData);onClicked:{win.menuOpen=false;win.act(modelData)} }
+                        ActionButton { required property string modelData;iconOnly:false;width:185;text:tr(modelData);onClicked:{win.menuOpen=false;win.act(modelData)} }
                     }
                 }
             }
-            Rectangle { visible:win.languageOpen;z:31;x:14;y:76;width:parent.width-28;height:42;color:surface;radius:18;border.color:ink
+            Rectangle { visible:win.languageOpen;z:31;x:14;y:76;width:parent.width-28;height:42;color:raised;radius:18;border.color:line
                 Row { anchors.centerIn:parent;spacing:4
                     Repeater { model:["kk","en","ru"]
-                        ActionButton { required property string modelData;iconOnly:false;width:88;text:win.languageName(modelData);primary:s.language===modelData;onClicked:{win.act("set_language",{language:modelData});win.languageOpen=false} }
+                        ActionButton { required property string modelData;iconOnly:false;symbol:"";width:112;text:win.languageName(modelData);primary:s.language===modelData;onClicked:{win.act("set_language",{language:modelData});win.languageOpen=false} }
                     }
                 }
             }

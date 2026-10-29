@@ -6,7 +6,7 @@ ScrollView {
     ColumnLayout { width:root.availableWidth;spacing:8
         Flow { Layout.fillWidth:true;spacing:5
             Repeater { model:["chat","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
-                ActionButton { required property string modelData;symbol:modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
+                ActionButton { required property string modelData;iconOnly:false;symbol:modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
             }
         }
         Row { spacing:8

@@ -340,5 +340,18 @@
   "ask_short": "Спросите…",
   "theme_dark": "Чёрная",
   "theme_light": "Белая",
-  "theme_system": "Системная"
+  "theme_system": "Системная",
+  "usage_title": "Лимиты",
+  "quota_five": "5 часов",
+  "quota_week": "Неделя",
+  "quota_unreported": "Нет данных",
+  "choose_agent": "Выберите агента",
+  "add_short": "Новый",
+  "local_short": "На устройстве",
+  "minutes_short": "мин",
+  "voice_short": "Голос",
+  "general_short": "Общие",
+  "advanced_short": "Ещё",
+  "active_short": "Активен",
+  "open_chat": "Открыть чат"
 }

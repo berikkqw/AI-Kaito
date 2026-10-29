@@ -5,11 +5,11 @@ ScrollView {
     id:root; clip:true; property string section:"general";property var initial: win.s; Component.onCompleted: initial=win.s
     ColumnLayout { width:root.availableWidth; spacing:6
         Row { spacing:6
-            ActionButton { symbol:"settings";text:win.tr("settings");primary:root.section==="general";onClicked:root.section="general" }
-            ActionButton { symbol:"mic";text:win.tr("voice");primary:root.section==="voice";onClicked:root.section="voice" }
-            ActionButton { symbol:"agents";text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
-            ActionButton { symbol:"more";text:win.tr("advanced");primary:root.section==="advanced";onClicked:root.section="advanced" }
-        ActionButton { text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,music_enabled:music.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
+            ActionButton { symbol:"settings";iconOnly:false;text:win.tr("general_short");primary:root.section==="general";onClicked:root.section="general" }
+            ActionButton { symbol:"mic";iconOnly:false;text:win.tr("voice_short");primary:root.section==="voice";onClicked:root.section="voice" }
+            ActionButton { symbol:"agents";iconOnly:false;text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
+            ActionButton { symbol:"more";text:win.tr("advanced_short");primary:root.section==="advanced";onClicked:root.section="advanced" }
+        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,music_enabled:music.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
         }
         RoundedField { visible:root.section==="general";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
         RowLayout { visible:root.section==="general"
@@ -44,8 +44,8 @@ ScrollView {
         Text { visible:root.section==="advanced";text:win.tr("hook_status")+": "+win.s.hookStatus; color:win.muted; Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="advanced";id:autoPeek;text:win.tr("auto_peek");checked:root.initial.hookAutoPeek }
         RowLayout { visible:root.section==="advanced";Text { text:win.tr("hook_timeout");color:win.muted } SpinBox { id:timeout;from:10;to:60;value:root.initial.hookTimeout } }
-        RowLayout { visible:root.section==="advanced";ActionButton { text:win.tr("install_hooks");onClicked:win.act("install_hooks") } ActionButton { text:win.tr("uninstall_hooks");onClicked:win.act("uninstall_hooks") } }
+        RowLayout { visible:root.section==="advanced";ActionButton { iconOnly:false;text:win.tr("install_hooks");onClicked:win.act("install_hooks") } ActionButton { iconOnly:false;text:win.tr("uninstall_hooks");onClicked:win.act("uninstall_hooks") } }
         Text { text:win.s.error; color:win.ink; visible:text.length>0; wrapMode:Text.Wrap; Layout.fillWidth:true }
-        RowLayout { visible:root.section==="advanced";ActionButton { text:win.tr("open_data");onClicked:win.act("open_data") } ActionButton { text:win.tr("check_updates");onClicked:win.act("check_updates") } ActionButton { text:win.tr("about");onClicked:win.act("about") } }
+        RowLayout { visible:root.section==="advanced";ActionButton { iconOnly:false;text:win.tr("open_data");onClicked:win.act("open_data") } ActionButton { iconOnly:false;text:win.tr("check_updates");onClicked:win.act("check_updates") } ActionButton { iconOnly:false;text:win.tr("about");onClicked:win.act("about") } }
     }
 }

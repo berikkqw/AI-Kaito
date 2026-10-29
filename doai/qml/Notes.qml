@@ -6,8 +6,8 @@ ColumnLayout {
     RowLayout { Layout.fillWidth:true
         RoundedField { id:search;visible:!root.editing;placeholderText:win.tr("search");Layout.fillWidth:true }
         RoundedField { id:title;visible:root.editing;placeholderText:win.tr("title");Layout.fillWidth:true }
-        ActionButton { symbol:root.editing?"close":"plus";text:win.tr(root.editing?"cancel":"new_note");onClicked:root.editing=!root.editing }
-        ActionButton { visible:root.editing;symbol:"check";text:win.tr("save");primary:true;onClicked:{win.act("save_note",{title:title.text,text:note.text});title.text="";note.text="";root.editing=false} }
+        ActionButton { iconOnly:false;symbol:root.editing?"close":"plus";text:win.tr(root.editing?"cancel":"new_note");onClicked:root.editing=!root.editing }
+        ActionButton { visible:root.editing;symbol:"check";iconOnly:false;text:win.tr("save");primary:true;onClicked:{win.act("save_note",{title:title.text,text:note.text});title.text="";note.text="";root.editing=false} }
     }
     ScrollView { visible:root.editing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true
         TextArea { id:note;color:win.ink;placeholderText:win.tr("new_note");wrapMode:TextEdit.Wrap;background:Rectangle { radius:14;color:win.surface;border.color:win.ink } }
@@ -18,8 +18,8 @@ ColumnLayout {
                 Text { text:modelData.title;color:win.ink;font.pixelSize:12;font.bold:true;elide:Text.ElideRight;Layout.fillWidth:true }
                 Text { text:modelData.text;textFormat:Text.PlainText;color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true;maximumLineCount:4;elide:Text.ElideRight }
                 Row { spacing:5
-                    ActionButton { symbol:"notes";text:win.tr("summarize");onClicked:win.act("send",{text:win.tr("summarize")+":\n"+modelData.text}) }
-                    ActionButton { symbol:"trash";text:win.tr("delete");onClicked:win.act("delete_note",{id:modelData.id,title:modelData.title}) }
+                    ActionButton { symbol:"notes";iconOnly:false;text:win.tr("summarize");onClicked:win.act("send",{text:win.tr("summarize")+":\n"+modelData.text}) }
+                    ActionButton { symbol:"trash";iconOnly:false;text:win.tr("delete");onClicked:win.act("delete_note",{id:modelData.id,title:modelData.title}) }
                 }
             }
         }

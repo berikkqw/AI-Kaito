@@ -14,10 +14,10 @@ ColumnLayout {
         ScrollBar.vertical:ScrollBar {}
     }
     RowLayout {
-        ActionButton { symbol:"paperclip";text:win.tr("attach");onClicked:files.open() }
+        ActionButton { symbol:"paperclip";iconOnly:false;text:win.tr("attach");onClicked:files.open() }
         ActionButton { visible:win.s.attachments.length>0;symbol:"close";text:win.tr("cancel");onClicked:win.act("remove_attachments") }
         Text { visible:win.s.attachments.length>0;text:win.s.attachments.length;color:win.ink;font.pixelSize:11 }
         Item { Layout.fillWidth:true }
-        ActionButton { symbol:"trash";text:win.tr("clear_chat");onClicked:win.act("clear_chat") }
+        ActionButton { symbol:"trash";iconOnly:false;text:win.tr("clear_chat");onClicked:win.act("clear_chat") }
     }
 }

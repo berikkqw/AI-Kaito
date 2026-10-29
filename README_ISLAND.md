@@ -1,6 +1,14 @@
-# Do AI Island 0.10
+# Do AI Island 0.10.1
 
-The entry point is the single Qt Quick island. Run `dist/compact-010/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+The entry point is the single Qt Quick island. Run `dist/refined-0101/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+
+## Refined 0.10.1
+
+The overview follows the supplied compact dashboard reference: a quota card beside named agent buttons, a small usage badge, soft neutral cards, and a rounded dock. It opens as the default tab. Important action labels are visible again, including Save, Add, Start, Attach and Use in chat. The selected dock tab shows its name; secondary navigation retains hover labels. The panel is 460 × 255 so the two cards and useful text remain legible; the hidden character remains 46 × 30. All three languages and name-triggered voice are retained.
+
+Quota numbers come only from reported agent data. Unknown values remain dashes with a visible no-data label. The dashboard does not invent Codex, GitHub, Gemini accounts, plan tiers or reset times; it offers installed/configured agent profiles.
+
+Validation: 105 automated tests passed. The packaged EXE starts without QML warnings and passes offline speech inference on synthetic silence. Packaged UI and language files match verified source. Page rendering passed at normal and 2× scaling, checking the shell, mascot and header controls through navigation, including all three languages. The production shell retains the antialiased vector renderer; independent layers isolate scrollable content from navigation. A short animation run during packaging measured a median 8.77 ms interval, 95th percentile 15.84 ms and maximum 38 ms (2 of 261 intervals over 33 ms); this is machine-specific. Screenshots in `artifacts/refined-0101/` and `artifacts/refined-0101-2x/` use synthetic quota data for layout checks.
 
 ## Compact 0.10
 
@@ -65,7 +73,7 @@ Notetaker records microphone and optional WASAPI loopback, then transcribes loca
 python tools/collect_licenses.py
 ```
 
-Output: `dist/compact-010/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
+Output: `dist/refined-0101/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
 
 Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` (pinned 2048–4096-bit RSA modulus in hex) in config for a real publisher. The envelope is `{payload:{version,url,sha256},signature}`. Sign UTF-8 canonical JSON (`sort_keys=True`, compact separators, `ensure_ascii=False`) using RSA PKCS#1 v1.5 / SHA-256. Verification rejects unsigned/tampered manifests, insecure URLs and invalid digests. No publisher key or update server was invented; the default shows that updates are unconfigured. No executable is downloaded or run automatically.
 

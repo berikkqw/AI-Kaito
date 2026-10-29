@@ -1,4 +1,4 @@
-param([string]$Destination = 'dist/compact-010/DoAI/relay')
+param([string]$Destination = 'dist/refined-0101/DoAI/relay')
 $ErrorActionPreference='Stop'
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'The Windows .NET Framework compiler is unavailable. Use the Python relay fallback.' }

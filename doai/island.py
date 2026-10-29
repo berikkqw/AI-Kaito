@@ -63,7 +63,7 @@ class IslandController(QObject):
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
         self.level = 3 if not self.config.name else 1
-        self.tab = 'chat'
+        self.tab = 'home'
         self.page = 'onboarding' if not self.config.name else ''
         self.mood = 'idle'
         self.busy = False

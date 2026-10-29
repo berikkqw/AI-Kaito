@@ -15,11 +15,11 @@ from doai.island import IslandController
 
 app=QApplication([]);app.setQuitOnLastWindowClosed(False)
 bridge=IslandController(app,integration=False)
-bridge.config.island_theme='dark';bridge.config.name='Preview';bridge.config.provider='demo';bridge.config.always_show_pill=True;bridge.rebuild_provider()
+bridge.config.mascot_skin='orbit';bridge.config.island_theme='dark';bridge.config.name='Preview';bridge.config.provider='demo';bridge.config.always_show_pill=True;bridge.rebuild_provider()
 if os.environ.get('DOAI_QA_LANGUAGE') in ('kk','ru','en'):bridge.config.language=os.environ['DOAI_QA_LANGUAGE']
 bridge.messages=[dict(role='user',text='Hello'),dict(role='assistant',text='Local preview')]
 engine=QQmlApplicationEngine();warnings=[]
-engine.warnings.connect(lambda errors:warnings.extend(e.toString() for e in errors))
+engine.warnings.connect(lambda errors:(warnings.extend(e.toString() for e in errors),print('\n'.join(e.toString() for e in errors),flush=True)))
 engine.rootContext().setContextProperty('B',bridge)
 engine.load(QUrl.fromLocalFile(str(ROOT/'doai/qml/Island.qml')))
 assert engine.rootObjects(),'QML failed to load'
@@ -31,67 +31,78 @@ assert not window.mask().isEmpty(),'Initial input mask was not applied'
 assert not window.mask().contains(QPoint(0,0)),'Transparent corner captures clicks'
 bridge.pool.waitForDone(5000);app.processEvents()
 bridge.clock.stop()
+header_pixels=[]
 def snapshot():
     image=window.grabWindow()
     if bridge.level>1 and bridge.config.island_theme=='dark':
         surface=window.findChild(QObject,'islandSurface')
         x,y,w,h=(surface.property(k) for k in ('x','y','width','height'))
         ratio=window.devicePixelRatio()
+        if bridge.level==3:
+            bright=sum(image.pixelColor(px,py).red()>150 for px in range(round((x+10)*ratio),round((x+40)*ratio)) for py in range(round((y+7)*ratio),round((y+37)*ratio)))
+            if not header_pixels:header_pixels.append(bright)
+            assert bright>=header_pixels[0]*.75,f'Incomplete mascot on {bridge.page or bridge.tab}: {bright}/{header_pixels[0]}'
+        if bridge.level>1:
+            chrome=sum(image.pixelColor(px,py).red()>100 for px in range(round((x+w-128)*ratio),round((x+w-14)*ratio)) for py in range(round((y+43)*ratio),round((y+73)*ratio)))
+            assert chrome>50*ratio*ratio,f'Missing header controls on {bridge.page or bridge.tab}: {chrome}'
         # Assert the shell survives every clipped page and language transition.
         for px,py in ((x+w/2,y+2),(x+2,y+h/2),(x+w-2,y+h/2),(x+w/2,y+h-2)):
             ix,iy=round(px*ratio),round(py*ratio)
-            assert any(image.pixelColor(ix+dx,iy+dy).red()>40 for dx in (-1,0,1) for dy in (-1,0,1)),f'Missing shell on {bridge.page or bridge.tab}'
+            assert any(image.pixelColor(ix+dx,iy+dy).red()>10 for dx in (-1,0,1) for dy in (-1,0,1)),f'Missing shell on {bridge.page or bridge.tab}'
     return image
 
-sample=dict(id='preview',project='Do AI',cwd=str(ROOT),active=False,status='done',step=3,periods=[[100,225]],action='Reviewing changes',message='Updated the island interface. All checks passed.',file='doai/qml/Island.qml',diff='--- Island.qml\n+++ Island.qml\n@@ -1,2 +1,2 @@\n-width: 320\n+width: 680\n radius: 28',added=1,removed=1,subagents={},terminal={},usage=36)
+sample=dict(id='preview',agent='Claude Code',updated=100,weekly_usage=53,project='Do AI',cwd=str(ROOT),active=False,status='done',step=3,periods=[[100,225]],action='Reviewing changes',message='Updated the island interface. All checks passed.',file='doai/qml/Island.qml',diff='--- Island.qml\n+++ Island.qml\n@@ -1,2 +1,2 @@\n-width: 320\n+width: 680\n radius: 28',added=1,removed=1,subagents={},terminal={},usage=36)
 bridge.load_sessions([sample])
 out=Path(os.environ.get('DOAI_QML_ARTIFACTS',str(ROOT/'artifacts'/'island')));out.mkdir(parents=True,exist_ok=True)
 for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','agents','mail'):
     bridge.action('tab','{"tab":"'+tab+'"}')
-    QTest.qWait(350)
+    QTest.qWait(650)
     snapshot().save(str(out/(tab+'.png')))
     if tab=='chat':
         surface=window.findChild(QObject,'islandSurface')
-        assert round(surface.property('width'))==330 and round(surface.property('height'))==255
+        assert round(surface.property('width'))==460 and round(surface.property('height'))==255
         corner_image=snapshot();ratio=window.devicePixelRatio()
         x,y,r=surface.property('x'),surface.property('y'),surface.property('radius')
         # The white top-left arc must stay continuous inside the native input mask.
         for angle in range(180,271,3):
             px=round((x+r+(r-2)*math.cos(math.radians(angle)))*ratio)
             py=round((y+r+(r-2)*math.sin(math.radians(angle)))*ratio)
-            assert any(corner_image.pixelColor(px+dx,py+dy).red()>40 for dx in (-1,0,1) for dy in (-1,0,1)),f'Clipped corner at {angle} degrees'
+            assert any(corner_image.pixelColor(px+dx,py+dy).red()>10 for dx in (-1,0,1) for dy in (-1,0,1)),f'Clipped corner at {angle} degrees'
     if tab=='agents':
         form=next(item for item in window.findChildren(QObject) if item.property('adding') is not None)
-        form.setProperty('adding',True);QTest.qWait(350)
+        form.setProperty('adding',True);QTest.qWait(650)
         snapshot().save(str(out/'agents-add.png'))
         form.setProperty('adding',False)
     if tab=='mail':
         bridge.config.mail_enabled=True
         bridge.mail_rows=[dict(id='preview',sender='Example <hello@example.com>',subject='Local test message',date='29 Oct 2026',unread=True)]
-        bridge.mail_unread=1;bridge.changed.emit();QTest.qWait(350)
+        bridge.mail_unread=1;bridge.changed.emit();QTest.qWait(650)
         snapshot().save(str(out/'mail-connected.png'))
         bridge.config.mail_enabled=False
 for page in ('settings','permissions','volume','hooks','onboarding','notetaker','voice_review','addons'):
-    bridge.page=page;bridge.level=3;bridge.changed.emit();QTest.qWait(350)
+    bridge.page=page;bridge.level=3;bridge.changed.emit();QTest.qWait(650)
     snapshot().save(str(out/(page+'.png')))
     if page=='settings':
         settings=next(item for item in window.findChildren(QObject) if item.property('section')=='general')
         for section in ('voice','ai','advanced'):
-            settings.setProperty('section',section);QTest.qWait(200)
+            settings.setProperty('section',section);QTest.qWait(350)
             snapshot().save(str(out/('settings-'+section+'.png')))
         settings.setProperty('section','general')
-window.setProperty('languageOpen',True);QTest.qWait(200)
+window.setProperty('languageOpen',True);QTest.qWait(350)
 snapshot().save(str(out/'languages.png'));window.setProperty('languageOpen',False)
 for language in ('kk','en','ru'):
     bridge.action('set_language','{"language":"'+language+'"}')
-    bridge.action('tab','{"tab":"chat"}');QTest.qWait(350)
+    bridge.action('tab','{"tab":"chat"}');QTest.qWait(650)
     snapshot().save(str(out/('chat-'+language+'.png')))
-bridge.confirm('Open Notepad?\nnotepad.exe',lambda:None,True);QTest.qWait(350);snapshot().save(str(out/'approval.png'))
+bridge.confirm('Open Notepad?\nnotepad.exe',lambda:None,True);QTest.qWait(650);snapshot().save(str(out/'approval.png'))
 bridge.approval['questions']=[dict(question='Choose the layout',header='Layout',options=[dict(label='Compact',description='Small island'),dict(label='Expanded',description='Dashboard')],multiSelect=False)]
-bridge.changed.emit();QTest.qWait(350);snapshot().save(str(out/'question.png'))
-bridge.action('collapse');bridge.config.island_theme='light';bridge.action('tab','{"tab":"home"}');QTest.qWait(350);snapshot().save(str(out/'light.png'))
-bridge.config.island_theme='dark';bridge.action('hide');QTest.qWait(400);snapshot().save(str(out/'mini.png'))
+bridge.changed.emit();QTest.qWait(650);snapshot().save(str(out/'question.png'))
+bridge.action('collapse');bridge.config.island_theme='light';bridge.action('tab','{"tab":"home"}');QTest.qWait(650);snapshot().save(str(out/'light.png'))
+bridge.config.mascot_skin='orbit';bridge.config.island_theme='dark';bridge.action('hide');QTest.qWait(400);snapshot().save(str(out/'mini.png'))
 bridge.clock.stop();bridge.cancelled.set();bridge.pool.waitForDone(5000);app.processEvents()
 window.hide()
+# Destroy QML while its Python context object is still alive.
+from shiboken6 import delete
+delete(engine)
 assert not warnings,'\n'.join(warnings)
 print('QML pages and approval states clean',flush=True)
