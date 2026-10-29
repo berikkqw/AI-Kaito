@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.deps/
+.pytest_cache/
+dist/
+build/*.toc
+.check/
+.test-data/
+.pytest-tmp/
+*.egg-info/
+artifacts/
+.venv/
+.builddeps/
+build/doai/
+models/
+
+.pytest-*/

@@ -1,0 +1,33 @@
+import QtQuick
+import QtQuick.Shapes
+Item {
+    id: root
+    property string name: "home"
+    property color color: "#D6D9DF"
+    implicitWidth: 24; implicitHeight: 24
+    readonly property var paths: ({
+        home: "M3 11 L12 3 L21 11 M5 10 V21 H10 V15 H14 V21 H19 V10",
+        claude: "M12 3 V21 M3 12 H21 M5.6 5.6 L18.4 18.4 M5.6 18.4 L18.4 5.6",
+        music: "M9 18 V5 L20 3 V16 M9 6 L20 4 M9 18 A3 3 0 1 1 6 15 A3 3 0 0 1 9 18 M20 16 A3 3 0 1 1 17 13 A3 3 0 0 1 20 16",
+        chat: "M5 4 H19 Q21 4 21 6 V15 Q21 17 19 17 H10 L4 21 V17 Q2 17 2 15 V6 Q2 4 5 4",
+        timer: "M9 2 H15 M12 2 V5 M19 5 L21 7 M12 5 A8 8 0 1 0 12 21 A8 8 0 1 0 12 5 M12 9 V14 L15 16",
+        inbox: "M5 4 H19 L22 16 V21 H2 V16 Z M2 16 H8 L10 19 H14 L16 16 H22",
+        clipboard: "M8 4 H5 V22 H19 V4 H16 M8 2 H16 V6 H8 Z M8 11 H16 M8 15 H16",
+        notes: "M5 2 H16 L20 6 V22 H5 Z M16 2 V7 H20 M8 11 H17 M8 15 H17 M8 19 H14",
+        volume: "M3 9 H7 L12 4 V20 L7 15 H3 Z M16 8 Q20 12 16 16 M19 4 Q26 12 19 20",
+        hexagon: "M12 2 L21 7 V17 L12 22 L3 17 V7 Z M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8",
+        pen: "M4 20 L6 14 L17 3 L21 7 L10 18 Z M6 14 L10 18 M15 5 L19 9",
+        mic: "M9 4 Q12 0 15 4 V12 Q12 16 9 12 Z M6 10 V12 Q6 18 12 18 Q18 18 18 12 V10 M12 18 V22 M8 22 H16",
+        paperclip: "M9 16 L17 8 Q21 4 18 2 Q16 0 12 4 L4 12 Q0 16 4 20 Q8 24 12 20 L20 12 M7 16 L15 8",
+        close: "M6 6 L18 18 M18 6 L6 18", play: "M7 3 L21 12 L7 21 Z",
+        pause: "M8 4 V20 M16 4 V20", next: "M4 4 L16 12 L4 20 Z M20 4 V20",
+        previous: "M20 4 L8 12 L20 20 Z M4 4 V20", plus: "M12 4 V20 M4 12 H20"
+    })
+    Shape {
+        width: 24; height: 24
+        scale: root.width / 24; transformOrigin: Item.TopLeft
+        ShapePath { strokeColor: root.color; strokeWidth: 1.75; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+            PathSvg { path: root.paths[root.name] || root.paths.notes }
+        }
+    }
+}

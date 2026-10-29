@@ -1,0 +1,105 @@
+import json
+import os
+import re
+import threading
+import math
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .i18n import system_language
+
+_CONFIG_LOCK = threading.RLock()
+
+
+def data_dir() -> Path:
+    root = Path(os.getenv("DOAI_DATA_DIR") or Path(os.getenv("APPDATA", Path.home() / ".config")) / "DoAI")
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+@dataclass
+class Config:
+    name: str = ""
+    personality: str = ""
+    language: str = field(default_factory=system_language)
+    theme: str = "light"
+    avatar: str = "smile"
+    avatar_color: str = "#FFFFFF"
+    model: str = "claude-sonnet-5-5"
+    provider: str = "ollama"
+    local_model: str = "qwen3:4b-local"
+    local_vision_model: str = "qwen3.5:2b"
+    hotkey: str = "Ctrl+Alt+Space"
+    startup: bool = False
+    save_history: bool = False
+    notifications: bool = True
+    speak_answers: bool = False
+    wake_word_enabled: bool = False
+    always_on_top: bool = True
+    camera_docked: bool = False
+    share_personal_context: bool = True
+    position: dict = field(default_factory=dict)
+    allowed_tools: list[str] = field(default_factory=list)
+    island_theme: str = 'dark'
+    always_show_pill: bool = False
+    reduce_motion: bool = False
+    mascot_accessory: str = 'none'
+    screen_name: str = ''
+    api_endpoint: str = 'https://api.anthropic.com'
+    clipboard_enabled: bool = False
+    music_enabled: bool = False
+    voice_enabled: bool = False
+    dictation_enabled: bool = False
+    hook_timeout: int = 60
+    hook_auto_peek: bool = True
+    last_recap: str = ''
+
+
+def load_config(path: Path | None = None) -> Config:
+    target = path or data_dir() / "config.json"
+    if not target.exists():
+        return Config()
+    try:
+        with _CONFIG_LOCK:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return Config()
+        defaults = Config()
+        for key, value in raw.items():
+            if key in Config.__dataclass_fields__ and type(value) is type(getattr(defaults, key)):
+                setattr(defaults, key, value)
+        defaults.name = defaults.name.strip()[:24]
+        defaults.provider = defaults.provider if defaults.provider in {'ollama', 'anthropic', 'demo'} else 'ollama'
+        if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_model):
+            defaults.local_model = 'qwen3:4b-local'
+        if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_vision_model):
+            defaults.local_vision_model = 'qwen3.5:2b'
+        defaults.language = defaults.language if defaults.language in {"en", "ru", "kk"} else system_language()
+        defaults.theme = defaults.theme if defaults.theme in {"light", "dark", "system"} else "light"
+        defaults.avatar = defaults.avatar if defaults.avatar in {"smile", "circle", "spark"} else "smile"
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
+            defaults.avatar_color = "#FFFFFF"
+        defaults.allowed_tools = [v for v in defaults.allowed_tools if isinstance(v, str)]
+        if not all(isinstance(defaults.position.get(key), (int, float)) and math.isfinite(defaults.position[key]) and 0 <= defaults.position[key] <= 1 for key in ("x", "y")):
+            defaults.position = {}
+        return defaults
+    except (OSError, ValueError, TypeError):
+        return Config()
+
+
+def save_config(config: Config, path: Path | None = None) -> None:
+    target = path or data_dir() / "config.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with _CONFIG_LOCK:
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(asdict(config), ensure_ascii=False, indent=2), encoding="utf-8")
+        for attempt in range(6):
+            try:
+                temporary.replace(target)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                # Windows readers and indexing tools can briefly hold the old file.
+                time.sleep(0.02 * (attempt + 1))

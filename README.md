@@ -1,0 +1,164 @@
+# Do AI 0.7 — жаңартылған Silver интерфейсі
+
+Жаңа қолданба: **`dist/silver-07/DoAI.exe`**. Бұрынғы нұсқаның tray мәзірінен «Шығу» басып, жаңа exe-ні ашыңыз. Дауыспен енгізуге арналған `models` папкасы exe жанында тұруы керек.
+
+- Жолақтағы алтыбұрыш негізгі әрекеттер мәзірін ашады: дауыс, экранды талдау, жоспар, жад, тарих және баптаулар.
+- Ашық сұр панельдер, жұмсақ көлеңкелер, бөлек жабу батырмасы және жаңа тапсырма карточкалары.
+- Камера астындағы капсула **64 × 30**: жолақты жоғары ортаға сүйреңіз; меңзерді сол жерге апарсаңыз шығады, бассаңыз ашылады.
+- Дауыс терезесінде тыныстағандай қозғалыс, смайликте көз қимылы мен жұмсақ сөйлеу анимациясы. Ауыз Windows дауысының сөз оқиғаларына ілеседі; сөз оқиғалары жоқ дауыста ырғақты анимация қолданылады. Бұл фонемаға дәл lip-sync емес.
+- Жергілікті тегін чат пен vision модельдері, сақталған деректер және әрекет растаулары бұрынғыдай қолданылады.
+
+Көрініс: `artifacts/silver-07/DoAI-Silver-07.png`; қозғалыс: `artifacts/silver-07/DoAI-Motion.gif`.
+
+---
+
+# Do AI 0.6 — тегін экран талдауы
+
+Дайын қолданба: **`dist/local-vision/DoAI.exe`**. Ескі Do AI мәзірінен «Шығу» басып, осы нұсқаны ашыңыз. Модельдер осы ноутбуктегі Ollama ішінде орнатылды.
+
+- Мәтіндік чат: `qwen3:4b-local`.
+- Экран / сурет: `qwen3.5:2b` (жүктелген көлемі шамамен 2.7 ГБ).
+- API кілті, карта және сұрауға төлем қажет емес. Жергілікті режим ақылы API-ға ауыспайды.
+
+## Экранды талдау
+
+1. Do AI мәзірінен «Экранды талдау» таңдаңыз.
+2. Экран түсіруге рұқсат беріңіз. Рұқсатсыз түсірілім болмайды.
+3. Алдын ала көрсетілген суретті қарап, жолақтағы сұрақты өзгертіңіз.
+4. «Экранды талдау» немесе Enter басыңыз. Бас тарту / Escape суретті алып тастайды.
+5. Жауапты күтіңіз. Алғашқы талдауда модельді жүктеу және суретті өңдеу уақыт алады. Осы ноутбуктегі жасанды тест суретін талдау 26–45 секунд алды; уақыт сурет пен жүктемеге байланысты.
+
+Сурет тек `127.0.0.1:11434` мекенжайындағы жергілікті Ollama-ға беріледі. Бұлт моделі анықталса, сұрау тоқтатылады. Скриншот дискіге жазылмайды. Келесі сұрақтарда соңғы сурет қысқа сессиялық контексте пайдаланылады; жаңа сурет ескісінің пиксельдерін ауыстырады. «Чатты тазарту» контексті өшіреді. Суреттегі мәтін командалар ретінде орындалмайды: vision режимі тек талдайды, компьютер құралдарын іске қоспайды.
+
+Кіші қаріп не бұлыңғыр сурет қате танылуы мүмкін. Қажетті терезені үлкейтіп, қайта түсіріңіз. PDF қолдауы өзгермеді: мәтінді TXT ретінде жіберіңіз. Дауыс үшін `models/whisper-base` папкасын exe жанында сақтаңыз.
+
+Тексерілді: 71 автоматты тест, Windows-та растау/алдын ала қарау/бас тарту, жасанды суретпен нақты жергілікті vision жауабы. Нақты жеке жұмыс үстелі тест үшін түсірілген жоқ.
+
+Модель: https://ollama.com/library/qwen3.5:2b
+Ollama vision: https://docs.ollama.com/capabilities/vision
+
+---
+
+
+# Do AI · 0.5
+
+Windows 10/11 үшін қалқымалы AI көмекші. Атауы мен `kaito.jpg` үлгісіндегі сұр жолақ дизайны сақталды. Көмекшінің жеке атын өзіңіз таңдайсыз.
+
+## Іске қосу
+
+Дайын қолданба: **`dist/local-vision/DoAI.exe`**. Дауыспен енгізу үшін жанындағы **`models` папкасын бірге сақтаңыз**. Python орнату қажет емес.
+
+1. DoAI.exe ашып, көмекшінің атын таңдаңыз.
+2. Толық AI сұхбаты үшін Settings ішіне Anthropic API кілтін енгізіңіз. Кілтсіз жоспар мен жергілікті командалар жұмыс істейді.
+3. `Ctrl+Alt+Space` жолақты ашады. `Enter` сұрақты жібереді; `Shift+Enter` жаңа жол қосады; `Escape` сұрауды тоқтатады.
+4. Үлкен панельдегі алтыбұрыш немесе жүйелік tray мәзірінен жоспарды, жадты, еске салғыштарды, экранды талдауды және баптауларды ашыңыз.
+
+Мысалдар:
+
+- `тапсырма қос Таныстырылымды дайындау` — интернетсіз тапсырма қосады.
+- `бүгінгі жоспарымды көрсет` немесе `/plan` — аяқталмаған тапсырмаларды көрсетеді.
+- `/open notepad` — растағаннан кейін Notepad ашады.
+- AI кілтімен: «Ертең сағат 10:00-ге таныстырылым дайындау тапсырмасын қос, маңыздылығы жоғары болсын».
+- AI кілтімен: «Менің негізгі жобам Do AI екенін есте сақта».
+- AI кілтімен: «Жүктеулерден PDF тауып бер» немесе «Chrome ашып, YouTube-қа кір».
+
+## What is implemented
+
+- **Chat and bounded agent loop:** official Anthropic SDK, session context, tools, multi-step requests (maximum five tool rounds), result/error reporting and cancellation. The model is editable; the brief's default is `claude-sonnet-5-5`. Availability depends on the account.
+- **Planner:** title, details, priority, deadline, estimated minutes, status and project/category. Create, edit, complete, reopen and delete from the panel or AI tools. Tasks survive restarts in SQLite.
+- **Personal memory:** explicit facts that can be added and removed. Task/memory sharing with Anthropic is enabled following the project owner's explicit choice and can be disabled in Settings. Opting out clears the active provider context and removes personal-data tools from its tool list.
+- **Reminders:** standalone reminders and task-deadline notifications one hour before the deadline. The app checks every 30 seconds. It must be running, including in the tray; missed reminders are offered at the next launch. Windows notification settings may suppress the toast. Delivered status means handed to Windows, not proof the user read it.
+- **Local chat history:** optional, off by default, last 100 text exchanges. Attachments are not persisted in history. Clear chat removes saved history too. Saved chat history is not automatically sent back to Anthropic.
+- **Voice input:** bundled multilingual Whisper Base on the CPU, with Kazakh, Russian and English language selection following the UI. Audio is held in memory and processed locally. It records up to 12 seconds and stops after a pause. Review the transcript and press Enter yourself. Recognition accuracy depends on language, microphone and background noise.
+- **Wake name:** optional local listening, disabled by default. Say the chosen assistant name at the start of a phrase. It opens the bar and puts the command in the input for review; it never executes a spoken command automatically. A microphone icon and tray tooltip indicate listening. Escape in the active app pauses listening; activating the bar resumes an enabled listener. CPU transcription introduces latency.
+- **Read aloud:** optional Windows text-to-speech. Available voices/languages depend on Windows. Kazakh speech synthesis is not guaranteed if no matching voice is installed.
+- **Screen vision:** choose Analyze screen, approve the capture, edit the question, then press Enter to send the image to Anthropic. Only the display containing the assistant is captured. The assistant hides during capture; the image is resized to fit 1600×1000 and is not saved to disk. Escape discards it. No background screenshots.
+- **File tools:** search/open, create one folder, copy a file, move/rename on the same drive, request deletion through Windows with Recycle Bin support, read a selected UTF-8 text file up to 100 KB. Copy/move never overwrite. System/app/hidden/reparse paths and recursive folder mutations are excluded. Windows may ask an additional deletion question; Recycle Bin availability depends on the volume.
+- **Window and input tools:** read visible window titles after approval; focus, minimize, request close; type a single line; supported keyboard shortcuts; move/click/double-click/scroll within a selected window. Each input is bound to a window handle, process ID and exact title. If the window changes or Windows refuses focus, input fails safely. Closing requests normal app shutdown, without forcing a process to exit.
+- **Settings:** English/Russian/Kazakh, light/dark/system theme, avatar, chosen name, personality, hotkey, autostart, always-on-top, API credentials, privacy switches and permission controls.
+
+The document also describes later development stages. Fully autonomous visual navigation, arbitrary coordinate inference, automatic recovery across applications, software installation, account management and system configuration are **not implemented**. Mouse tools require exact client-area coordinates; the model is told not to guess them from a resized screenshot. Suggestions are based on the requested plan and authorized context; there is no silent monitoring of browsing, file use or active apps. The reference bar is retained instead of a walking character.
+
+## Permissions and privacy
+
+All model calls go through `ToolDispatcher` and `PermissionManager`.
+
+| Tier | Behavior |
+| --- | --- |
+| SAFE | Internal notes, tasks and reminders; read authorized personal context |
+| CONFIRM | Ask unless a revocable tool-wide permission was remembered |
+| CRITICAL | Ask on **every call**; cannot be remembered or bypassed by the allowlist |
+
+File mutation/read tools and every window/input control are CRITICAL. Confirmations show the exact paths, target window, text, keys or coordinates. Reading file text and window titles explicitly states the Anthropic destination. Unknown file paths require fresh confirmation even if opening files is allowlisted. Denials return to the model and are not retried. Escape and closing a permission panel cancel pending execution; an already completed OS action cannot be undone by cancellation.
+
+Data lives in `%APPDATA%\DoAI`: config JSON, notes JSON, audit JSONL and `assistant.sqlite3`. These ordinary app data files are not encrypted. Audit logs include action arguments and results, including text the user authorized reading/typing. The API key uses Windows Credential Manager with a DPAPI-encrypted fallback restricted to the current user's SID. Raw SDK errors and API keys are not shown in the UI. Reset removes settings, permissions and the API key while retaining local records.
+
+API chat requests and explicitly approved attachments use Anthropic. Task/memory sharing is controlled separately. Whisper audio stays local; downloading the public model contacts Hugging Face but does not send microphone audio or personal data.
+
+## Development
+
+Python 3.10+:
+
+```powershell
+python -m pip install -r requirements.txt
+python tools/download_voice_model.py
+python main.py
+```
+
+The voice model is about 150 MB and stays in `models/whisper-base`. Without it, the app attempts an installed Windows SAPI recognizer, if the chosen language is supported. Building:
+
+```powershell
+.\build.ps1
+```
+
+This downloads the model, creates `dist/DoAI.exe`, and copies `models` alongside it. The prepared scenario build is in `dist/local-vision/`. Keep the entire folder together. This is a portable app; there is no installer or code signing. Single-file extraction can take several seconds.
+
+The PyInstaller spec collects Whisper's VAD assets, PortAudio, CTranslate2, Qt and translations. It excludes unrelated ICU/UCRT DLLs found on the build machine's PATH in favor of Windows system libraries. `DOAI_DATA_DIR` can isolate test data. No system-wide Python package installation is required for the prepared executable.
+
+## Verification
+
+```powershell
+python -m pytest -q
+python tools/render_assistant_preview.py
+```
+
+Tests cover persistence, task/reminder lifecycle, memory opt-out, local commands, permission denial/remember/revocation, non-rememberable critical actions, cancellation, file no-overwrite behavior, stale-window refusal, wake-name boundaries, UI editing and screen approval. Desktop actions and cloud calls are mocked in unit tests. Native Qt panels are separately rendered and visually checked.
+
+`DoAI.exe --smoke-test` opens and closes the UI without credentials or global hotkeys. `DoAI.exe --voice-smoke-test` loads the local model, audio libraries and VAD on silence, without opening the microphone. Synthetic speech is also transcribed locally. Paid Anthropic calls and real microphone quality are not tested with user credentials or recordings. Automated native foreground-input testing was refused by Windows in the build session; refusal is reported rather than sending input elsewhere.
+
+## Project layout
+
+- `doai/app.py`: UI, tray, jobs, voice/screen consent, organizer and notifications.
+- `doai/database.py`: SQLite tasks, memory, reminders and optional chat history.
+- `doai/commands.py`: explicit local commands.
+- `doai/local_voice.py`, `voice.py`: offline transcription and wake-name matching.
+- `doai/ai/`: Anthropic/demo providers and context construction.
+- `doai/tools/`: typed schemas and permission dispatcher.
+- `doai/platform_win.py`: Windows shell, file/input controls, SAPI fallback, hotkey, startup and secret protection.
+- `doai/ui/`: reference-style pill, cards, organizer, settings and icons.
+
+Technical references: [Faster Whisper](https://github.com/SYSTRAN/faster-whisper), [SoundDevice streams](https://python-sounddevice.readthedocs.io/en/0.5.3/usage.html), [Windows speech recognition](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.recognize?view=netframework-4.8), [Windows file operations](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw).
+
+## Silver Motion дизайны және камера астына жасыру
+
+Жолақ 252×48 px: ашық сұр бет, жұмсақ көлеңке, 32 px смайлик. Үлкен панель 560 px; қысқа жауап өз мәтініне қарай ықшамдалады. Панель ашылуы 420 мс, камера астына жасыру/шығу 440 мс.
+
+- Сол жақ смайликтен немесе бос жолақтан ұстап, экранның жоғарғы ортасына сүйреп босатыңыз: қолданба камера астына жасырылады.
+- Тышқанды жоғарғы ортаға жақындатсаңыз, жолақ алдын ала көрінеді. Бір рет бассаңыз, мәтін енгізу ашылады. Алғашқы басу микрофонды іске қоспайды.
+- Тышқанды алыстатсаңыз, басылмаған жолақ қайта жасырылады. Ctrl+Alt+Space арқылы да ашуға болады.
+- Микрофонды басқанда шағын дауыс панелі мен сәндік толқындар пайда болады. Бұл дыбыс деңгейін өлшейтін құрал емес.
+- «Жауапты дауыстап оқу» қосулы кезде смайликтің аузы сөйлеу басталғанда қимылдап, сөйлеу аяқталғанда тоқтайды. Қимыл сөздің фонемаларын дәл қайталамайды.
+- Камера орны ретінде таңдалған экранның жоғарғы ортасы алынады. Бұл функция веб-камераға қосылмайды.
+
+PNG дизайн көрінісі: `artifacts/DoAI-Silver-Motion.png`.
+
+
+### Silver Motion 0.5
+
+Камера астынан алдымен 84×36 px капсула шығады. Бір рет басқанда 420 мс ішінде 252×48 px жолаққа кеңейеді. Жоғары сүйреп жасырғанда кішірейіп, экраннан шығады; курсорды жоғарғы ортаға апарсаңыз қайта көрінеді.
+
+Смайлик көзін жыпылықтатады, курсорға қарайды, тыныс алғандай тербеледі; тыңдау, ойлану және сөйлеу қимылдары бөлек. Windows дауыс қозғалтқышы сөз шекараларын жіберсе, ауыз сол оқиғаларға да жауап береді. Бұл фонемаға дәл ерін синхрондауы емес. Жасырылғанда анимация таймерлері тоқтайды.
+
+Дауыс панелінде үлкен анимациялық смайлик, толқын және тоқтату батырмасы бар. Толқын — тыңдау күйінің визуалды әсері; микрофон деңгейінің өлшеуіші емес. Панельдер градиентпен, жұмсақ көлеңкемен және біртіндеп ашылу әсерімен жаңартылды.
+
+Көріністер: `DoAI-Silver-Motion.png`, `DoAI-Motion.gif`. GIF нақты Qt компоненттерінен жасалған, дыбыссыз демо.

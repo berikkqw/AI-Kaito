@@ -1,0 +1,448 @@
+"""Windows shell, startup and global hotkey integration."""
+import ctypes
+import csv
+import os
+import re
+import subprocess
+import sys
+from threading import Event
+import webbrowser
+from pathlib import Path
+from urllib.parse import urlparse
+import json
+import base64
+import time
+import shutil
+
+
+ALIASES = {
+    "chrome": "chrome.exe", "edge": "msedge.exe", "notepad": "notepad.exe",
+    "calc": "calc.exe", "calculator": "calc.exe", "explorer": "explorer.exe",
+    "word": "winword.exe", "excel": "excel.exe", "paint": "mspaint.exe",
+    "vscode": "Code.exe",
+}
+
+
+def animation_effects() -> bool:
+    """Respect Windows client-area animation accessibility preferences."""
+    if sys.platform != 'win32':
+        return True
+    value = ctypes.c_int(1)
+    ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(value), 0)
+    return bool(value.value)
+
+
+def recognize_speech(language: str, cancelled: Event) -> str:
+    """Prefer bundled multilingual Whisper, then an installed local SAPI recognizer."""
+    from . import local_voice
+    if local_voice.available():
+        return local_voice.recognize(language, cancelled)
+    if sys.platform != 'win32' or language not in {'en', 'ru', 'kk'}:
+        raise ValueError('voice_error')
+    script = r'''
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Speech
+$engineInfo = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.TwoLetterISOLanguageName -eq 'LANGUAGE' } | Select-Object -First 1
+if (-not $engineInfo) { throw 'No installed recognizer for this language' }
+$recognizer = [System.Speech.Recognition.SpeechRecognitionEngine]::new($engineInfo)
+try {
+    $recognizer.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
+    $recognizer.SetInputToDefaultAudioDevice()
+    $recognizer.BabbleTimeout = [TimeSpan]::FromSeconds(10)
+    $recognizer.EndSilenceTimeout = [TimeSpan]::FromSeconds(1)
+    $result = $recognizer.Recognize([TimeSpan]::FromSeconds(12))
+    if ($result) { @{text=$result.Text} | ConvertTo-Json -Compress }
+    else { @{text=''} | ConvertTo-Json -Compress }
+} finally { $recognizer.Dispose() }
+'''.replace('LANGUAGE', language)
+    command = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    executable = str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe')
+    process = subprocess.Popen([executable, '-NoProfile', '-NonInteractive', '-EncodedCommand', command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
+    deadline = time.monotonic() + 25
+    try:
+        while True:
+            if cancelled.is_set() or time.monotonic() >= deadline:
+                process.terminate()
+                process.communicate(timeout=5)
+                return ''
+            try:
+                output, errors = process.communicate(timeout=0.1)
+                if process.returncode:
+                    raise ValueError('voice_error')
+                return json.loads(output.decode('utf-8-sig'))['text']
+            except subprocess.TimeoutExpired:
+                continue
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+def open_application(app_name: str) -> str:
+    name = app_name.strip()
+    if not name or not re.fullmatch(r"[\w .-]{1,100}", name):
+        raise ValueError("Invalid application name")
+    target = ALIASES.get(name.lower(), name)
+    if sys.platform == "win32":
+        os.startfile(target)
+    else:
+        subprocess.Popen([target])
+    return f"Opened {name}"
+
+
+def open_website(url: str) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Only http/https websites are allowed")
+    if not webbrowser.open(url):
+        raise OSError("Browser could not be opened")
+    return f"Opened {url}"
+
+
+def open_file(path: str) -> str:
+    target = Path(path).resolve()
+    if not target.is_file():
+        raise FileNotFoundError(path)
+    if sys.platform == "win32":
+        os.startfile(str(target))
+    else:
+        subprocess.Popen(["xdg-open", str(target)])
+    return f"Opened {target.name}"
+
+
+def editable_path(path: str) -> Path:
+    """Mutations are limited to ordinary local files, not system or app data."""
+    target = Path(path)
+    if not target.is_absolute() or str(target).startswith(('\\\\', '//')) or any(char in str(target) for char in '*?\x00'):
+        raise ValueError('invalid_path')
+    if any(part.is_symlink() or (part.exists() and hidden_or_system(part)) for part in (target, *target.parents) if part != Path(part.anchor)):
+        raise ValueError('protected_path')
+    resolved = target.resolve()
+    protected = [Path(os.environ.get(key, r'C:\Windows')).resolve() for key in ('SystemRoot', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData')]
+    from .config import data_dir
+    protected.extend([data_dir().resolve(), Path(__file__).resolve().parent])
+    if resolved == Path(resolved.anchor) or any(resolved == root or root in resolved.parents for root in protected):
+        raise ValueError('protected_path')
+    if ':' in str(resolved)[2:]:
+        raise ValueError('invalid_path')
+    return resolved
+
+
+def create_folder(path: str) -> dict:
+    target = editable_path(path)
+    target.mkdir(parents=False, exist_ok=False)
+    return {'created': str(target), 'verified': target.is_dir()}
+
+
+def copy_file(source: str, destination: str) -> dict:
+    source_path, target = editable_path(source), editable_path(destination)
+    if not source_path.is_file():
+        raise ValueError('not_a_file')
+    with source_path.open('rb') as incoming, target.open('xb') as outgoing:
+        shutil.copyfileobj(incoming, outgoing)
+    return {'copied': str(target), 'verified': target.stat().st_size == source_path.stat().st_size}
+
+
+def move_file(source: str, destination: str) -> dict:
+    source_path, target = editable_path(source), editable_path(destination)
+    if sys.platform != 'win32' or not source_path.is_file() or target.exists():
+        raise ValueError('invalid_move')
+    # Windows rename never replaces an existing destination; other drives fail safely.
+    source_path.rename(target)
+    return {'moved': str(target), 'verified': target.is_file() and not source_path.exists()}
+
+
+def recycle_file(path: str) -> dict:
+    target = editable_path(path)
+    if sys.platform != 'win32' or not target.is_file():
+        raise ValueError('not_a_file')
+    from ctypes import wintypes
+    class FileOperation(ctypes.Structure):
+        _fields_ = [('hwnd', wintypes.HWND), ('function', wintypes.UINT), ('source', wintypes.LPCWSTR), ('destination', wintypes.LPCWSTR), ('flags', ctypes.c_ushort), ('aborted', wintypes.BOOL), ('mappings', ctypes.c_void_p), ('title', wintypes.LPCWSTR)]
+    paths = ctypes.create_unicode_buffer(str(target) + '\0\0')
+    operation = FileOperation()
+    operation.function = 3
+    operation.source = ctypes.cast(paths, wintypes.LPCWSTR)
+    operation.flags = 0x0040 | 0x0100  # ALLOWUNDO + SIMPLEPROGRESS; keep shell confirmations
+    result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
+    if result or operation.aborted:
+        raise OSError('recycle_failed')
+    return {'removed': str(target), 'verified': not target.exists()}
+
+
+def read_text_file(path: str) -> dict:
+    target = Path(path).resolve()
+    if not target.is_file() or target.suffix.lower() not in {'.txt', '.md', '.csv', '.json', '.log'} or target.stat().st_size > 100_000:
+        raise ValueError('unsupported_file')
+    return {'path': str(target), 'text': target.read_text(encoding='utf-8-sig')}
+
+
+def desktop_api():
+    if sys.platform != 'win32':
+        raise OSError('windows_only')
+    from ctypes import wintypes as w
+    api = ctypes.windll.user32
+    signatures = {
+        'GetWindowTextW': ([w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
+        'GetWindowThreadProcessId': ([w.HWND, ctypes.POINTER(w.DWORD)], w.DWORD),
+        'GetForegroundWindow': ([], w.HWND), 'SetForegroundWindow': ([w.HWND], w.BOOL),
+        'IsWindowVisible': ([w.HWND], w.BOOL), 'IsWindow': ([w.HWND], w.BOOL), 'IsIconic': ([w.HWND], w.BOOL),
+        'ShowWindow': ([w.HWND, ctypes.c_int], w.BOOL),
+        'GetClientRect': ([w.HWND, ctypes.POINTER(w.RECT)], w.BOOL),
+        'ClientToScreen': ([w.HWND, ctypes.POINTER(w.POINT)], w.BOOL),
+        'WindowFromPoint': ([w.POINT], w.HWND), 'GetAncestor': ([w.HWND, w.UINT], w.HWND),
+        'PostMessageW': ([w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
+    }
+    for name, (arguments, result) in signatures.items():
+        getattr(api, name).argtypes, getattr(api, name).restype = arguments, result
+    return api
+
+
+def list_windows() -> list[dict]:
+    from ctypes import wintypes as w
+    api, result = desktop_api(), []
+    callback_type = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def visit(hwnd, _):
+        pid = w.DWORD()
+        api.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if api.IsWindowVisible(hwnd) and pid.value != os.getpid():
+            title, rect = ctypes.create_unicode_buffer(1024), w.RECT()
+            api.GetWindowTextW(hwnd, title, len(title))
+            api.GetClientRect(hwnd, ctypes.byref(rect))
+            if title.value:
+                result.append({'window_id': f'{int(hwnd)}:{pid.value}', 'title': title.value, 'width': rect.right, 'height': rect.bottom})
+        return True
+    api.EnumWindows.argtypes = [callback_type, w.LPARAM]
+    api.EnumWindows(callback_type(visit), 0)
+    return result[:50]
+
+
+def target_window(window_id: str, title: str, focus=False):
+    from ctypes import wintypes as w
+    api = desktop_api()
+    handle, expected_pid = map(int, window_id.split(':'))
+    actual_pid, actual_title = w.DWORD(), ctypes.create_unicode_buffer(1024)
+    api.GetWindowThreadProcessId(handle, ctypes.byref(actual_pid))
+    api.GetWindowTextW(handle, actual_title, len(actual_title))
+    if not api.IsWindow(handle) or actual_pid.value != expected_pid or expected_pid == os.getpid() or actual_title.value != title:
+        raise ValueError('window_changed')
+    if focus:
+        if api.IsIconic(handle):
+            api.ShowWindow(handle, 9)
+        api.SetForegroundWindow(handle)
+        deadline = time.monotonic() + 0.3
+        while api.GetForegroundWindow() != handle and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if api.GetForegroundWindow() != handle:
+            raise OSError('focus_refused')
+    return api, handle
+
+
+def control_window(window_id: str, title: str, action: str) -> dict:
+    if action not in {'focus', 'minimize', 'close'}:
+        raise ValueError('invalid_action')
+    api, handle = target_window(window_id, title, focus=action == 'focus')
+    if action == 'minimize':
+        api.ShowWindow(handle, 6)
+    elif action == 'close' and not api.PostMessageW(handle, 0x10, 0, 0):
+        raise OSError('close_failed')
+    return {'requested': action, 'window': title}
+
+
+def send_keys(events):
+    from ctypes import wintypes as w
+    class Keyboard(ctypes.Structure):
+        _fields_ = [('vk', w.WORD), ('scan', w.WORD), ('flags', w.DWORD), ('time', w.DWORD), ('extra', ctypes.c_size_t)]
+    class Mouse(ctypes.Structure):
+        _fields_ = [('x', w.LONG), ('y', w.LONG), ('data', w.DWORD), ('flags', w.DWORD), ('time', w.DWORD), ('extra', ctypes.c_size_t)]
+    class Payload(ctypes.Union):
+        _fields_ = [('keyboard', Keyboard), ('mouse', Mouse)]
+    class Input(ctypes.Structure):
+        _fields_ = [('kind', w.DWORD), ('payload', Payload)]
+    batch = (Input * len(events))()
+    for entry, (vk, scan, flags) in zip(batch, events):
+        entry.kind = 1
+        entry.payload.keyboard = Keyboard(vk, scan, flags, 0, 0)
+    api = desktop_api()
+    api.SendInput.argtypes, api.SendInput.restype = [w.UINT, ctypes.POINTER(Input), ctypes.c_int], w.UINT
+    if api.SendInput(len(batch), batch, ctypes.sizeof(Input)) != len(batch):
+        raise OSError('input_failed')
+
+
+def type_text(window_id: str, title: str, text: str) -> dict:
+    if len(text) > 2000 or any(ord(char) < 32 for char in text):
+        raise ValueError('single_line_text_only')
+    target_window(window_id, title, focus=True)
+    encoded = text.encode('utf-16-le')
+    units = [int.from_bytes(encoded[index:index + 2], 'little') for index in range(0, len(encoded), 2)]
+    send_keys([(0, unit, flag) for unit in units for flag in (4, 6)])
+    return {'typed_characters': len(text), 'window': title, 'content_verified': False}
+
+
+def press_shortcut(window_id: str, title: str, shortcut: str) -> dict:
+    keys = {'enter': [13], 'escape': [27], 'tab': [9], 'backspace': [8], 'left': [37], 'up': [38], 'right': [39], 'down': [40]}
+    keys.update({f'ctrl+{key.lower()}': [17, ord(key)] for key in 'ACVSZ'})
+    chosen = keys.get(shortcut.lower())
+    if not chosen:
+        raise ValueError('unsupported_shortcut')
+    target_window(window_id, title, focus=True)
+    send_keys([(key, 0, 0) for key in chosen] + [(key, 0, 2) for key in reversed(chosen)])
+    return {'sent': shortcut, 'window': title, 'result_verified': False}
+
+
+def mouse_action(window_id: str, title: str, x: str, y: str, action: str) -> dict:
+    from ctypes import wintypes as w
+    if action not in {'move', 'click', 'double_click', 'scroll_up', 'scroll_down'}:
+        raise ValueError('invalid_action')
+    api, handle = target_window(window_id, title, focus=True)
+    rect, point = w.RECT(), w.POINT(int(x), int(y))
+    api.GetClientRect(handle, ctypes.byref(rect))
+    if not (0 <= point.x < rect.right and 0 <= point.y < rect.bottom):
+        raise ValueError('outside_window')
+    api.ClientToScreen(handle, ctypes.byref(point))
+    if api.GetAncestor(api.WindowFromPoint(point), 2) != handle:
+        raise ValueError('window_obscured')
+    if not api.SetCursorPos(point.x, point.y):
+        raise OSError('cursor_failed')
+    if action in {'click', 'double_click'}:
+        for _ in range(2 if action == 'double_click' else 1):
+            api.mouse_event(0x0002, 0, 0, 0, 0)
+            api.mouse_event(0x0004, 0, 0, 0, 0)
+    elif action.startswith('scroll_'):
+        api.mouse_event(0x0800, 0, 0, 120 if action == 'scroll_up' else -120, 0)
+    return {'sent': action, 'window': title, 'result_verified': False}
+
+
+def search_files(query: str, folder: str | None = None, cancelled: Event | None = None) -> list[str]:
+    roots = [Path(folder)] if folder else default_folders()
+    found: list[str] = []
+    for root in roots:
+        if not root.is_dir() or hidden_or_system(root):
+            continue
+        for current, dirs, files in os.walk(root):
+            if cancelled is not None and cancelled.is_set():
+                return found
+            dirs[:] = [part for part in dirs if not hidden_or_system(Path(current) / part) and part.lower() not in {"appdata", "system volume information", "$recycle.bin"}]
+            for file in files:
+                if query.casefold() in file.casefold() and not hidden_or_system(Path(current) / file):
+                    found.append(str(Path(current) / file))
+                    if len(found) == 20:
+                        return found
+    return found
+
+
+class Hotkey:
+    def __init__(self) -> None:
+        self.registered = False
+
+    def register(self, shortcut: str) -> bool:
+        if sys.platform != "win32":
+            return False
+        modifiers, code = parse_hotkey(shortcut)
+        self.unregister()
+        self.registered = bool(ctypes.windll.user32.RegisterHotKey(None, 1, modifiers | 0x4000, code)) if code else False
+        return self.registered
+
+    def unregister(self) -> None:
+        if self.registered:
+            ctypes.windll.user32.UnregisterHotKey(None, 1)
+            self.registered = False
+
+
+def set_startup(enabled: bool) -> None:
+    if sys.platform != "win32":
+        return
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as key:
+        if enabled:
+            command = subprocess.list2cmdline([sys.executable]) if getattr(sys, "frozen", False) else subprocess.list2cmdline([sys.executable.replace("python.exe", "pythonw.exe"), str(Path(__file__).resolve().parent.parent / "main.py")])
+            winreg.SetValueEx(key, "Do AI", 0, winreg.REG_SZ, command)
+        else:
+            try:
+                winreg.DeleteValue(key, "Do AI")
+            except FileNotFoundError:
+                pass
+
+
+def parse_hotkey(shortcut: str) -> tuple[int, int]:
+    parts = [p.strip().lower() for p in shortcut.split("+")]
+    if len(parts) < 2 or any(p not in {"ctrl", "alt", "shift", "win"} for p in parts[:-1]):
+        return 0, 0
+    modifiers = sum({"ctrl": 2, "alt": 1, "shift": 4, "win": 8}[p] for p in set(parts[:-1]))
+    key = parts[-1]
+    code = 0x20 if key == "space" else ord(key.upper()) if len(key) == 1 and key.isascii() and key.isalnum() else 0
+    return modifiers, code
+
+
+def is_hotkey_message(event_type: bytes, message: int) -> bool:
+    if sys.platform != "win32" or event_type not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+        return False
+    from ctypes import wintypes
+    msg = ctypes.cast(message, ctypes.POINTER(wintypes.MSG)).contents
+    return msg.message == 0x0312 and msg.wParam == 1
+
+
+def hidden_or_system(path: Path) -> bool:
+    if path.name.startswith(".") or path.is_symlink():
+        return True
+    try:
+        return bool(getattr(path.stat(), "st_file_attributes", 0) & (2 | 4 | 0x400))
+    except OSError:
+        return True
+
+
+def default_folders() -> list[Path]:
+    names = ["Downloads", "Documents", "Desktop"]
+    folders = [Path.home() / name for name in names]
+    if sys.platform == "win32":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                for index, value in enumerate(["{374DE290-123F-4565-9164-39C4925E467B}", "Personal", "Desktop"]):
+                    try:
+                        folders[index] = Path(os.path.expandvars(winreg.QueryValueEx(key, value)[0]))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return folders
+
+
+def _dpapi(data: bytes, encrypt: bool) -> bytes:
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("data", ctypes.POINTER(ctypes.c_byte))]
+    buffer = ctypes.create_string_buffer(data)
+    source = Blob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
+    result = Blob()
+    function = ctypes.windll.crypt32.CryptProtectData if encrypt else ctypes.windll.crypt32.CryptUnprotectData
+    if not function(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
+        raise OSError("Secret storage unavailable")
+    try:
+        return ctypes.string_at(result.data, result.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        ctypes.windll.kernel32.LocalFree(result.data)
+
+
+def write_secret(path: Path, value: str) -> None:
+    payload = _dpapi(value.encode(), True) if sys.platform == "win32" else value.encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    try:
+        if sys.platform == "win32":
+            result = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True, creationflags=0x08000000)
+            sid = next(csv.reader(result.stdout.splitlines()))[1]
+            subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:(F)"], capture_output=True, check=True, creationflags=0x08000000)
+        else:
+            path.chmod(0o600)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise OSError("Secret storage unavailable") from None
+
+
+def read_secret(path: Path) -> str:
+    if not path.exists():
+        return ""
+    payload = path.read_bytes()
+    return (_dpapi(payload, False) if sys.platform == "win32" else payload).decode()
