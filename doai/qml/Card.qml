@@ -15,9 +15,9 @@ ColumnLayout {
         Text { text:win.s.approval.confirmAlways?win.tr("always_confirm"):win.tr("permission_timeout")+"  "+(win.s.approval.remaining||0)+"s";color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
     }
     RowLayout { visible:asking; Layout.fillWidth:true
-        ActionButton { text:win.tr("allow"); primary:true; Layout.fillWidth:true; onClicked:win.act("decision",{id:win.s.approval.id,allow:true,always:!!win.s.approval.confirmAlways,confirmed:!!win.s.approval.confirmAlways}) }
-        ActionButton { text:win.tr("deny"); onClicked:win.act("decision",{id:win.s.approval.id,allow:false}) }
+        ActionButton { iconOnly:false; text:win.tr("allow"); primary:true; Layout.fillWidth:true; onClicked:win.act("decision",{id:win.s.approval.id,allow:true,always:!!win.s.approval.confirmAlways,confirmed:!!win.s.approval.confirmAlways}) }
+        ActionButton { iconOnly:false; text:win.tr("deny"); onClicked:win.act("decision",{id:win.s.approval.id,allow:false}) }
     }
-    ActionButton { visible:asking&&win.s.approval.remember&&!win.s.approval.confirmAlways; text:win.tr("always"); Layout.fillWidth:true; onClicked:win.act("decision",{id:win.s.approval.id,allow:true,always:true}) }
-    ActionButton { visible:!asking; text:win.tr("close"); onClicked:win.act("collapse") }
+    ActionButton { iconOnly:false; visible:asking&&win.s.approval.remember&&!win.s.approval.confirmAlways; text:win.tr("always"); Layout.fillWidth:true; onClicked:win.act("decision",{id:win.s.approval.id,allow:true,always:true}) }
+    ActionButton { iconOnly:false; visible:!asking; text:win.tr("close"); onClicked:win.act("collapse") }
 }

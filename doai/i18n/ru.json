@@ -330,5 +330,15 @@
   "spotify_missing": "Откройте или установите Spotify и включите музыку.",
   "spotify_hint": "Воспроизведение Spotify читается через Windows. Войдите в Spotify; API-ключ не нужен.",
   "agent_api": "Чат через API",
-  "agent_app": "Установленное приложение"
+  "agent_app": "Установленное приложение",
+  "wake_ack": "Слушаю вас.",
+  "wake_by_name": "Вызов по имени",
+  "advanced": "Дополнительно",
+  "play": "Воспроизвести",
+  "next": "Следующий",
+  "previous": "Предыдущий",
+  "ask_short": "Спросите…",
+  "theme_dark": "Чёрная",
+  "theme_light": "Белая",
+  "theme_system": "Системная"
 }

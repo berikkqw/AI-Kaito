@@ -10,7 +10,8 @@ from ..config import data_dir
 
 
 def wake_phrase(text,name):
-    pattern=r'^\s*(?:ok|okay|ок|окей)\s+'+re.escape(name.strip())+r'(?:\s*[,!:]\s*|\s+|$)(.*)$'
+    if not name.strip():return None
+    pattern=r'^\s*(?:(?:ok|okay|ок|окей|hey|эй)\s+)?'+re.escape(name.strip())+r'(?=$|[\s,.!?:;])[\s,.!?:;]*(.*)$'
     match=re.match(pattern,text,re.I|re.S)
     return match.group(1).strip() if match else None
 
@@ -23,7 +24,7 @@ def wait_for_phrase(name,language,cancelled):
     return None
 
 
-def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,system=False):
+def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,system=False,auto_stop=False):
     import numpy as np
     import sounddevice as sd
     from contextlib import nullcontext
@@ -34,10 +35,14 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         writer=wave.open(str(path),'wb');writer.setnchannels(1);writer.setsampwidth(2);writer.setframerate(16000)
     try:
         loop=platform_win.LoopbackCapture() if system else nullcontext(None)
-        started=time.monotonic()
+        started=time.monotonic();last_voice=started;heard_voice=False
         with loop as speaker,sd.InputStream(samplerate=16000,channels=1,dtype='float32',blocksize=1600) as microphone:
-            while not stop.is_set() and not cancelled.is_set() and time.monotonic()-started<(1800 if meeting else 120):
+            while not stop.is_set() and not cancelled.is_set() and time.monotonic()-started<(1800 if meeting else 30 if auto_stop else 120):
                 block,_=microphone.read(1600);audio=block[:,0].copy()
+                if auto_stop:
+                    now=time.monotonic()
+                    if float(np.sqrt(np.mean(audio*audio)))>0.015:heard_voice=True;last_voice=now
+                    elif (heard_voice and now-last_voice>1.1) or (not heard_voice and now-started>8):break
                 if speaker:
                     system_audio=speaker.read()
                     if len(system_audio):
@@ -47,6 +52,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 else:chunks.append(audio)
         if writer:writer.close();writer=None
         if cancelled.is_set():return ''
+        if auto_stop and not heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
         return local_voice.transcribe(audio,language,cancelled)
     finally:

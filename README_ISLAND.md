@@ -1,6 +1,13 @@
-# Do AI Island 0.9
+# Do AI Island 0.10
 
-The new entry point is the single Qt Quick island. Run `dist/monochrome/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+The entry point is the single Qt Quick island. Run `dist/compact-010/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+
+## Compact 0.10
+
+- Expanded panels are 330 × 255 logical pixels, one quarter of the previous 660 × 510 area. The hidden character stays 46 × 30. The rounded outline is inset from the native input mask so Windows does not clip its anti-aliased edge. The shell is composed in one Qt layer to prevent clipped pages from intermittently erasing its frame and mascot.
+- Main navigation and action buttons use vector icons with hover labels and accessible names. Settings use four categories; forms and lists scroll within the small panel. Essential message content and permission decisions retain text.
+- The globe button switches immediately between Қазақша, English and Русский. The selected language is saved and also controls the wake acknowledgement.
+- In Settings → microphone, enable the microphone and name wake option, then press the check icon to save. Say the configured name alone, or add a command after it. The assistant says “Тыңдап тұрмын.”, “I’m listening.” or “Слушаю вас.” before processing the command or starting the next microphone capture. Follow-up recording ends after about 1.1 seconds of silence, 8 seconds without speech, or 30 seconds maximum. Escape cancels the interaction and pauses wake listening.
 
 ## Run from source
 
@@ -47,7 +54,7 @@ Official protocol references: [hooks](https://code.claude.com/docs/en/hooks), [s
 
 Enable voice explicitly. The offline model is read from `models/whisper-base` beside the executable or downloaded, on request, into the data folder. Microphone status remains visible. Hold the configured dictation key, speak, release, review the recognized text and target window, then confirm insertion. No Enter key is sent. This extra review preserves the user's earlier requirement to confirm each computer action.
 
-Wake listening recognizes `OK <chosen name>` using offline Whisper phrase detection. It supports arbitrary assistant names without a pre-trained name-specific wake model, but consumes more resources than a dedicated wake-word detector. Escape pauses it until an explicit wake or settings save. TTS uses installed Windows voices; Kazakh voice availability depends on Windows. Mouth movement is rhythmic, not phoneme-accurate.
+Wake listening recognizes the chosen name, optionally prefixed with `OK` or `Hey`, using offline Whisper phrase detection. It supports arbitrary assistant names without a pre-trained name-specific wake model, but consumes more resources than a dedicated wake-word detector. Escape pauses it until an explicit wake or settings save. The microphone is paused during the spoken acknowledgement to avoid hearing its own reply. TTS uses installed Windows voices; when Kazakh is unavailable it prefers a Russian voice, then another installed voice. On this laptop the acknowledgement was tested with `ru_RU`; Kazakh pronunciation depends on the installed voice. Mouth movement is rhythmic, not phoneme-accurate.
 
 Notetaker records microphone and optional WASAPI loopback, then transcribes locally. A one-time reminder asks you to notify participants. Temporary meeting WAVs are removed after transcription/cancellation/error; dictation stays in RAM. A process crash may leave a temporary meeting file in `recording-temp`, which can be deleted from the data folder. Summary + action items are sent only by pressing the summary button and are saved with the transcript in Notes. Meetings are limited to 30 minutes; dictation to two minutes.
 
@@ -58,7 +65,7 @@ Notetaker records microphone and optional WASAPI loopback, then transcribes loca
 python tools/collect_licenses.py
 ```
 
-Output: `dist/monochrome/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
+Output: `dist/compact-010/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
 
 Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` (pinned 2048–4096-bit RSA modulus in hex) in config for a real publisher. The envelope is `{payload:{version,url,sha256},signature}`. Sign UTF-8 canonical JSON (`sort_keys=True`, compact separators, `ensure_ascii=False`) using RSA PKCS#1 v1.5 / SHA-256. Verification rejects unsigned/tampered manifests, insecure URLs and invalid digests. No publisher key or update server was invented; the default shows that updates are unconfigured. No executable is downloaded or run automatically.
 
@@ -82,6 +89,8 @@ CLI integration references: [official flags and authentication commands](https:/
 
 ## Decisions and validation limits
 
+- Version 0.10 validation: 105 automated tests passed. The QML harness passed without warnings at normal and 2× scaling, with all three languages, compact settings, agent setup, synthetic mail and approvals. The rounded corner has an automated continuity check; the shell is also checked after every page and language transition. The packaged EXE loaded without QML warnings and completed offline speech inference on synthetic silence. Packaged QML and language files match the verified source. Native Windows TTS completed the acknowledgement; full microphone name detection remains a hardware acceptance check. Direct desktop inspection could not complete because the computer-use approval timed out.
+- Compact animation measurement after the compositor fix: 284 frame intervals, median 8.30 ms, 95th percentile 14.53 ms, maximum 30.99 ms, none over 33 ms. This short synthetic run does not guarantee performance under all workloads. Artifacts are in `artifacts/compact-010/` and `artifacts/compact-010-2x/`.
 - Version 0.9 validation: 100 automated tests passed, including stable list updates, read-only email, agent command isolation, latest-session quota display and quota handoff without replaying tools. All QML pages, agent setup and synthetic mail views passed with no warnings; the interface was also checked at 2× scaling in Kazakh. Windows uses OpenGL with the basic Qt render loop to avoid missing borders and vector fragments on this machine; explicit QSG environment overrides remain respected.
 - Eight open/close transitions on this laptop produced 160 measured frame intervals: median 15.56 ms, 95th percentile 19.82 ms, maximum 27.36 ms, with none over 33 ms. This short synthetic run is not a guarantee under all workloads. The packaged GUI startup and offline speech inference on synthetic silence both exited successfully.
 - Previous version 0.8 validation: 93 automated tests passed. The packaged EXE loaded QML without warnings and passed offline speech inference on synthetic silence. The packaged helper completed both permission-denial and question-answer round trips through the actual Qt controller. Initial masking and all panel/card layouts passed the QML harness.

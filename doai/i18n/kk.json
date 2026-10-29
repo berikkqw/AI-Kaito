@@ -330,5 +330,15 @@
   "spotify_missing": "Spotify бағдарламасын ашып не орнатып, музыка қосыңыз.",
   "spotify_hint": "Spotify ойнатуы Windows арқылы оқылады. Аккаунтқа Spotify ішінде кіріңіз; API кілті керек емес.",
   "agent_api": "API арқылы чат",
-  "agent_app": "Орнатылған қолданба"
+  "agent_app": "Орнатылған қолданба",
+  "wake_ack": "Тыңдап тұрмын.",
+  "wake_by_name": "Атымен шақыру",
+  "advanced": "Қосымша",
+  "play": "Ойнату",
+  "next": "Келесі",
+  "previous": "Алдыңғы",
+  "ask_short": "Сұраңыз…",
+  "theme_dark": "Қара",
+  "theme_light": "Ақ",
+  "theme_system": "Жүйе"
 }

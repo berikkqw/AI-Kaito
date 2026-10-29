@@ -330,5 +330,15 @@
   "spotify_missing": "Open or install the Spotify desktop app, then play a track.",
   "spotify_hint": "Spotify desktop playback is read through Windows. Sign in inside Spotify; no Spotify API key is needed.",
   "agent_api": "Chat through API",
-  "agent_app": "Installed application"
+  "agent_app": "Installed application",
+  "wake_ack": "I’m listening.",
+  "wake_by_name": "Wake on name",
+  "advanced": "Advanced",
+  "play": "Play",
+  "next": "Next",
+  "previous": "Previous",
+  "ask_short": "Ask…",
+  "theme_dark": "Black",
+  "theme_light": "White",
+  "theme_system": "System"
 }

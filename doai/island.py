@@ -107,6 +107,8 @@ class IslandController(QObject):
         self.wake_cancel=Event()
         self.wake_active=False
         self.wake_paused=False
+        self.wake_followup=False
+        self.speech_callback=None
         self.gaze=(0.0,0.0)
         self.dictation_pressed=False
         self.download_percent=0
@@ -227,7 +229,8 @@ class IslandController(QObject):
     def mask(self, x, y, width, height, radius):
         if self.window:
             path = QPainterPath()
-            path.addRoundedRect(QRectF(x, y, width, height), radius, radius)
+            # Leave the anti-aliased painted edge inside the integer Win32 region.
+            path.addRoundedRect(QRectF(x-1,y-1,width+2,height+2),radius+1,radius+1)
             self.window.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def tick(self):
@@ -268,7 +271,7 @@ class IslandController(QObject):
                 self.run_job(database.due_reminders,reminders)
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
             if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
-            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
+            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -303,6 +306,8 @@ class IslandController(QObject):
             self.wake()
         elif name=='input_active':self.input_active=bool(data.get('active'))
         elif name=='form_active':self.form_active=bool(data.get('active'))
+        elif name=='set_language' and data.get('language') in ('kk','en','ru'):
+            self.config.language=data['language'];self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name in ('addons','agents','mail'):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
@@ -356,6 +361,8 @@ class IslandController(QObject):
             self.level, self.page = 1, ''
             self.cancelled.set()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+            self.speech_callback=None;self.wake_followup=False
+            if hasattr(self,'speech'):self.speech.stop()
             self.wake_paused=True
             for request in list(self.requests.values()):
                 self.resolve_request(request['id'], False)
@@ -794,40 +801,68 @@ class IslandController(QObject):
             if self.voice_cancel.is_set():self.page='';self.level=1
             elif mode=='meeting':self.page='notetaker';self.level=3
             elif mode=='dictation':self.page='voice_review';self.level=3
+            elif mode=='wake_chat':
+                self.page='';self.level=3;self.tab='chat'
+                if text:self.send(text)
             else:
                 self.page='';self.level=3;self.tab='chat';self.reviewText.emit(text)
             self.changed.emit()
         def failed(key):
             self.recording=False;self.busy=False;self.mood='error';self.page='';self.show_card(self.text(key))
-        self.run_job(lambda:record_and_transcribe(self.config.language,self.voice_stop,self.voice_cancel,mode=='meeting',system),finished,'voice_error',failed)
+        self.run_job(lambda:record_and_transcribe(self.config.language,self.voice_stop,self.voice_cancel,mode=='meeting',system,mode=='wake_chat'),finished,'voice_error',failed)
         self.changed.emit()
 
     def start_wake(self):
         from . import local_voice
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
-        self.wake_active=True;self.wake_cancel=Event();self.level=max(1,self.level)
+        self.wake_active=True;self.wake_cancel=Event()
         name,language=self.config.name,self.config.language
         def finished(command):
             self.wake_active=False
             if command is not None and not self.wake_cancel.is_set():
-                self.wake()
-                if command:self.send(command)
+                self.wake_detected(command)
             self.changed.emit()
         def failed(key):
             self.wake_active=False;self.config.wake_word_enabled=False;self.add_inbox('error',self.text(key))
         self.run_job(lambda:wait_for_phrase(name,language,self.wake_cancel),finished,'voice_error',failed)
 
-    def speak(self,text):
+    def wake_detected(self,command):
+        self.wake();self.wake_followup=True
+        self.voice_cancel=Event();cancelled=self.voice_cancel
+        def ready(spoken):
+            self.wake_followup=False
+            if cancelled.is_set() or self.wake_paused or not self.config.voice_enabled:return
+            if not spoken:self.show_card(self.text('voice_error'));return
+            if command:self.send(command)
+            else:self.start_capture('wake_chat')
+        self.speak(self.text('wake_ack'),ready)
+
+    def speak(self,text,finished=None):
         from PySide6.QtTextToSpeech import QTextToSpeech
         from PySide6.QtCore import QLocale
         if not hasattr(self,'speech'):
             self.speech=QTextToSpeech(self)
             def state_changed(state):
                 self.mood='speaking' if state==QTextToSpeech.Speaking else 'idle';self.changed.emit()
+                if state in (QTextToSpeech.Ready,QTextToSpeech.Error):
+                    callback,self.speech_callback=self.speech_callback,None
+                    if callback:callback(state==QTextToSpeech.Ready)
             self.speech.stateChanged.connect(state_changed)
         self.wake_cancel.set()
-        self.speech.setLocale(QLocale(self.config.language));self.speech.say(text[:6000])
+        self.speech_callback=None
+        locales=self.speech.availableLocales()
+        desired=QLocale(self.config.language)
+        matching=next((locale for locale in locales if locale.language()==desired.language()),None)
+        if matching is None and self.config.language=='kk':matching=next((locale for locale in locales if locale.language()==QLocale('ru').language()),None)
+        if matching is None and locales:matching=locales[0]
+        if matching:self.speech.setLocale(matching)
+        self.speech_callback=finished
+        if not locales:
+            self.speech_callback=None
+            if finished:finished(False)
+            return
+        self.mood='speaking';self.speech.say(text[:6000]);self.changed.emit()
 
     def start_relay(self):
         import secrets

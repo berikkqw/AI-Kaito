@@ -6,6 +6,14 @@ Item {
     property color color: "#FFFFFF"
     implicitWidth: 24; implicitHeight: 24
     readonly property var paths: ({
+        settings:"M12 3 L15 5 L18 5 L20 9 L19 12 L20 15 L18 19 L15 19 L12 21 L9 19 L6 19 L4 15 L5 12 L4 9 L6 5 L9 5 Z M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8",
+        language:"M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M2 12 H22 M12 2 C5 9 5 15 12 22 M12 2 C19 9 19 15 12 22",
+        check:"M5 12 L10 17 L20 6", trash:"M4 6 H20 M9 6 V3 H15 V6 M6 6 L7 21 H17 L18 6 M10 10 V17 M14 10 V17",
+        stop:"M6 6 H18 V18 H6 Z", refresh:"M20 10 A8 8 0 1 0 18 18 M20 4 V10 H14",
+        shield:"M12 2 L21 6 V12 Q20 19 12 22 Q4 19 3 12 V6 Z M8 12 L11 15 L16 9",
+        screen:"M3 3 H21 V17 H3 Z M8 21 H16 M12 17 V21", link:"M9 15 L15 9 M9 8 L12 5 Q17 0 21 4 Q25 8 20 13 L17 16 M15 16 L12 19 Q7 24 3 20 Q-1 16 4 11 L7 8",
+        power:"M12 2 V12 M6 5 A9 9 0 1 0 18 5", more:"M4 12 H5 M11 12 H12 M18 12 H19",
+        down:"M5 9 L12 16 L19 9", moon:"M20 15 A9 9 0 1 1 9 3 Q7 17 20 15", info:"M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M12 10 V17 M12 6 V7",
         agents: "M8 7 A3 3 0 1 0 8 13 A3 3 0 1 0 8 7 M17 4 A2 2 0 1 0 17 8 A2 2 0 1 0 17 4 M3 21 V19 Q3 15 8 15 Q13 15 13 19 V21 M16 11 Q21 11 21 16 V18",
         mail: "M5 5 H19 Q22 5 22 8 V17 Q22 20 19 20 H5 Q2 20 2 17 V8 Q2 5 5 5 M3 7 L12 13 L21 7",
         home: "M3 11 L12 3 L21 11 M5 10 V21 H10 V15 H14 V21 H19 V10",

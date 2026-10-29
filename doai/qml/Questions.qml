@@ -22,5 +22,5 @@ ColumnLayout {
         }
     }
     Text { text:(win.s.approval.remaining||0)+"s";color:win.muted }
-    RowLayout { ActionButton { text:win.tr("send");primary:true;onClicked:win.act("question_answer",{id:win.s.approval.id,answers:root.answers}) } ActionButton { text:win.tr("cancel");onClicked:win.act("decision",{id:win.s.approval.id,allow:false}) } }
+    RowLayout { ActionButton { iconOnly:false; text:win.tr("send");primary:true;onClicked:win.act("question_answer",{id:win.s.approval.id,answers:root.answers}) } ActionButton { iconOnly:false; text:win.tr("cancel");onClicked:win.act("decision",{id:win.s.approval.id,allow:false}) } }
 }

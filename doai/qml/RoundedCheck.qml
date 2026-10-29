@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls as Controls
 Controls.CheckBox {
+    Layout.minimumWidth:0;Layout.fillWidth:true
     id:control
     spacing:10
     indicator:Rectangle {

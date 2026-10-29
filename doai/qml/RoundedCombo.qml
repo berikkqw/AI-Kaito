@@ -1,10 +1,12 @@
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls as Controls
 Controls.ComboBox {
+    Layout.minimumWidth:0
     id:control
-    implicitHeight:42
-    leftPadding:16;rightPadding:30;topPadding:10;bottomPadding:10
-    background:Rectangle { radius:18;color:win.surface;border.color:win.ink;border.width:0.6 }
+    implicitHeight:32
+    leftPadding:16;rightPadding:30;topPadding:6;bottomPadding:6
+    background:Rectangle { radius:18;color:win.surface;border.color:win.ink;border.width:1 }
     contentItem:Text { text:control.displayText;color:win.ink;verticalAlignment:Text.AlignVCenter;font.pixelSize:12;elide:Text.ElideRight }
     popup:Controls.Popup {
         y:control.height+6;width:control.width;implicitHeight:Math.min(contentItem.implicitHeight+16,240);padding:8

@@ -3,8 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ScrollView {
     id:root;clip:true
-    ColumnLayout { width:root.availableWidth;spacing:12
-        Text { text:win.tr("mail_hint");color:win.ink;wrapMode:Text.Wrap;Layout.fillWidth:true }
+    ColumnLayout { width:root.availableWidth;spacing:6
         RoundedField { id:host;text:win.s.mailHost;placeholderText:"imap.gmail.com";Layout.fillWidth:true;visible:!win.s.mailEnabled }
         RoundedField { id:address;text:win.s.mailAddress;placeholderText:"name@example.com";Layout.fillWidth:true;visible:!win.s.mailEnabled }
         RoundedField { id:password;placeholderText:win.tr("app_password");echoMode:TextInput.Password;Layout.fillWidth:true;visible:!win.s.mailEnabled }
@@ -13,7 +12,7 @@ ScrollView {
             ActionButton { text:win.tr("disconnect");visible:win.s.mailEnabled;onClicked:win.act("disconnect_mail") }
         }
         Text { text:win.s.mailLoading?win.tr("working"):win.s.mailStatus;color:win.ink;wrapMode:Text.Wrap;Layout.fillWidth:true }
-        Text { visible:win.s.mailEnabled;text:win.s.mailUnread+" · "+win.tr("unread");color:win.ink;font.pixelSize:20 }
+        Text { visible:win.s.mailEnabled;text:String(win.s.mailUnread);color:win.ink;font.pixelSize:12 }
         Repeater { model:B.mailModel
             Rectangle { required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:84;radius:22;color:win.surface;border.color:win.ink;border.width:modelData.unread?1.2:0.4
                 Column { anchors.fill:parent;anchors.margins:14;spacing:6
