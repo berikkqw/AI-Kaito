@@ -131,12 +131,12 @@ def volume_control(value=None,mute=None):
     finally:comtypes.CoUninitialize()
 
 
-def media_control(action='status'):
+def media_control(action='status',source='current'):
     import asyncio
     async def run():
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager
         manager=await GlobalSystemMediaTransportControlsSessionManager.request_async()
-        session=manager.get_current_session()
+        session=next((s for s in manager.get_sessions() if 'spotify' in s.source_app_user_model_id.lower()),None) if source=='spotify' else manager.get_current_session()
         if session is None:return {'available':True,'title':'','artist':'','playing':False,'position':0,'duration':0}
         actions={'play':'try_play_async','pause':'try_pause_async','toggle':'try_toggle_play_pause_async','next':'try_skip_next_async','previous':'try_skip_previous_async'}
         if action in actions:
@@ -160,6 +160,10 @@ def media_control(action='status'):
             except Exception:pass
         return result
     return asyncio.run(run())
+
+
+def open_spotify():
+    os.startfile('spotify:')
 
 
 def hotkey_down(name:str):

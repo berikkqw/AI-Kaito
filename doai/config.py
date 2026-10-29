@@ -58,6 +58,15 @@ class Config:
     last_recap: str = ''
     release_manifest_url: str = ''
     release_public_key: str = ''
+    mascot_skin: str = 'orbit'
+    dock_tabs: list = field(default_factory=lambda:['chat','agents','music','timer','mail'])
+    agent_profiles: list = field(default_factory=list)
+    active_agent: str = ''
+    auto_fallback: bool = True
+    music_source: str = 'spotify'
+    mail_enabled: bool = False
+    mail_host: str = ''
+    mail_address: str = ''
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -85,6 +94,9 @@ def load_config(path: Path | None = None) -> Config:
         defaults.island_theme=defaults.island_theme if defaults.island_theme in {'dark','light','system'} else 'dark'
         defaults.mascot_accessory=defaults.mascot_accessory if defaults.mascot_accessory in {'none','tymaq','glasses','headphones'} else 'none'
         defaults.hook_timeout=max(10,min(60,defaults.hook_timeout))
+        defaults.agent_profiles=[p for p in defaults.agent_profiles if isinstance(p,dict) and isinstance(p.get('id'),str) and p.get('kind') in ('compatible','launcher')][:20]
+        defaults.dock_tabs=list(dict.fromkeys(t for t in defaults.dock_tabs if t in ('home','chat','agents','music','timer','mail','inbox','clipboard','notes','claude')))[:8] or ['chat','agents']
+        defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in ('orbit','seed','ribbon') else 'orbit'
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
             defaults.avatar_color = "#FFFFFF"
         defaults.allowed_tools = [v for v in defaults.allowed_tools if isinstance(v, str)]

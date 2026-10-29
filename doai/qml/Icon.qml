@@ -3,14 +3,16 @@ import QtQuick.Shapes
 Item {
     id: root
     property string name: "home"
-    property color color: "#D6D9DF"
+    property color color: "#FFFFFF"
     implicitWidth: 24; implicitHeight: 24
     readonly property var paths: ({
+        agents: "M8 7 A3 3 0 1 0 8 13 A3 3 0 1 0 8 7 M17 4 A2 2 0 1 0 17 8 A2 2 0 1 0 17 4 M3 21 V19 Q3 15 8 15 Q13 15 13 19 V21 M16 11 Q21 11 21 16 V18",
+        mail: "M5 5 H19 Q22 5 22 8 V17 Q22 20 19 20 H5 Q2 20 2 17 V8 Q2 5 5 5 M3 7 L12 13 L21 7",
         home: "M3 11 L12 3 L21 11 M5 10 V21 H10 V15 H14 V21 H19 V10",
-        claude: "M12 3 V21 M3 12 H21 M5.6 5.6 L18.4 18.4 M5.6 18.4 L18.4 5.6",
+        claude: "M5 4 H19 Q22 4 22 7 V17 Q22 20 19 20 H5 Q2 20 2 17 V7 Q2 4 5 4 M6 8 L10 12 L6 16 M13 16 H18",
         music: "M9 18 V5 L20 3 V16 M9 6 L20 4 M9 18 A3 3 0 1 1 6 15 A3 3 0 0 1 9 18 M20 16 A3 3 0 1 1 17 13 A3 3 0 0 1 20 16",
         chat: "M5 4 H19 Q21 4 21 6 V15 Q21 17 19 17 H10 L4 21 V17 Q2 17 2 15 V6 Q2 4 5 4",
-        timer: "M9 2 H15 M12 2 V5 M19 5 L21 7 M12 5 A8 8 0 1 0 12 21 A8 8 0 1 0 12 5 M12 9 V14 L15 16",
+        timer: "M6 3 H18 M6 21 H18 M7 3 Q7 8 12 12 Q17 16 17 21 M17 3 Q17 8 12 12 Q7 16 7 21",
         inbox: "M5 4 H19 L22 16 V21 H2 V16 Z M2 16 H8 L10 19 H14 L16 16 H22",
         clipboard: "M8 4 H5 V22 H19 V4 H16 M8 2 H16 V6 H8 Z M8 11 H16 M8 15 H16",
         notes: "M5 2 H16 L20 6 V22 H5 Z M16 2 V7 H20 M8 11 H17 M8 15 H17 M8 19 H14",
@@ -24,9 +26,10 @@ Item {
         previous: "M20 4 L8 12 L20 20 Z M4 4 V20", plus: "M12 4 V20 M4 12 H20"
     })
     Shape {
+        preferredRendererType: Shape.CurveRenderer
         width: 24; height: 24
         scale: root.width / 24; transformOrigin: Item.TopLeft
-        ShapePath { strokeColor: root.color; strokeWidth: 1.75; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+        ShapePath { strokeColor: root.color; strokeWidth: 1.5; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
             PathSvg { path: root.paths[root.name] || root.paths.notes }
         }
     }

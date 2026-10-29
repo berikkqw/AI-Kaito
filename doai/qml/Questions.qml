@@ -11,12 +11,12 @@ ColumnLayout {
                 ColumnLayout { required property var modelData; id:questionRow; Layout.fillWidth:true
                     Text { text:questionRow.modelData.question;color:win.ink;wrapMode:Text.Wrap;Layout.fillWidth:true }
                     Repeater { model:questionRow.modelData.options||[]
-                        CheckBox { required property var modelData; text:modelData.label;Layout.fillWidth:true
+                        RoundedCheck { required property var modelData; text:modelData.label;Layout.fillWidth:true
                             checked:(root.answers[questionRow.modelData.question]||"").split(", ").indexOf(modelData.label)>=0
                             onToggled: { var question=questionRow.modelData.question; var chosen=(root.answers[question]||"").split(", ").filter(x=>x.length>0);if(!questionRow.modelData.multiSelect) chosen=[];chosen=chosen.filter(x=>x!==modelData.label);if(checked)chosen.push(modelData.label);root.setAnswer(question,chosen.join(", ")) }
                         }
                     }
-                    TextField { placeholderText:win.tr("answer");Layout.fillWidth:true;onTextEdited:root.setAnswer(questionRow.modelData.question,text) }
+                    RoundedField { placeholderText:win.tr("answer");Layout.fillWidth:true;onTextEdited:root.setAnswer(questionRow.modelData.question,text) }
                 }
             }
         }

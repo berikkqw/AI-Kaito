@@ -15,6 +15,7 @@ class OllamaProvider:
         self.transport = transport
         self.starter = starter
         self.history = []
+        self.last_error_type = ''
 
     def clear(self):
         self.history.clear()
@@ -42,6 +43,7 @@ class OllamaProvider:
             return tr(str(error), self.config.language)
 
     def reply(self, message, attachments, tool_call, cancelled):
+        self.last_error_type = ''
         original = self.history
         self.history = copy.deepcopy(self.history)
         try:
@@ -112,8 +114,10 @@ class OllamaProvider:
                     self.history.append({'role': 'tool', 'tool_name': name, 'content': json.dumps(result, ensure_ascii=False, default=str)})
             return tr('limit_reached', self.config.language)
         except InterruptedError:
+            self.last_error_type = 'cancelled'
             self.history = original
             return tr('cancelled', self.config.language)
         except Exception as error:
             self.history = original
-            return tr(str(error) if isinstance(error, LocalError) else 'local_error', self.config.language)
+            self.last_error_type = str(error) if isinstance(error, LocalError) else 'local_error'
+            return tr(self.last_error_type, self.config.language)

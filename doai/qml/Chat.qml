@@ -2,16 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 ColumnLayout {
+    RowLayout { Layout.fillWidth:true
+        Text { text:win.s.agents.filter(a=>a.id===win.s.activeAgent).map(a=>a.name).join("")||win.s.provider;color:win.ink;font.pixelSize:12;Layout.fillWidth:true }
+        ActionButton { text:win.tr("tab_agents");onClicked:win.act("agents") }
+    }
     ListView {
-        id:chat; Layout.fillWidth:true; Layout.fillHeight:true; clip:true; spacing:10; model:win.s.messages
+        id:chat; Layout.fillWidth:true; Layout.fillHeight:true; clip:true; spacing:10; model:B.chatModel
         onCountChanged: positionViewAtEnd()
         delegate:Rectangle {
             required property var modelData
             width:chat.width-6; height:message.implicitHeight+26; radius:18
-            color:modelData.role==="user"?(win.dark?"#303944":"#E7E9EF"):win.raised
-            Text { id:message; x:14; y:13; width:parent.width-28; text:parent.modelData.text||win.tr("working"); textFormat:Text.PlainText; color:win.ink; font.pixelSize:14; wrapMode:Text.Wrap
-                onTextChanged:if(win.s.busy&&parent.modelData.role==="assistant"&&!win.s.reduceMotion) tokenFade.restart()
-                NumberAnimation { id:tokenFade;target:message;property:"opacity";from:0.75;to:1;duration:120 }
+            color:modelData.role==="user"?win.ink:win.surface
+            Text { id:message; x:14; y:13; width:parent.width-28; text:parent.modelData.text||win.tr("working"); textFormat:Text.PlainText; color:parent.modelData.role==="user"?win.surface:win.ink; font.pixelSize:14; wrapMode:Text.Wrap
             }
         }
         ScrollBar.vertical:ScrollBar {}

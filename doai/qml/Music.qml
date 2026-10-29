@@ -3,8 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ColumnLayout {
     spacing:14
+    Text { text:win.tr("spotify_hint");color:win.ink;wrapMode:Text.Wrap;Layout.fillWidth:true }
+    ActionButton { text:"Spotify";primary:true;onClicked:win.act("spotify") }
     Text { text:win.s.musicEnabled?(win.s.media.available?win.s.media.title||win.tr("no_media"):win.tr("unavailable")):win.tr("enable_music");color:win.ink;font.pixelSize:20;wrapMode:Text.Wrap;Layout.fillWidth:true }
-    Image { source:win.s.media.artwork||"";visible:source.toString().length>0;Layout.preferredWidth:120;Layout.preferredHeight:120;Layout.alignment:Qt.AlignHCenter;fillMode:Image.PreserveAspectFit }
+    Image { source:win.s.media.artwork||"";visible:false;Layout.preferredWidth:120;Layout.preferredHeight:120;Layout.alignment:Qt.AlignHCenter;fillMode:Image.PreserveAspectFit }
     Text { text:win.s.media.artist||"";color:win.muted;Layout.alignment:Qt.AlignHCenter }
     ProgressBar { from:0;to:Math.max(1,win.s.media.duration);value:win.s.media.position;Layout.fillWidth:true }
     RowLayout { Layout.alignment:Qt.AlignHCenter

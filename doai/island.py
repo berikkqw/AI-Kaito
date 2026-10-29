@@ -1,6 +1,7 @@
 """Qt Quick entry point. All application surfaces belong to one QML window."""
 from __future__ import annotations
 import json
+import os
 import sys
 import time
 import copy
@@ -8,6 +9,11 @@ import uuid
 from threading import Event
 from urllib.parse import urlparse
 from pathlib import Path
+# This Windows driver drops curve/border fragments under D3D11. Keep the
+# vector renderer on OpenGL unless the user explicitly chooses another backend.
+if sys.platform=='win32':
+    os.environ.setdefault('QSG_RHI_BACKEND','opengl')
+    os.environ.setdefault('QSG_RENDER_LOOP','basic')
 from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QUrl, QRectF, QPoint, QThreadPool, QAbstractNativeEventFilter, Qt
 from PySide6.QtGui import QCursor, QPainterPath, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
@@ -57,7 +63,7 @@ class IslandController(QObject):
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
         self.level = 3 if not self.config.name else 1
-        self.tab = 'home'
+        self.tab = 'chat'
         self.page = 'onboarding' if not self.config.name else ''
         self.mood = 'idle'
         self.busy = False
@@ -66,6 +72,14 @@ class IslandController(QObject):
         self.card_text = ''
         self.settings_error = ''
         self.messages = []
+        from .services.list_model import ListModel
+        self.chat_model=ListModel(self)
+        self.changed.connect(lambda:self.chat_model.sync(self.messages))
+        self.agent_limits={}
+        self.agent_status=''
+        self.mail_rows=[];self.mail_unread=0;self.mail_loading=False;self.mail_status=''
+        self.mail_model=ListModel(self)
+        self.changed.connect(lambda:self.mail_model.sync(self.mail_rows))
         self.sessions = []
         self.inbox = []
         self.notes = []
@@ -142,6 +156,10 @@ class IslandController(QObject):
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
         return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,
+                    skin=self.config.mascot_skin,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
+                    mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
+                    mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
                     language=self.config.language, theme=self.config.island_theme,
                     reduceMotion=self.config.reduce_motion or not platform_win.animation_effects(),
                     accessory=self.config.mascot_accessory, mascotColor=self.config.avatar_color,
@@ -170,6 +188,24 @@ class IslandController(QObject):
                     hookDiff=self.hook_diff, hookStatus=self.hook_status,
                     timerText=timer['text'],timerRunning=timer['running'],timer=timer,
                     clipboard=self.clipboard_rows,media=self.media,volume=self.volume)
+
+    @Property(QObject,constant=True)
+    def chatModel(self):return self.chat_model
+
+    @Property(QObject,constant=True)
+    def mailModel(self):return self.mail_model
+
+    def agent_cards(self):
+        rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
+        for row in rows:
+            row['limited']=self.agent_limits.get(row['id'],False)
+            row['usage']=-1;row['weekly']=-1
+            if row['id']=='claude_cli':
+                sessions=[s for s in getattr(self,'sessions',[]) if s.get('agent')=='Claude Code']
+                if sessions:
+                    latest=max(sessions,key=lambda session:session.get('updated',0))
+                    row['usage']=latest.get('usage',-1);row['weekly']=latest.get('weekly_usage',-1)
+        return rows
 
     @Slot(str, result=str)
     def text(self, key):
@@ -214,8 +250,8 @@ class IslandController(QObject):
         if now-self.last_active>300 and self.mood=='idle':self.mood='sleepy'
         if hot and self.level == 0:
             self.wake(False)
-        if self.level == 1 and not self.busy and not self.recording and not self.wake_active and not self.config.always_show_pill:
-            if inside or self.window.isActive():
+        if self.level in (1,3) and not self.page and not self.busy and not self.approval and not self.recording and not self.wake_active and not self.config.always_show_pill:
+            if inside or getattr(self,'input_active',False) or getattr(self,'form_active',False):
                 self.away_since = None
             elif self.away_since is None:
                 self.away_since = now
@@ -230,6 +266,7 @@ class IslandController(QObject):
                     for row in rows:self.add_inbox('reminder',row['text'])
                     if rows:self.run_job(lambda:database.mark_delivered([r['id'] for r in rows]),lambda _:None)
                 self.run_job(database.due_reminders,reminders)
+            if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
             if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
             if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
             for request in list(self.requests.values()):
@@ -264,6 +301,55 @@ class IslandController(QObject):
         self.last_active = time.monotonic()
         if name == 'wake':
             self.wake()
+        elif name=='input_active':self.input_active=bool(data.get('active'))
+        elif name=='form_active':self.form_active=bool(data.get('active'))
+        elif name in ('addons','agents','mail'):
+            self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
+        elif name=='dock_toggle':
+            tab=data.get('tab')
+            if tab in ('home','chat','agents','music','timer','mail','inbox','clipboard','notes','claude'):
+                if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
+                elif len(self.config.dock_tabs)<8:self.config.dock_tabs.append(tab)
+                if not self.config.dock_tabs:self.config.dock_tabs=['chat']
+                self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='skin':
+            if data.get('skin') in ('orbit','seed','ribbon'):
+                self.config.mascot_skin=data['skin'];self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='select_agent' and not self.busy:
+            if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
+                self.config.active_agent=data['id'];self.agent_status='';self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='auto_fallback':
+            self.config.auto_fallback=bool(data.get('enabled'));self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='add_agent':self.add_agent(data)
+        elif name=='remove_agent':
+            identifier=data.get('id')
+            self.config.agent_profiles=[p for p in self.config.agent_profiles if p['id']!=identifier]
+            if self.config.active_agent==identifier:self.config.active_agent='ollama';self.rebuild_provider()
+            def remove():
+                import keyring
+                try:keyring.delete_password('DoAI.Agents',identifier)
+                except keyring.errors.PasswordDeleteError:pass
+                save_config(self.config)
+            self.run_job(remove,lambda _:None)
+        elif name=='launch_agent':
+            from .services.agent_chat import launch
+            profile=next((p for p in self.config.agent_profiles if p['id']==data.get('id')),None)
+            command=profile.get('executable','') if profile else {'claude_cli':'claude'}.get(data.get('id'),'')
+            if command:self.run_job(lambda:launch(command),lambda _:None,'agent_not_installed')
+        elif name=='connect_mail':self.connect_mail(data)
+        elif name=='refresh_mail':self.refresh_mail()
+        elif name=='disconnect_mail':
+            self.config.mail_enabled=False;self.mail_rows=[];self.mail_unread=0;self.mail_status=''
+            account=self.config.mail_host+'|'+self.config.mail_address
+            def forget_mail():
+                import keyring
+                try:keyring.delete_password('DoAI.Mail',account)
+                except keyring.errors.PasswordDeleteError:pass
+                save_config(self.config)
+            self.run_job(forget_mail,lambda _:None)
+        elif name=='spotify':
+            self.config.music_enabled=True;self.config.music_source='spotify'
+            self.run_job(lambda:save_config(self.config),lambda _:None);self.run_job(platform_win.open_spotify,lambda _:self.refresh_media(),'spotify_missing')
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
@@ -356,7 +442,7 @@ class IslandController(QObject):
         elif name == 'volume_set':
             self.run_job(lambda:platform_win.volume_control(data.get('value'),data.get('muted')),lambda value:setattr(self,'volume',value),'unavailable')
         elif name == 'media' and self.config.music_enabled:
-            self.run_job(lambda:platform_win.media_control(data['action']),lambda value:setattr(self,'media',value),'unavailable')
+            self.run_job(lambda:platform_win.media_control(data['action'],self.config.music_source),lambda value:setattr(self,'media',value),'unavailable')
         elif name == 'clipboard_copy':
             item=next((r for r in self.clipboard_rows if r['id']==data['id']),None)
             if item:self.clipboard_service.copy(item)
@@ -420,6 +506,7 @@ class IslandController(QObject):
         if any(field in data and not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}',str(data[field])) for field in ('local_model','local_vision_model')):
             self.settings_error=self.text('invalid_settings');return
         old_hotkey=self.config.hotkey
+        if data.get('provider') in ('ollama','anthropic','demo'):self.config.active_agent=data['provider']
         name = str(data.get('name', self.config.name)).strip()
         if not 1 <= len(name) <= 24:
             self.settings_error = self.text('name_required')
@@ -481,9 +568,9 @@ class IslandController(QObject):
             self.changed.emit()
         def failed(key):
             self.jobs.discard(job)
-            self.busy=False
             if on_error:on_error(key)
-            else:self.show_card(self.text(key))
+            else:
+                self.busy=False;self.show_card(self.text(key))
         job.signals.done.connect(done)
         job.signals.failed.connect(failed)
         self.pool.start(job)
@@ -501,11 +588,19 @@ class IslandController(QObject):
     def rebuild_provider(self):
         cfg=copy.deepcopy(self.config)
         previous=self.provider
-        if cfg.provider=='anthropic' and self.key:
+        active=cfg.active_agent or cfg.provider
+        profile=next((p for p in cfg.agent_profiles if p['id']==active and p['kind']=='compatible'),None)
+        if active=='claude_cli':
+            from .services.agent_chat import ClaudeCLI
+            self.provider=ClaudeCLI(cfg)
+        elif profile:
+            from .services.agent_chat import CompatibleChat
+            self.provider=CompatibleChat(profile)
+        elif active=='anthropic' and self.key:
             from .ai.anthropic_provider import AnthropicProvider
             self.provider=AnthropicProvider(self.key,cfg)
             self.provider.tool_names={k for k,v in TOOLS.items() if v.tier!=Tier.CRITICAL}
-        elif cfg.provider=='ollama':
+        elif active=='ollama':
             self.provider=OllamaProvider(cfg)
         else:
             self.provider=DemoProvider(cfg.language)
@@ -616,10 +711,64 @@ class IslandController(QObject):
     def refresh_media(self):
         self.media_loading=True
         def read():
-            try:return platform_win.media_control()
+            try:return platform_win.media_control(source=self.config.music_source)
             except Exception:return dict(self.media,available=False)
         def done(value):self.media=value;self.media_loading=False
         self.run_job(read,done)
+
+    def add_agent(self,data):
+        from .services.agent_chat import endpoint,executable
+        name=str(data.get('name','')).strip()[:40]
+        if not name or len(self.config.agent_profiles)>=20:return
+        profile=dict(id=str(uuid.uuid4()),name=name,kind=data.get('kind'))
+        try:
+            if profile['kind']=='compatible':
+                profile.update(endpoint=endpoint(str(data.get('endpoint',''))),model=str(data.get('model','')).strip()[:120])
+                if not profile['model']:raise ValueError()
+            elif profile['kind']=='launcher':profile['executable']=executable(str(data.get('executable','')))
+            else:raise ValueError()
+        except ValueError:self.agent_status=self.text('invalid_settings');return
+        def persist():
+            if data.get('key'):
+                import keyring
+                keyring.set_password('DoAI.Agents',profile['id'],str(data['key']))
+            return profile
+        def ready(value):
+            self.config.agent_profiles.append(value);self.agent_status=self.text('saved');self.run_job(lambda:save_config(self.config),lambda _:None)
+        self.run_job(persist,ready)
+
+    def connect_mail(self,data):
+        if self.mail_loading:return
+        host=str(data.get('host','')).strip();address=str(data.get('address','')).strip();password=str(data.get('password',''))
+        if not host or any(c in host for c in '/:@\\') or not address or not password:
+            self.mail_status=self.text('mail_configuration');return
+        self.mail_loading=True
+        def connect():
+            from .services.mailbox import read_headers
+            import keyring
+            result=read_headers(host,address,password)
+            keyring.set_password('DoAI.Mail',host+'|'+address,password)
+            return result
+        def done(result):
+            self.config.mail_host=host;self.config.mail_address=address;self.config.mail_enabled=True
+            self.mail_rows=result['rows'];self.mail_unread=result['unread'];self.mail_loading=False;self.mail_status=self.text('mail_connected')
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+        def failed(_):self.mail_loading=False;self.mail_status=self.text('mail_configuration');self.changed.emit()
+        self.run_job(connect,done,'mail_configuration',failed)
+
+    def refresh_mail(self):
+        if not self.config.mail_enabled or self.mail_loading:return
+        self.mail_loading=True;host=self.config.mail_host;address=self.config.mail_address
+        def read():
+            import keyring
+            from .services.mailbox import read_headers
+            return read_headers(host,address,keyring.get_password('DoAI.Mail',host+'|'+address) or '')
+        def done(result):
+            self.mail_loading=False
+            if self.config.mail_enabled:
+                self.mail_rows=result['rows'];self.mail_unread=result['unread'];self.mail_status=self.text('mail_connected')
+        def failed(_):self.mail_loading=False;self.mail_status=self.text('mail_configuration');self.changed.emit()
+        self.run_job(read,done,'mail_configuration',failed)
 
     def set_download_progress(self,value):
         self.download_percent=value;self.changed.emit()
@@ -806,10 +955,12 @@ class IslandController(QObject):
         provider=self.provider
         manager=PermissionManager(self.config,self.ask,self.cancelled)
         dispatcher=ToolDispatcher(manager,lambda _:None,self.tools)
+        executed=[]
         def dispatch(name,args):
             if name not in self.tools:return {'error':'disabled_in_island'}
+            executed.append(name)
             return dispatcher(name,args)
-        def reply():
+        def primary_reply():
             if isinstance(provider,DemoProvider):
                 if text.casefold() in ('open notepad','открой блокнот','блокнот аш'):
                     result=dispatch('open_application',{'app_name':'notepad'})
@@ -817,7 +968,41 @@ class IslandController(QObject):
                 return self.text('demo_hint')
             if getattr(provider,'supports_stream',False):return provider.reply(text,attachments,dispatch,self.cancelled,self.textChunk.emit)
             return provider.reply(text,attachments,dispatch,self.cancelled)
+        def reply():
+            from .services.agent_chat import QuotaReached,CompatibleChat
+            active=self.config.active_agent or self.config.provider
+            try:
+                answer=primary_reply()
+                if getattr(provider,'last_error_type','')=='rate_error':raise QuotaReached()
+                return answer
+            except QuotaReached:
+                if not self.config.auto_fallback or executed:return {'answer':self.text('quota_no_replay'),'limited':active}
+                candidates=[('ollama',OllamaProvider(copy.deepcopy(self.config)))]+[(p['id'],CompatibleChat(p)) for p in self.config.agent_profiles if p['kind']=='compatible' and not attachments]
+                history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2]][-12:]
+                for identifier,alternative in candidates:
+                    if identifier==active or self.cancelled.is_set():continue
+                    alternative.history=copy.deepcopy(history)
+                    alternative.tools={}
+                    try:
+                        answer=alternative.reply(text,attachments,lambda *args:{'error':'handoff_tools_disabled'},self.cancelled)
+                        if identifier=='ollama' and getattr(alternative,'last_error_type',''):continue
+                        return {'answer':answer,'limited':active,'switched':identifier,'provider':alternative}
+                    except QuotaReached:continue
+                    except ValueError:continue
+                    except InterruptedError:return self.text('cancelled')
+                return {'answer':self.text('cancelled') if self.cancelled.is_set() else self.text('quota_no_replay'),'limited':active}
+            except InterruptedError:return self.text('cancelled')
+            except ValueError as error:return self.text(str(error)) if str(error) in catalog(self.config.language) else self.text('service_error')
         def finished(answer):
+            if isinstance(answer,dict):
+                self.agent_limits[answer['limited']]=True
+                if answer.get('switched'):
+                    self.config.active_agent=answer['switched']
+                    self.provider=answer['provider']
+                    self.provider.tools=self.tools;self.provider.tool_names=set(self.tools)
+                    self.agent_status=self.text('agent_switched')+' '+answer['switched']
+                    self.run_job(lambda:save_config(self.config),lambda _:None)
+                answer=answer['answer']
             self.messages[-1]['text']=str(answer)
             self.busy=False;self.mood='happy'
             if self.config.save_history:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)

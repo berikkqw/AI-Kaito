@@ -4,7 +4,7 @@ import QtQuick.Layouts
 ColumnLayout {
     Text { text:win.tr("clipboard_hint");color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true }
     RowLayout {
-        TextField { id:query;placeholderText:win.tr("search");Layout.fillWidth:true }
+        RoundedField { id:query;placeholderText:win.tr("search");Layout.fillWidth:true }
         ActionButton { text:win.tr("clear_all");onClicked:win.act("clear_clipboard") }
         ActionButton { text:win.tr("settings");onClicked:win.act("settings") }
     }

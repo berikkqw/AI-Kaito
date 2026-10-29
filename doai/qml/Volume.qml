@@ -4,6 +4,6 @@ import QtQuick.Layouts
 ColumnLayout {
     Text { text:win.tr("volume")+" · "+Math.round(volume.value)+"%";color:win.ink;font.pixelSize:26 }
     Slider { id:volume;from:0;to:100;value:win.s.volume.value;Layout.fillWidth:true;onPressedChanged:if(!pressed)win.act("volume_set",{value:value}) }
-    CheckBox { text:win.tr("mute");checked:win.s.volume.muted;onToggled:win.act("volume_set",{muted:checked}) }
+    RoundedCheck { text:win.tr("mute");checked:win.s.volume.muted;onToggled:win.act("volume_set",{muted:checked}) }
     Item { Layout.fillHeight:true }
 }

@@ -1,6 +1,6 @@
-# Do AI Island 0.8
+# Do AI Island 0.9
 
-The new entry point is the single Qt Quick island. Run `dist/island/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+The new entry point is the single Qt Quick island. Run `dist/monochrome/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
 
 ## Run from source
 
@@ -16,7 +16,7 @@ Only prebuilt wheels are required; Visual Studio is not needed. Run the tests wi
 
 ## Use
 
-- First launch asks for an assistant name and language. Settings exposes dark, light grey and system themes, color/accessory, screen, hotkey, auto-hide and reduced motion.
+- First launch asks for an assistant name and language. Settings exposes pure black, pure white and system themes, screen, hotkey, auto-hide and reduced motion. The + dock button chooses modules and the original Orbit, Seed or Ribbon character.
 - Hover at the top center to reveal the pill; click its character to expand. Drag the character upward to dock. `Ctrl+Alt+Space` reveals and focuses the input. Escape cancels the current interaction, pauses wake listening and collapses the island.
 - The right slot shows exactly one icon: pen when idle, microphone in empty focused input, paperclip when typing. Enter sends; Shift+Enter inserts up to three lines. Files can also be dropped on the island.
 - Home, Claude, Music, Chat, Timer, Inbox, Clipboard and Notes share the panel. The speaker button opens master volume. `timer 25 min` starts a timer locally.
@@ -25,7 +25,7 @@ Only prebuilt wheels are required; Visual Studio is not needed. Run the tests wi
 
 ## AI and privacy
 
-Fresh installations use Demo without a key. Existing Ollama preferences remain active. Select `ollama` for the user's existing free local models (`qwen3:4b-local` and `qwen3.5:2b`, editable); this mode never falls back to paid API calls. Ollama must be installed separately. PDF attachments use Anthropic's document input; local models show an unsupported-document message.
+Fresh installations use Demo without a key. Existing Ollama preferences remain active. Select `ollama` for the user's existing free local models (`qwen3:4b-local` and `qwen3.5:2b`, editable); local mode never automatically switches to a paid API. Quota handoff only runs after a cloud adapter reports an exhausted quota. Ollama must be installed separately. PDF attachments use Anthropic's document input; local models show an unsupported-document message.
 
 Select `anthropic` and enter a key for cloud streaming. Keys entered in this interface are stored in Windows Credential Manager through keyring. The endpoint is explicit; `ANTHROPIC_BASE_URL` is ignored. The requested model default is `claude-sonnet-5-5`, editable because availability depends on the account. No API calls were made during automated tests.
 
@@ -58,7 +58,7 @@ Notetaker records microphone and optional WASAPI loopback, then transcribes loca
 python tools/collect_licenses.py
 ```
 
-Output: `dist/island/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
+Output: `dist/monochrome/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
 
 Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` (pinned 2048–4096-bit RSA modulus in hex) in config for a real publisher. The envelope is `{payload:{version,url,sha256},signature}`. Sign UTF-8 canonical JSON (`sort_keys=True`, compact separators, `ensure_ascii=False`) using RSA PKCS#1 v1.5 / SHA-256. Verification rejects unsigned/tampered manifests, insecure URLs and invalid digests. No publisher key or update server was invented; the default shows that updates are unconfigured. No executable is downloaded or run automatically.
 
@@ -66,11 +66,25 @@ Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` 
 
 Add a tool in `doai/services/toolset.py` using the existing `Tool` schema and a permission tier, implement OS work in `platform_win.py`, add all three `action_<name>` translations, and test the executor with mocks. Do not expose CRITICAL tools in the island. Arguments are validated before execution.
 
-Implement `AgentAdapter.normalize()` in `doai/services/adapters.py` to map read-only agent events to the session reducer. The existing generic adapter accepts `adapter_event:true`, `session_id`, `agent`, `project`, `event` (`start`, `action`, `message`, `done`, `error`), `step` (`read`, `edit`, `test`), `action` and `message`. Send to the same authenticated `/event` endpoint using the local relay. Permission payloads and editable file paths are discarded. No phone companion or email integration is enabled; both were optional in the brief.
+Implement `AgentAdapter.normalize()` in `doai/services/adapters.py` to map read-only agent events to the session reducer. The existing generic adapter accepts `adapter_event:true`, `session_id`, `agent`, `project`, `event` (`start`, `action`, `message`, `done`, `error`), `step` (`read`, `edit`, `test`), `action` and `message`. Send to the same authenticated `/event` endpoint using the local relay. Permission payloads and editable file paths are discarded. No phone companion is implemented. Email is an optional local IMAP reader described below.
+
+## Monochrome 0.9
+
+- The island uses pure black and white, round vector controls, vector icons, a 46 × 30 hidden character and a configurable dock of up to eight modules. The three original character skins blink, follow the pointer and react to speaking. Reduced motion remains available.
+- Choose Agents for Claude Code, Ollama, Claude API, a custom compatible chat endpoint or an installed native agent executable. Claude Code uses the installed CLI and its own login; choose Open CLI to sign in there. It runs text-only chat with tools and customization discovery disabled. Native executable launchers open independent interactive agent windows; arbitrary external agents are not silently connected to the chat.
+- Custom API profiles require an HTTPS endpoint (HTTP is allowed only on loopback), model and optionally an API key. Keys are stored in Windows Credential Manager. This adapter supports text chat through /chat/completions; it does not execute remote tools or accept image attachments. Local vision and Claude API retain their existing image support.
+- Remaining five-hour and weekly quotas are shown only when a Claude status-line event actually supplies them. Other agents show unknown; no subscription or quota values are guessed. A quota error can hand the chat to Ollama first, then configured compatible endpoints. The switch and conversation are retained. Once a tool has been requested, automatic replay is disabled. This does not transfer or resume work in an external CLI session.
+- Music selects Spotify’s Windows media session. Open Spotify from the Music tab, sign in in Spotify and start playback. Metadata and play/pause/previous/next use the local Windows media controls; no Spotify API key or account password is collected by Do AI.
+- Mail connects to an explicitly entered TLS IMAP server with an app password. It refreshes every minute, reads the most recent 30 message headers without marking messages read, and shows unread count, sender, subject and date. Message bodies and remote images are not loaded or sent to AI. Credentials use Windows Credential Manager; Disconnect removes the saved password. OAuth-only accounts are not supported by this initial adapter.
+- Timer is countdown-only with 5/15/25/45-minute presets and a custom duration. Chat and mail use persistent Qt list models; regular state refreshes no longer recreate their rows. Panel loading is asynchronous to avoid first-open stalls. API calls, mailbox polling and local media requests stay off the UI thread.
+
+CLI integration references: [official flags and authentication commands](https://code.claude.com/docs/en/cli-reference). Real account login, quota exhaustion, Spotify playback and IMAP access require the user’s installed apps/accounts; automated checks use synthetic data and mocked network responses.
 
 ## Decisions and validation limits
 
-- Final validation: 93 automated tests passed. The packaged EXE loaded QML without warnings and passed offline speech inference on synthetic silence. The packaged helper completed both permission-denial and question-answer round trips through the actual Qt controller. Initial masking and all panel/card layouts passed the QML harness.
+- Version 0.9 validation: 100 automated tests passed, including stable list updates, read-only email, agent command isolation, latest-session quota display and quota handoff without replaying tools. All QML pages, agent setup and synthetic mail views passed with no warnings; the interface was also checked at 2× scaling in Kazakh. Windows uses OpenGL with the basic Qt render loop to avoid missing borders and vector fragments on this machine; explicit QSG environment overrides remain respected.
+- Eight open/close transitions on this laptop produced 160 measured frame intervals: median 15.56 ms, 95th percentile 19.82 ms, maximum 27.36 ms, with none over 33 ms. This short synthetic run is not a guarantee under all workloads. The packaged GUI startup and offline speech inference on synthetic silence both exited successfully.
+- Previous version 0.8 validation: 93 automated tests passed. The packaged EXE loaded QML without warnings and passed offline speech inference on synthetic silence. The packaged helper completed both permission-denial and question-answer round trips through the actual Qt controller. Initial masking and all panel/card layouts passed the QML harness.
 - This is a new Qt Quick shell around the existing Python services. Legacy files remain for compatibility. All visible new surfaces use one window and a rounded input mask; outside the island does not receive input.
 - The initial Python relay missed the latency target (median ~308 ms running, ~486 ms closed). The small .NET replacement measured 157 ms median / 281 ms maximum running and 172 ms median / 188 ms maximum closed in 12 launches each; the synthetic permission round trip was 244 ms. Measurements are machine-specific, not a guarantee on every PC.
 - With voice and integrations off, the Windows QML process measured 122 MB working set / 0.98% of one CPU core at L0 and 123 MB / 1.56% at L1 over eight-second samples. Optional voice/AI models use additional memory and CPU. Deferring the unused Anthropic SDK import removed about 45 MB from initial idle memory.

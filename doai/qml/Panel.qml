@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 Item {
     id:root
-    Loader { anchors.fill:parent; visible:win.s.tab!=="home"; source:({chat:"Chat.qml",notes:"Notes.qml",claude:"Claude.qml",timer:"TimerTab.qml",music:"Music.qml",inbox:"Inbox.qml",clipboard:"Clipboard.qml"})[win.s.tab]||"" }
+    Loader { anchors.fill:parent;asynchronous:true;visible:win.s.tab!=="home"; source:({agents:"Agents.qml",mail:"Mail.qml",chat:"Chat.qml",notes:"Notes.qml",claude:"Claude.qml",timer:"TimerTab.qml",music:"Music.qml",inbox:"Inbox.qml",clipboard:"Clipboard.qml"})[win.s.tab]||"" }
     ColumnLayout { anchors.fill:parent; visible:win.s.tab==="home"; spacing:14
         Text { text:win.s.name; color:win.ink; font.pixelSize:28; font.bold:true }
         Text { text:win.tr("home_hint"); color:win.muted; wrapMode:Text.Wrap; Layout.fillWidth:true }

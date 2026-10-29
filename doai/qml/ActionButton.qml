@@ -1,13 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 Button {
-    id: root
-    property color accent: "#E4A173"
-    property bool primary: false
-    implicitHeight: 38
-    leftPadding: 16; rightPadding: 16
-    scale: down ? 0.96 : 1
-    Behavior on scale { NumberAnimation { duration: win.s.reduceMotion?0:100 } }
-    contentItem: Text { text: root.text; color: root.primary ? "#211B18" : "#ECEEF2"; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-    background: Rectangle { color: root.primary ? root.accent : root.hovered ? "#41444D" : "#30333B"; radius: 12; border.color: "#484B54" }
+    id:root
+    property color accent:win.ink
+    property bool primary:false
+    implicitHeight:38;leftPadding:16;rightPadding:16
+    scale:down?0.96:1
+    opacity:enabled?1:0.4
+    Behavior on scale { NumberAnimation { duration:win.s.reduceMotion?0:90;easing.type:Easing.OutCubic } }
+    contentItem:Text { text:root.text;color:root.primary?win.surface:win.ink;font.pixelSize:12;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight }
+    background:Rectangle { color:root.primary?win.ink:win.surface;radius:height/2;border.width:root.hovered?1.2:0.6;border.color:win.ink }
 }

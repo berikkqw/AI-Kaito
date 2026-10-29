@@ -1,6 +1,6 @@
-# Do AI Island 0.8 — жаңа QML қолданбасы
+# Do AI Island 0.9 — жаңа QML қолданбасы
 
-Ағымдағы нұсқа: **`dist/island/DoAI/DoAI.exe`**. Бүкіл `DoAI` папкасын бірге сақтаңыз. Жаңа интерфейс, Claude Code hooks, дауыс, тегін жергілікті AI, тесттер және жинау нұсқаулығы: [README_ISLAND.md](README_ISLAND.md).
+Ағымдағы нұсқа: **`dist/monochrome/DoAI/DoAI.exe`**. Бүкіл `DoAI` папкасын бірге сақтаңыз. Жаңа интерфейс, Claude Code hooks, дауыс, тегін жергілікті AI, тесттер және жинау нұсқаулығы: [README_ISLAND.md](README_ISLAND.md).
 
 Төменде бұрынғы нұсқалардың тарихы берілген.
 

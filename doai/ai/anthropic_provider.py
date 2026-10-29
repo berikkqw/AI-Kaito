@@ -22,6 +22,7 @@ class AnthropicProvider:
         self.history.clear()
 
     def reply(self, message: str, attachments: list[dict], tool_call: ToolCall, cancelled: Event, on_text=None) -> str:
+        self.last_error_type=''
         original = len(self.history)
         content: list[dict] = [{"type": "text", "text": message}]
         content.extend(attachments)
@@ -67,6 +68,7 @@ class AnthropicProvider:
         except Exception as error:
             # Never display or log raw SDK errors: they may echo request content.
             key = 'auth_error' if isinstance(error, anthropic.AuthenticationError) else 'rate_error' if isinstance(error, anthropic.RateLimitError) else 'model_error' if isinstance(error, (anthropic.BadRequestError, anthropic.NotFoundError)) else 'service_error'
+            self.last_error_type=key
             text = tr(key, self.config.language)
             # Complete a pending tool-result turn to keep future history valid.
             if self.history[-1]['role'] == 'user':
