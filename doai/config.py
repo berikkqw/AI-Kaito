@@ -23,6 +23,7 @@ class Config:
     name: str = ""
     personality: str = ""
     language: str = field(default_factory=system_language)
+    speech_language: str = 'ui'
     theme: str = "light"
     avatar: str = "smile"
     avatar_color: str = "#FFFFFF"
@@ -100,6 +101,7 @@ def load_config(path: Path | None = None) -> Config:
         if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_vision_model):
             defaults.local_vision_model = 'qwen3.5:2b'
         defaults.language = defaults.language if defaults.language in {"en", "ru", "kk"} else system_language()
+        defaults.speech_language = defaults.speech_language if defaults.speech_language in {'ui','kk','ru','en'} else 'ui'
         defaults.theme = defaults.theme if defaults.theme in {"light", "dark", "system"} else "light"
         defaults.avatar = defaults.avatar if defaults.avatar in {"smile", "circle", "spark"} else "smile"
         defaults.island_theme=defaults.island_theme if defaults.island_theme in {'dark','light','system'} else 'dark'

@@ -65,7 +65,7 @@ class Conversation(QObject):
             QTimer.singleShot(150, lambda:self.listen(generation)); return
         from .voice import record_and_transcribe
         self.finish_phrase = Event(); stop, cancel = self.finish_phrase, self.cancel
-        language = b.config.language
+        language = b.recognition_language()
         self.pending = True; b.recording = True; b.mood = 'listening'; self.update('call_listening')
         def done(text):
             self.pending = False; b.recording = False

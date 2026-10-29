@@ -33,6 +33,20 @@ APPS = {'блокнот':'notepad', 'notepad':'notepad', 'калькулятор
         'chrome':'chrome', 'хром':'chrome', 'edge':'edge', 'word':'word', 'ворд':'word',
         'excel':'excel', 'эксель':'excel', 'vscode':'vscode', 'vs code':'vscode'}
 
+_KK_NUMBERS=dict(zip(('нөл','бір','екі','үш','төрт','бес','алты','жеті','сегіз','тоғыз','он','жиырма','отыз','қырық','елу','алпыс','жетпіс','сексен','тоқсан','жүз'),
+                     (0,1,2,3,4,5,6,7,8,9,10,20,30,40,50,60,70,80,90,100)))
+
+
+def spoken_numbers(text):
+    # Only numbers next to a unit are rewritten, never song titles or URLs.
+    def number(match):
+        words=match[1].split();values=[_KK_NUMBERS[w] for w in words]
+        if len(values)==1:return str(values[0])
+        if len(values)==2 and 10<=values[0]<=90 and values[0]%10==0 and 1<=values[1]<=9:return str(sum(values))
+        return match[1]
+    words='|'.join(_KK_NUMBERS)
+    return re.sub(r'\b((?:'+words+r')(?: (?:'+words+r'))*)(?= (?:минут|секунд|пайыз))',number,text)
+
 
 def web_url(value):
     value=value.strip()
@@ -66,7 +80,7 @@ def parse_command(text):
         url=web_url(target)
         if url:return Command('website',url)
         return None
-    if lower in ('музыка қой','музыка қойшы','музыка қосып бер','музыка қос','музыка қосшы','ән қос','ән қой','музыканы қос','музыканы қой','включи музыку','поставь музыку','play music','resume music','жалғастыр','продолжи музыку'):
+    if lower in ('музыка қой','музыка қойшы','музыка қосып бер','музыка қосып берші','музыканы қосып берші','музыка қос','музыка қосшы','ән қос','ән қой','музыканы қос','музыканы қой','включи музыку','поставь музыку','play music','resume music','жалғастыр','продолжи музыку'):
         return Command('music','play')
     if lower in ('музыканы тоқтат','музыка тоқта','музыка тоқтат','әнді тоқтат','останови музыку','выключи музыку','stop music'):
         return Command('music','stop')
@@ -75,11 +89,12 @@ def parse_command(text):
     if lower in ('алдыңғы ән','предыдущий трек','previous track'):return Command('music','previous')
     named=re.fullmatch(r'(?:play|включи песню|поставь песню) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:әнін|әнді) (?:қой|қос)',text,re.I)
     if named:return Command('track',named[1].strip())
-    volume=re.fullmatch(r'(?:volume|set volume to|громкость|звук|дыбыс|дыбысты) (\d{1,3})(?:\s*(?:%|пайыз|процент(?:ов)?))?(?: (?:қой|қыл|ет|поставь))?',lower)
+    numeric=spoken_numbers(lower)
+    volume=re.fullmatch(r'(?:volume|set volume to|громкость|звук|дыбыс|дыбысты) (\d{1,3})(?:\s*(?:%|пайыз(?:ға)?|процент(?:ов)?))?(?: (?:қой|қыл|ет|поставь))?',numeric)
     if volume and int(volume[1])<=100:return Command('volume',volume[1])
     if lower in ('дыбысты өшір','выключи звук','mute'):return Command('mute','on')
     if lower in ('дыбысты қос','включи звук','unmute'):return Command('mute','off')
-    timer=re.fullmatch(r'(?:timer|таймер)(?: на)? (\d+)\s*(min|minutes?|мин|минут[уы]?|секунд[уы]?|сек|seconds?|с|s)?(?: (?:қой|қос))?',lower) or re.fullmatch(r'(\d+)\s*(минут|секунд|min|seconds?)\s*таймер(?: (?:қой|қос))?',lower)
+    timer=re.fullmatch(r'(?:timer|таймер)(?: на)? (\d+)\s*(min|minutes?|мин|минут[уы]?|секунд[уы]?|сек|seconds?|с|s)?(?:қа)?(?: (?:қой|қос))?',numeric) or re.fullmatch(r'(\d+)\s*(минут|секунд|min|seconds?)(?:қа)?\s*таймер(?: (?:қой|қос))?',numeric)
     if timer:
         unit=timer[2] or 'min';seconds=int(timer[1])*(1 if unit.startswith(('сек','second')) or unit in ('s','с') else 60)
         if 1<=seconds<=86400:return Command('timer',str(seconds))
@@ -216,7 +231,8 @@ def smoke_test():
                       opened_once=calls==['https://www.youtube.com/'],music_stopped=not b.music_player.state['playing'],muted=True)
         b.shutdown()
     b.speak=say
-    QTimer.singleShot(0,lambda:b.wake_detected('open YouTube'))
+    b.start_capture=lambda mode:QTimer.singleShot(0,lambda:b.wake_detected('open YouTube'))
+    QTimer.singleShot(0,lambda:b.wake_detected(''))
     QTimer.singleShot(30000,b.shutdown)
     try:app.exec()
     finally:platform_win.open_website=original

@@ -445,5 +445,7 @@
   "wake_commands_hint": "Enter the assistant’s name, for example Kaito. Enable wake on name and save. Try “Kaito, open YouTube”, “play music”, or “volume 50”.",
   "action_play_music": "Play music or search for the requested song",
   "grok_api_hint": "Grok web is available at grok.com. In-chat API access needs a separate xAI key and paid API credits.",
-  "agents_unavailable": "No agent is available. Start your Ollama model or sign in to an agent."
+  "agents_unavailable": "No agent is available. Start your Ollama model or sign in to an agent.",
+"speech_language": "Speech language",
+"speech_language_ui": "Same as interface"
 }

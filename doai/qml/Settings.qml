@@ -11,7 +11,7 @@ ScrollView {
             ActionButton { symbol:"mic";iconOnly:false;text:win.tr("voice_short");primary:root.section==="voice";onClicked:root.section="voice" }
             ActionButton { symbol:"agents";iconOnly:false;text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
             ActionButton { symbol:"more";text:win.tr("advanced_short");primary:root.section==="advanced";onClicked:root.section="advanced" }
-        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
+        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,speech_language:speechLanguage.codes[speechLanguage.currentIndex],wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
         }
         RoundedField { visible:root.section==="general"||root.section==="voice";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
         RowLayout { visible:root.section==="general"
@@ -27,6 +27,10 @@ ScrollView {
         RoundedCheck { visible:root.section==="general";id:hoverOpen;text:win.tr("open_on_hover");checked:root.initial.openOnHover }
         RoundedCheck { visible:root.section==="general";id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
         RoundedCheck { visible:root.section==="advanced";id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
+        RowLayout { visible:root.section==="voice";Layout.fillWidth:true
+            Text { text:win.tr("speech_language");color:win.ink;font.pixelSize:12 }
+            RoundedCombo { id:speechLanguage;property var codes:["ui","kk","ru","en"];model:[win.tr("speech_language_ui"),"Қазақша","Русский","English"];currentIndex:Math.max(0,codes.indexOf(root.initial.speechLanguage));Layout.fillWidth:true }
+        }
         RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true
             RoundedCombo { model:[win.tr("voice_system"),win.tr("voice_cloned")];currentIndex:win.s.ttsVoice==="clone"?1:0;enabled:!win.s.cloneBusy;onActivated:win.act("tts_voice",{mode:currentIndex===1?"clone":"system"});Layout.fillWidth:true }

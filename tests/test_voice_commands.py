@@ -57,9 +57,8 @@ def test_wake_turn_opens_youtube_once_and_speaks_without_llm_or_speak_setting(br
     b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.speak=Mock();b.config.speak_answers=False
     b.provider=Mock(last_error_type='rate_error');b.provider.history=[]
     b.wake_detected('ютуб аш')
-    assert b.speak.call_args.args[0]=='Тыңдап тұрмын.' and not jobs
-    assert b.level==2 and b.page=='voice'
-    b.speak.call_args.args[1](True)
+    b.speak.assert_not_called()
+    assert len(jobs)==1
     with patch('doai.platform_win.open_website',return_value='Opened') as opened:
         worker,done=jobs.pop(0)[:2];done(worker())
     opened.assert_called_once_with('https://www.youtube.com/')
@@ -78,9 +77,10 @@ def test_cancelled_direct_command_does_not_launch_or_start_speech(bridge):
 
 def test_disabling_and_reenabling_wake_discards_old_acknowledgement(bridge):
     b=bridge;b.speak=Mock();b.send=Mock();b.run_job=Mock();b.config.wake_word_enabled=True
-    b.wake_detected('open YouTube');ready=b.speak.call_args.args[1]
+    b.wake_detected('');ready=b.speak.call_args.args[1];b.start_capture=Mock()
     b.action('wake_toggle');b.action('wake_toggle');ready(True)
     b.send.assert_not_called()
+    b.start_capture.assert_not_called()
     assert b.config.wake_word_enabled and not b.wake_paused
 
 

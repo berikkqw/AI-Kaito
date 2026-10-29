@@ -192,7 +192,7 @@ class IslandController(QObject):
                     autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
                     mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
                     mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
-                    language=self.config.language, theme=self.config.island_theme,
+                    language=self.config.language, speechLanguage=self.config.speech_language, theme=self.config.island_theme,
                     reduceMotion=self.config.reduce_motion or not self.animations_enabled,
                     accessory=self.config.mascot_accessory, mascotColor=self.config.avatar_color,
                     gazeX=self.gaze[0],gazeY=self.gaze[1],startup=self.config.startup,
@@ -696,7 +696,7 @@ class IslandController(QObject):
             self.settings_error = self.text('name_required')
             return
         self.config.name = name
-        for field, choices in {'language': ('kk', 'ru', 'en'), 'island_theme': ('dark', 'light', 'system'),
+        for field, choices in {'language': ('kk', 'ru', 'en'), 'speech_language': ('ui','kk','ru','en'), 'island_theme': ('dark', 'light', 'system'),
                                'mascot_accessory': ('none', 'tymaq', 'glasses', 'headphones'),
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
@@ -985,13 +985,18 @@ class IslandController(QObject):
             elif mode=='wake_chat':
                 self.page='';self.level=3;self.tab='chat'
                 if text:self.send(text,spoken=True)
+                else:self.show_card(self.text('voice_empty'))
             else:
                 self.page='';self.level=3;self.tab='chat';self.reviewText.emit(text)
             self.changed.emit()
         def failed(key):
             self.recording=False;self.busy=False;self.mood='error';self.page='';self.show_card(self.text(key))
-        self.run_job(lambda:record_and_transcribe(self.config.language,self.voice_stop,self.voice_cancel,mode=='meeting',system,mode=='wake_chat'),finished,'voice_error',failed)
+        language=self.recognition_language()
+        self.run_job(lambda:record_and_transcribe(language,self.voice_stop,self.voice_cancel,mode=='meeting',system,mode=='wake_chat'),finished,'voice_error',failed)
         self.changed.emit()
+
+    def recognition_language(self):
+        return self.config.language if self.config.speech_language=='ui' else self.config.speech_language
 
     def start_wake(self):
         from . import local_voice
@@ -1000,7 +1005,7 @@ class IslandController(QObject):
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
         self.wake_active=True;self.wake_cancel=Event();cancelled=self.wake_cancel
-        name,language=self.config.name,self.config.language
+        name,language=self.config.name,self.recognition_language()
         def finished(command):
             self.wake_active=False
             if command is not None and not cancelled.is_set():
@@ -1017,16 +1022,20 @@ class IslandController(QObject):
 
     def wake_detected(self,command):
         if self.busy or self.recording or self.conversation_service.active:return
+        if self.wake_paused or not self.config.voice_enabled:return
+        # A complete spoken request already includes the wake name. Dispatch it
+        # now; its spoken result is the acknowledgement, without an extra TTS wait.
+        if command:
+            self.wake();self.wake_followup=False;self.send(command,spoken=True);return
         self.wake();self.wake_followup=True
         self.level=2;self.page='voice';self.changed.emit()
         self.voice_cancel=Event();cancelled=self.voice_cancel
         def ready(spoken):
             self.wake_followup=False
             if cancelled.is_set() or self.wake_paused or not self.config.voice_enabled:return
-            if not spoken:self.show_card(self.text('voice_error'));return
-            if command:self.send(command,spoken=True)
-            else:self.start_capture('wake_chat')
-        self.speak(self.text('wake_ack'),ready,fast=True)
+            self.start_capture('wake_chat')
+        from .i18n import tr
+        self.speak(tr('wake_ack',self.recognition_language()),ready,fast=True)
 
     def clone_phase(self,phase):
         self.mood={'loading':'thinking','speaking':'speaking'}.get(phase,'idle')
@@ -1080,9 +1089,10 @@ class IslandController(QObject):
         self.wake_cancel.set()
         self.speech_callback=None
         locales=self.speech.availableLocales()
-        desired=QLocale(self.config.language)
+        speech_language=self.recognition_language() if fast else self.config.language
+        desired=QLocale(speech_language)
         matching=next((locale for locale in locales if locale.language()==desired.language()),None)
-        if matching is None and self.config.language=='kk':matching=next((locale for locale in locales if locale.language()==QLocale('ru').language()),None)
+        if matching is None and speech_language=='kk':matching=next((locale for locale in locales if locale.language()==QLocale('ru').language()),None)
         if matching is None and locales:matching=locales[0]
         if matching:self.speech.setLocale(matching)
         self.speech_callback=finished
@@ -1308,6 +1318,9 @@ class IslandController(QObject):
 
 
 def main():
+    if '--kazakh-smoke-test' in sys.argv:
+        from .services.kazakh_asr import smoke_test
+        return smoke_test()
     if '--commands-smoke-test' in sys.argv:
         from .services.voice_commands import smoke_test
         return smoke_test()

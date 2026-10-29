@@ -16,7 +16,7 @@ def test_custom_wake_phrase_accepts_name_alone_but_not_partial_names():
     assert wake_phrase('OK Mirabel hello','Mira') is None
 
 
-def test_wake_ack_finishes_before_listening_or_sending(qt_app):
+def test_wake_ack_before_listening_but_complete_commands_dispatch_immediately(qt_app):
     from doai.island import IslandController
     bridge=IslandController(qt_app,integration=False)
     bridge.config.voice_enabled=True;bridge.config.language='kk'
@@ -27,12 +27,11 @@ def test_wake_ack_finishes_before_listening_or_sending(qt_app):
     bridge.speak.call_args.args[1](True)
     bridge.start_capture.assert_called_once_with('wake_chat')
     bridge.wake_detected('hello')
-    bridge.send.assert_not_called()
-    bridge.speak.call_args.args[1](True)
     bridge.send.assert_called_once_with('hello',spoken=True)
-    bridge.wake_detected('do not send')
+    bridge.wake_detected('')
     bridge.voice_cancel.set();bridge.speak.call_args.args[1](True)
     assert bridge.send.call_count==1
+    assert bridge.start_capture.call_count==1
     bridge.clock.stop();bridge.pool.waitForDone(5000);qt_app.processEvents()
 
 
@@ -45,9 +44,9 @@ def test_wake_capture_stops_after_speech_and_silence(monkeypatch):
         current[0]+=.1;count[0]+=1
         return np.full((1600,1),.1 if count[0]<=3 else 0,dtype=np.float32),False
     stream.read.side_effect=read
-    with patch('sounddevice.InputStream',return_value=stream),patch.object(voice.local_voice,'transcribe',return_value='hello'):
+    with patch('sounddevice.InputStream',return_value=stream),patch('doai.services.speech_activity.SpeechActivity',return_value=lambda a:float(np.max(a))>.005),patch.object(voice.local_voice,'transcribe',return_value='hello'):
         assert record_and_transcribe('en',Event(),Event(),auto_stop=True)=='hello'
-    assert 12<=count[0]<=16
+    assert 9<=count[0]<=12
 
 
 @pytest.mark.parametrize('language,ack',[('kk','Тыңдап тұрмын.'),('en','I’m listening.'),('ru','Слушаю вас.')])

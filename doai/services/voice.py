@@ -25,7 +25,22 @@ def wake_phrase(text,name):
     return match.group(1).strip() if match else None
 
 
+def confirmed_kazakh_command(text,name):
+    """Remove a dictionary substitution only AFTER Whisper verifies the name.
+
+    Kaito is absent from the Kazakh vocabulary. These ordinary Kazakh words
+    must never be used as wake triggers themselves.
+    """
+    exact=wake_phrase(text,name)
+    if exact is not None:return exact
+    if name.strip().casefold() in ('kaito','кайто','қайто'):
+        match=re.match(r'^(?:қайта|қайда|қайту|қайты|кайта)[ ,]+(.+)$',text,re.I)
+        if match:return match[1].strip()
+    return None
+
+
 def wait_for_phrase(name,language,cancelled,on_detect=lambda:None):
+    if local_voice.available():local_voice.prepare(language,cancelled)
     while not cancelled.is_set():
         if local_voice.available():
             value=local_voice.recognize(language,cancelled,hint=recognition_hint(name),wake_name=name,on_detect=on_detect)
@@ -39,6 +54,8 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
     import numpy as np
     import sounddevice as sd
     from contextlib import nullcontext
+    from .speech_activity import SpeechActivity
+    activity=SpeechActivity() if auto_stop else None
     chunks=[];path=None;writer=None
     if meeting:
         directory=data_dir()/'recording-temp';directory.mkdir(exist_ok=True)
@@ -52,8 +69,8 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 block,_=microphone.read(1600);audio=block[:,0].copy()
                 if auto_stop:
                     now=time.monotonic()
-                    if float(np.sqrt(np.mean(audio*audio)))>0.005:heard_voice=True;last_voice=now
-                    elif (heard_voice and now-last_voice>.8) or (not heard_voice and now-started>8):break
+                    if activity(audio):heard_voice=True;last_voice=now
+                    elif (heard_voice and now-last_voice>.6) or (not heard_voice and now-started>8):break
                 if speaker:
                     system_audio=speaker.read()
                     if len(system_audio):
@@ -66,7 +83,8 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         if auto_stop and not heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
         text=local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None,speech_segment=auto_stop)
-        if not text and auto_stop and language=='kk' and not cancelled.is_set():
+        from . import kazakh_asr
+        if not text and auto_stop and language=='kk' and not kazakh_asr.available() and not cancelled.is_set():
             from .voice_commands import parse_command
             alternate=local_voice.transcribe(audio,'ru',cancelled,hint=recognition_hint(),speech_segment=True)
             if parse_command(alternate) is not None:return alternate

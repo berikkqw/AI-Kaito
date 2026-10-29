@@ -1,0 +1,8 @@
+Vosk API 0.3.45 and vosk-model-small-kz-0.42
+
+Source: https://github.com/alphacep/vosk-api
+Model and license declaration: https://alphacephei.com/vosk/models
+Archive: https://alphacephei.com/vosk/models/vosk-model-small-kz-0.42.zip
+SHA-256: b6d6bfe6195c866805bd18b1f56723e4d2ba4866e81df1481006d0c5704fda4f
+License: Apache-2.0. Original model files are unmodified.
+The upstream model acknowledgements are preserved in MODEL_README.txt.

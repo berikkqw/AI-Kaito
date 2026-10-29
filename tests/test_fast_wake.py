@@ -1,7 +1,13 @@
 from threading import Event
 from unittest.mock import Mock,patch
 import numpy as np
+import pytest
 from doai import local_voice
+
+@pytest.fixture(autouse=True)
+def fake_speech_activity():
+    # Capture timing is tested independently of the neural VAD's acoustics.
+    with patch('doai.services.speech_activity.SpeechActivity',return_value=lambda a:float(np.max(a))>.005),patch('doai.services.kazakh_asr.available',return_value=False):yield
 
 def test_long_leading_silence_is_not_sent_to_decoder():
     clock=[0.0];index=[0]

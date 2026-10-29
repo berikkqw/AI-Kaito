@@ -1,3 +1,17 @@
+# Do AI Island 0.18.0
+
+Run `dist/kazakh-018/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
+
+Recognition language is independent of UI language (Settings → Voice). Kazakh uses the bundled, unmodified Apache-2.0 Vosk small Kazakh 0.42 model. Kaito wake verification still uses Whisper-base; common Kazakh words are not added to wake aliases. A confirmed wake allows removing dictionary substitutions in the second pass. Model/decoder instances are warmed and reused; speech stays local. Silero VAD replaces the fixed RMS-only endpoint detector. Complete wake+command requests skip the acknowledgement delay; name-only requests acknowledge before capture. Capture stops after 600 ms of silence. Critical action confirmations and no-replay agent fallback remain intact.
+
+Kazakh number words are understood only next to timer/volume units. ASR rejects an entire low-confidence utterance instead of deleting uncertain words (which could remove a negation). Native decoder access is serialized and cancellation checked between chunks. Models are prepared off the UI thread. Optional `--kazakh-smoke-test` runs only local file/silence input, never sensors.
+
+The synthetic MMS comparison exposed substantial Whisper-base errors. Vosk correctly recognized the weather question and five-minute timer, and the trimmed wake+music sample dispatched correctly after consistent decoder padding. Other synthetic short words still failed; one “қайта қос” sample falsely woke Whisper, but did not execute a command. These are diagnostic samples, not a human-speaker accuracy benchmark or latency guarantee. Warm Kazakh decoder compute measured about 0.2–0.3 s on selected samples before padding; total wake latency includes recording, endpoint, Whisper and synthesis. Real microphone quality has not been measured.
+
+Reproduce the pinned model download with `python tools/download_kazakh_model.py`. Official provenance, archive SHA-256, Apache license and model acknowledgements are in third_party/vosk-kazakh and the release licenses folder.
+
+---
+
 # Do AI Island 0.17.0
 
 Run `dist/fast-voice-017/DoAI/DoAI.exe` after quitting older releases.
@@ -232,3 +246,7 @@ CLI integration references: [official flags and authentication commands](https:/
 - Full file diffs are bounded to 1 MB, only within the reported project, with sensitive paths excluded. When a full snapshot is unavailable, the diff covers the provided tool change only. Weekly metrics now use timestamps; old sessions without dated metrics contribute duration but no guessed action counts.
 - UI screenshots and synthetic Claude sessions are reproducible with `tools/check_island_qml.py`. `tools/benchmark_island.py` measures actual Windows Qt CPU and working set. Results and packaged smoke checks are recorded in `artifacts/island/`.
 - Claude Code CLI and Inno Setup were not installed on the development machine. Hook JSON/relay decisions were tested locally through the actual Qt cards and packaged helper; a real logged-in Claude permission round trip and an Inno installer run still require those programs. All QML pages were rendered at normal scaling and with a 2× scale override; physical multiple-monitor behavior, microphone/WASAPI meeting capture and sustained 60 fps still need hardware acceptance testing. No personal screen or meeting audio was captured for automated QA.
+
+Validation for 0.18: 205 regression tests passed (legacy startup/dock suites excluded), all QML pages and approval states loaded cleanly, and the final targeted voice/clone/command checks passed. A separate 35.87-second public publisher sample from https://huggingface.co/datasets/Speech-data/Kazakh-Speech-Dataset produced 20 word errors against 59 reference words (33.9% WER); this single sample is not a population benchmark. Synthetic timing/command checks and this sample remain diagnostic artifacts only, not bundled audio. The user's microphone has not been activated for testing.
+
+The completed 0.18 portable bundle passes native GUI, camera-page (sensors off), Whisper silence, muted music, command-routing and Kazakh ASR smoke checks. The packaged weather sample returned the expected Kazakh transcript in 0.469 seconds of warm decode, excluding listening/wake/TTS. Packaged model hashes, Vosk DLLs, UI files and notices match source; the copied clone runtime matches the prior verified release. No microphone or webcam was activated.
