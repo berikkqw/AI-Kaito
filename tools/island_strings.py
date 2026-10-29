@@ -3,6 +3,10 @@ import json
 from pathlib import Path
 
 ROWS = '''
+action_set_timer|Start {mode} timer for {seconds} seconds|{seconds} секундқа {mode} таймерін бастау|Запустить {mode} на {seconds} секунд
+action_media_control|Media: {action}|Медиа: {action}|Медиа: {action}
+action_set_volume|Set volume to {value}%|Дыбысты {value}% ету|Установить громкость {value}%
+action_read_clipboard|Read the current text clipboard and send it to the selected AI|Ағымдағы буфер мәтінін оқып, таңдалған AI-ға жіберу|Прочитать текущий текст буфера и передать выбранному AI
 island_ask|Ask anything…|Сұрағыңызды жазыңыз…|Напишите вопрос…
 tab_home|Home|Басты|Главная
 tab_claude|Claude|Claude|Claude

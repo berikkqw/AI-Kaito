@@ -21,7 +21,7 @@ Window {
     function maskNow() { B.mask(island.x,island.y,island.width,island.height,island.radius) }
     onClosing: function(close) { close.accepted=false; act("hide") }
     Shortcut { sequence: "Escape"; onActivated: act("collapse") }
-    Connections { target:B; function onFocusInput() { input.forceActiveFocus() } }
+    Connections { target:B; function onFocusInput() { input.forceActiveFocus() } function onReviewText(text) { input.text=text;input.forceActiveFocus() } }
     FileDialog { id: files; fileMode:FileDialog.OpenFile; onAccepted:act("attach",{url:selectedFile.toString()}) }
 
     Rectangle {
@@ -60,7 +60,13 @@ Window {
                     placeholderTextColor:muted; font.family:"Segoe UI Variable"; font.pixelSize:14
                     wrapMode:TextEdit.Wrap; selectByMouse:true; background:null
                     readOnly:s.busy
+                    visible:!(s.level===1&&!activeFocus&&!text.length&&(s.activeLine||s.timerRunning))
                     Keys.onReturnPressed:function(event) { if(event.modifiers&Qt.ShiftModifier) { if(lineCount<3) insert(cursorPosition,"\n") } else { act("send",{text:text}); text="" };event.accepted=true }
+                }
+                Item { x:60;y:14;width:208;height:35;visible:!input.visible
+                    Text { text:s.activeLine||s.timerText;color:ink;font.pixelSize:12;width:parent.width;elide:Text.ElideRight }
+                    Rectangle { y:26;height:2;width:parent.width;color:raised;Rectangle { height:2;width:parent.width*((s.selectedSession.step||0)+1)/4;color:accent } }
+                    TapHandler { onTapped:input.forceActiveFocus() }
                 }
                 Item { x:278; y:16; width:24; height:24
                     Icon { anchors.fill:parent; name:input.activeFocus ? input.text.length ? "paperclip":"mic" : "pen"; color:muted }
@@ -82,7 +88,7 @@ Window {
                         Item { width:24; height:24; Icon { anchors.fill:parent; name:"hexagon"; color:muted } TapHandler { onTapped:win.menuOpen=!win.menuOpen } }
                     }
                     Loader { id:pageLoader; Layout.fillWidth:true; Layout.fillHeight:true
-                        source: s.level===2 ? (s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml") : s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : "Panel.qml"
+                        source: s.level===2 ? (s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml") : s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : s.page==="volume" ? "Volume.qml" : "Panel.qml"
                     }
                 }
             }

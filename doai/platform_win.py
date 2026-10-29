@@ -74,6 +74,94 @@ def foreground_identity():
     return {'window_id':f'{int(hwnd)}:{pid.value}','title':text.value}
 
 
+def clipboard_excluded() -> bool:
+    """Honor the Windows no-history flags before reading any clipboard content."""
+    if sys.platform!='win32':return False
+    from ctypes import wintypes as w
+    api=ctypes.windll.user32
+    api.RegisterClipboardFormatW.argtypes=[w.LPCWSTR];api.RegisterClipboardFormatW.restype=w.UINT
+    for name in ('ExcludeClipboardContentFromMonitorProcessing','Clipboard Viewer Ignore','application/x-keepassxc'):
+        if api.IsClipboardFormatAvailable(api.RegisterClipboardFormatW(name)):return True
+    identifier=api.RegisterClipboardFormatW('CanIncludeInClipboardHistory')
+    if not api.IsClipboardFormatAvailable(identifier):return False
+    if not api.OpenClipboard(None):return True
+    try:
+        api.GetClipboardData.argtypes=[w.UINT];api.GetClipboardData.restype=w.HANDLE
+        kernel=ctypes.windll.kernel32
+        kernel.GlobalLock.argtypes=[w.HGLOBAL];kernel.GlobalLock.restype=ctypes.c_void_p
+        kernel.GlobalUnlock.argtypes=[w.HGLOBAL]
+        handle=api.GetClipboardData(identifier);address=kernel.GlobalLock(handle)
+        if not address:return True
+        try:return ctypes.cast(address,ctypes.POINTER(w.DWORD)).contents.value==0
+        finally:kernel.GlobalUnlock(handle)
+    finally:api.CloseClipboard()
+
+
+def read_clipboard_text():
+    if clipboard_excluded():return {'error':'clipboard_excluded'}
+    from ctypes import wintypes as w
+    api=ctypes.windll.user32;kernel=ctypes.windll.kernel32
+    api.GetClipboardData.argtypes=[w.UINT];api.GetClipboardData.restype=w.HANDLE
+    kernel.GlobalLock.argtypes=[w.HGLOBAL];kernel.GlobalLock.restype=ctypes.c_void_p
+    kernel.GlobalUnlock.argtypes=[w.HGLOBAL]
+    if not api.OpenClipboard(None):raise OSError('clipboard_busy')
+    try:
+        handle=api.GetClipboardData(13)
+        if not handle:return ''
+        address=kernel.GlobalLock(handle)
+        if not address:return ''
+        try:return ctypes.wstring_at(address)[:100000]
+        finally:kernel.GlobalUnlock(handle)
+    finally:api.CloseClipboard()
+
+
+def volume_control(value=None,mute=None):
+    """Called in a worker thread with its own COM apartment."""
+    import comtypes
+    comtypes.CoInitialize()
+    try:
+        from pycaw.pycaw import AudioUtilities
+        endpoint=AudioUtilities.GetSpeakers().EndpointVolume
+        if value is not None:
+            value=float(value)
+            if not 0<=value<=100:raise ValueError('invalid_volume')
+            endpoint.SetMasterVolumeLevelScalar(value/100,None)
+        if mute is not None:endpoint.SetMute(bool(mute),None)
+        return {'value':round(endpoint.GetMasterVolumeLevelScalar()*100),'muted':bool(endpoint.GetMute())}
+    finally:comtypes.CoUninitialize()
+
+
+def media_control(action='status'):
+    import asyncio
+    async def run():
+        from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager
+        manager=await GlobalSystemMediaTransportControlsSessionManager.request_async()
+        session=manager.get_current_session()
+        if session is None:return {'available':True,'title':'','artist':'','playing':False,'position':0,'duration':0}
+        actions={'play':'try_play_async','pause':'try_pause_async','toggle':'try_toggle_play_pause_async','next':'try_skip_next_async','previous':'try_skip_previous_async'}
+        if action in actions:
+            if not await getattr(session,actions[action])():raise OSError('media_action_failed')
+        elif action!='status':raise ValueError('invalid_media_action')
+        props=await session.try_get_media_properties_async()
+        timeline=session.get_timeline_properties()
+        state=session.get_playback_info()
+        result={'available':True,'title':props.title,'artist':props.artist,'playing':int(state.playback_status)==4,
+                'position':timeline.position.total_seconds(),'duration':max(0,(timeline.end_time-timeline.start_time).total_seconds()),'artwork':''}
+        if props.thumbnail:
+            try:
+                from winrt.windows.storage.streams import DataReader
+                stream=await props.thumbnail.open_read_async()
+                if stream.size<=512000:
+                    reader=DataReader(stream);await reader.load_async(stream.size)
+                    buffer=bytearray(stream.size);reader.read_bytes(buffer)
+                    result['artwork']='data:'+stream.content_type+';base64,'+base64.b64encode(buffer).decode()
+                    reader.close()
+                stream.close()
+            except Exception:pass
+        return result
+    return asyncio.run(run())
+
+
 def recognize_speech(language: str, cancelled: Event) -> str:
     """Prefer bundled multilingual Whisper, then an installed local SAPI recognizer."""
     from . import local_voice

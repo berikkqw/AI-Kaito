@@ -7,17 +7,18 @@ from ..i18n import tr
 
 
 class ToolDispatcher:
-    def __init__(self, manager: PermissionManager, progress: Callable[[str], None]) -> None:
+    def __init__(self, manager: PermissionManager, progress: Callable[[str], None], tools=None) -> None:
         self.manager = manager
         self.progress = progress
         self.confirmed_paths: set[str] = set()
         self.calls: list[str] = []
+        self.tools = TOOLS if tools is None else tools
 
     def __call__(self, name: str, args: dict) -> object:
-        tool = TOOLS.get(name)
+        tool = self.tools.get(name)
         if not tool or not tool.validate(args):
             return {"error": "invalid_tool_arguments"}
-        force = name == "open_file" and str(Path(args["path"]).resolve()) not in self.confirmed_paths
+        force = name == 'read_clipboard' or (name == "open_file" and str(Path(args["path"]).resolve()) not in self.confirmed_paths)
         description = tool.describe(args, self.manager.config.language)
         if self.manager.config.provider == 'ollama':
             description = description.replace('Anthropic', tr('local_destination', self.manager.config.language))

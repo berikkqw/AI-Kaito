@@ -285,5 +285,9 @@
   "safe_mode": "Қауіпті файл және жүйе әрекеттері аралда өшірулі.",
   "stop_recording": "Тоқтатып, мәтінге айналдыру",
   "summary_save": "Қорытындылап сақтау",
-  "back": "Артқа"
+  "back": "Артқа",
+  "action_set_timer": "{seconds} секундқа {mode} таймерін бастау",
+  "action_media_control": "Медиа: {action}",
+  "action_set_volume": "Дыбысты {value}% ету",
+  "action_read_clipboard": "Ағымдағы буфер мәтінін оқып, таңдалған AI-ға жіберу"
 }

@@ -31,7 +31,7 @@ class AnthropicProvider:
                     raise InterruptedError()
                 parameters = dict(
                     model=self.config.model, max_tokens=2048, system=system_prompt(self.config),
-                    messages=self.history, tools=[t.anthropic_schema() for t in TOOLS.values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS],
+                    messages=self.history, tools=[t.anthropic_schema() for t in getattr(self,'tools',TOOLS).values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS],
                 )
                 if hasattr(self, 'tool_names'):
                     parameters['tools'] = [t for t in parameters['tools'] if t['name'] in self.tool_names]

@@ -68,7 +68,7 @@ class OllamaProvider:
                     raise LocalError('local_no_document')
             self.history.append(user)
             tools = [{'type': 'function', 'function': {'name': t.name, 'description': t.description.replace('Anthropic', 'the local AI on this computer'), 'parameters': t.schema}}
-                     for t in TOOLS.values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS]
+                     for t in getattr(self,'tools',TOOLS).values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS]
             denied = set()
             for _ in range(5):
                 if cancelled.is_set():
@@ -103,7 +103,7 @@ class OllamaProvider:
                         raise InterruptedError()
                     if signature in denied or (name in PERSONAL_TOOLS and not self.config.share_personal_context):
                         result = 'user denied'
-                    elif name not in TOOLS or not TOOLS[name].validate(args):
+                    elif name not in getattr(self,'tools',TOOLS) or not getattr(self,'tools',TOOLS)[name].validate(args):
                         result = {'error': 'invalid_tool_arguments'}
                     else:
                         result = tool_call(name, args)

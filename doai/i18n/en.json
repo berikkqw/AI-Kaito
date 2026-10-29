@@ -285,5 +285,9 @@
   "safe_mode": "Unavailable critical actions stay disabled in the island.",
   "stop_recording": "Stop and transcribe",
   "summary_save": "Summarize and save",
-  "back": "Back"
+  "back": "Back",
+  "action_set_timer": "Start {mode} timer for {seconds} seconds",
+  "action_media_control": "Media: {action}",
+  "action_set_volume": "Set volume to {value}%",
+  "action_read_clipboard": "Read the current text clipboard and send it to the selected AI"
 }

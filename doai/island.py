@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QUrl, QRectF, QPoint, QThreadPool
 from PySide6.QtGui import QCursor, QPainterPath, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication
 from .config import load_config, save_config
 from .i18n import tr, catalog
@@ -27,6 +28,10 @@ from .attachments import load_attachment
 from .services.sessions import SessionStore, weekly_recap
 from .config import data_dir
 from datetime import datetime
+from .services.timer import TimerService
+from .services.items import ItemStore
+from .services.clipboard import ClipboardService
+from .services.toolset import island_tools
 
 
 class IslandController(QObject):
@@ -64,11 +69,21 @@ class IslandController(QObject):
         self.attachment_names = []
         self.attachment_size = 0
         self.key = ''
+        self.timer_service=TimerService()
+        self.clipboard_rows=[]
+        self.media={'available':False,'title':'','artist':'','playing':False,'position':0,'duration':0,'artwork':''}
+        self.volume={'value':50,'muted':False}
+        self.media_loading=False
         self.provider = DemoProvider(self.config.language)
         self.requestDecision.connect(self.present_request)
         self.textChunk.connect(self.append_token)
         self.rebuild_provider()
         self.session_store=SessionStore(data_dir()/'island.sqlite3')
+        self.item_store=ItemStore(data_dir()/'island.sqlite3')
+        self.clipboard_service=ClipboardService(app.clipboard(),data_dir()/'clipboard',lambda:self.config.clipboard_enabled)
+        self.clipboard_service.captured.connect(self.clipboard_captured)
+        self.run_job(lambda:self.item_store.rows('clipboard'),lambda rows:setattr(self,'clipboard_rows',rows))
+        self.run_job(lambda:self.item_store.rows('inbox'),lambda rows:setattr(self,'inbox',rows))
         self.session_rows={}
         self.selected_session=''
         self.recap={}
@@ -92,6 +107,7 @@ class IslandController(QObject):
         selected=self.session_rows.get(self.selected_session,{})
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
+        timer=self.timer_service.snapshot()
         return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,
                     language=self.config.language, theme=self.config.island_theme,
                     reduceMotion=self.config.reduce_motion or not platform_win.animation_effects(),
@@ -109,7 +125,8 @@ class IslandController(QObject):
                     usage=selected.get('usage',-1), activeLine=next((s.get('action','') for s in self.session_rows.values() if s.get('active')),''),
                     selectedSession=selected, elapsed=f'{int(elapsed)//60}:{int(elapsed)%60:02d}', recap=self.recap,
                     hookDiff=self.hook_diff, hookStatus=self.hook_status,
-                    timerText='00:00', timerRunning=False)
+                    timerText=timer['text'],timerRunning=timer['running'],timer=timer,
+                    clipboard=self.clipboard_rows,media=self.media,volume=self.volume)
 
     @Slot(str, result=str)
     def text(self, key):
@@ -155,6 +172,8 @@ class IslandController(QObject):
                 self.changed.emit()
         if int(now) != getattr(self, '_second', -1):
             self._second = int(now)
+            if self.timer_service.tick():self.add_inbox('timer',self.text('tab_timer')+' · '+self.text(self.timer_service.phase))
+            if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -244,6 +263,37 @@ class IslandController(QObject):
             target=self.session_rows.get(self.selected_session,{}).get('terminal',{})
             if target.get('window_id'):
                 self.run_job(lambda:platform_win.control_window(target['window_id'],target['title'],'focus'),lambda _:None)
+        elif name == 'timer_start':
+            self.timer_service.start(data.get('mode','countdown'),int(data.get('seconds',1500)))
+        elif name in ('timer_pause','timer_resume','timer_stop'):
+            getattr(self.timer_service,name.split('_')[1])()
+        elif name == 'volume_panel':
+            self.page,self.level='volume',3
+            self.run_job(platform_win.volume_control,lambda value:setattr(self,'volume',value),'unavailable')
+        elif name == 'volume_set':
+            self.run_job(lambda:platform_win.volume_control(data.get('value'),data.get('muted')),lambda value:setattr(self,'volume',value),'unavailable')
+        elif name == 'media' and self.config.music_enabled:
+            self.run_job(lambda:platform_win.media_control(data['action']),lambda value:setattr(self,'media',value),'unavailable')
+        elif name == 'clipboard_copy':
+            item=next((r for r in self.clipboard_rows if r['id']==data['id']),None)
+            if item:self.clipboard_service.copy(item)
+        elif name == 'clipboard_pin':
+            item=next((dict(r,pinned=not r.get('pinned')) for r in self.clipboard_rows if r['id']==data['id']),None)
+            if item:self.run_job(lambda:self.item_store.put('clipboard',item,50),lambda _:self.refresh_clipboard())
+        elif name == 'clipboard_ai':
+            item=next((r for r in self.clipboard_rows if r['id']==data['id']),None)
+            if item:
+                prompt=self.text(data.get('operation','summarize'))+':\n'+item.get('text','')
+                if item['type']=='image':self.attach(item['path'])
+                self.reviewText.emit(prompt)
+                self.tab,self.level='chat',3
+        elif name == 'clear_clipboard':
+            self.confirm(self.text('clear_all'),lambda:self.run_job(lambda:self.item_store.clear('clipboard'),lambda _:self.refresh_clipboard()))
+        elif name == 'clear_inbox':
+            self.inbox=[];self.run_job(lambda:self.item_store.clear('inbox'),lambda _:None)
+        elif name == 'inbox_open':
+            row=next((r for r in self.inbox if r['id']==data['id']),None)
+            if row:self.show_card(row['text'])
         elif name == 'quit':
             self.shutdown()
         self.changed.emit()
@@ -320,6 +370,9 @@ class IslandController(QObject):
             self.provider=OllamaProvider(cfg)
         else:
             self.provider=DemoProvider(cfg.language)
+        self.tools=island_tools(self.timer_service,self.config)
+        self.provider.tools=self.tools
+        self.provider.tool_names=set(self.tools)
         if type(previous) is type(self.provider) and hasattr(previous,'history'):
             self.provider.history=previous.history
 
@@ -384,6 +437,42 @@ class IslandController(QObject):
         self.sessions=rows
         if rows and self.selected_session not in self.session_rows:self.selected_session=rows[0]['id']
         self.recap=weekly_recap(rows,datetime.now().astimezone())
+        self.maybe_recap()
+
+    def maybe_recap(self):
+        now=datetime.now().astimezone()
+        if not self.config.name or not self.recap.get('sessions') or self.config.last_recap==self.recap.get('week'):return
+        if now.weekday()==0 and now.hour<8:return
+        self.config.last_recap=self.recap['week']
+        self.add_inbox('recap',self.text('weekly_recap')+'\n'+str(self.recap))
+        self.run_job(lambda:save_config(self.config),lambda _:None)
+
+    def add_inbox(self,kind,text):
+        def ready(_):self.run_job(lambda:self.item_store.rows('inbox'),lambda rows:setattr(self,'inbox',rows))
+        self.run_job(lambda:self.item_store.put('inbox',dict(kind=kind,text=text)),ready)
+
+    def clipboard_captured(self,item):
+        def persist():
+            prepared=self.clipboard_service.prepare(item)
+            self.item_store.put('clipboard',prepared,50)
+            # Only delete orphaned app-owned PNGs, never original user files.
+            keep={r.get('path') for r in self.item_store.rows('clipboard')}
+            cache=self.clipboard_service.cache.resolve()
+            if cache.exists():
+                for path in cache.glob('*.png'):
+                    if path.resolve().parent==cache and str(path) not in keep:path.unlink(missing_ok=True)
+        self.run_job(persist,lambda _:self.refresh_clipboard())
+
+    def refresh_clipboard(self):
+        self.run_job(lambda:self.item_store.rows('clipboard'),lambda rows:setattr(self,'clipboard_rows',rows))
+
+    def refresh_media(self):
+        self.media_loading=True
+        def read():
+            try:return platform_win.media_control()
+            except Exception:return dict(self.media,available=False)
+        def done(value):self.media=value;self.media_loading=False
+        self.run_job(read,done)
 
     def start_relay(self):
         import secrets
@@ -428,8 +517,7 @@ class IslandController(QObject):
             if rules:request['text']+='\n\n'+self.text('always_confirm')+'\n'+json.dumps(rules,ensure_ascii=False,indent=2)
             self.present_request(request)
         elif event.get('hook_event_name') in ('Stop','SessionEnd'):
-            self.inbox.insert(0,dict(id=str(uuid.uuid4()),kind='done',text=(row or {}).get('message',''),session=event.get('session_id','')))
-            self.inbox=self.inbox[:100]
+            self.add_inbox('done',(row or {}).get('message','') or self.text('done_step'))
             self.mood='happy'
         self.changed.emit()
 
@@ -466,6 +554,12 @@ class IslandController(QObject):
     def send(self,text):
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
+        import re
+        match=re.fullmatch(r'(?:timer|таймер)\s+(\d+)\s*(?:min|мин|минут)?',text,re.IGNORECASE)
+        if match:
+            try:self.timer_service.start('countdown',int(match[1])*60)
+            except ValueError:self.show_card(self.text('invalid_settings'));return
+            self.tab,self.level='timer',3;self.changed.emit();return
         self.busy=True
         self.cancelled=Event()
         self.mood='thinking'
@@ -476,9 +570,9 @@ class IslandController(QObject):
         self.messages=self.messages[-100:]
         provider=self.provider
         manager=PermissionManager(self.config,self.ask,self.cancelled)
-        dispatcher=ToolDispatcher(manager,lambda _:None)
+        dispatcher=ToolDispatcher(manager,lambda _:None,self.tools)
         def dispatch(name,args):
-            if name not in TOOLS or TOOLS[name].tier==Tier.CRITICAL:return {'error':'disabled_in_island'}
+            if name not in self.tools:return {'error':'disabled_in_island'}
             return dispatcher(name,args)
         def reply():
             if isinstance(provider,DemoProvider):return self.text('demo_hint')

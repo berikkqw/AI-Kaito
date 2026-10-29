@@ -285,5 +285,9 @@
   "safe_mode": "Критические файловые и системные действия в острове отключены.",
   "stop_recording": "Остановить и распознать",
   "summary_save": "Суммировать и сохранить",
-  "back": "Назад"
+  "back": "Назад",
+  "action_set_timer": "Запустить {mode} на {seconds} секунд",
+  "action_media_control": "Медиа: {action}",
+  "action_set_volume": "Установить громкость {value}%",
+  "action_read_clipboard": "Прочитать текущий текст буфера и передать выбранному AI"
 }
