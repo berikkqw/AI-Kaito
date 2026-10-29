@@ -7,7 +7,7 @@ RowLayout {
     readonly property string planSource:selected.catalogId==="codex"?"codex":selected.id==="claude_cli"?"claude":""
     readonly property var plan:win.s.plans[planSource]||({buckets:[]})
     readonly property var windows:plan.buckets.length?plan.buckets[0].windows:[]
-    readonly property var shortcuts:win.agentItems.filter(function(a){return a.id==="claude_cli"||a.id==="ollama"||a.catalogId}).concat(win.agentItems.filter(function(a){return a.id!=="claude_cli"&&a.id!=="ollama"&&!a.catalogId})).slice(0,4)
+    readonly property var shortcuts:win.agentItems.filter(function(a){return a.id==="claude_cli"||a.id==="ollama"||a.id==="grok_web"||a.catalogId}).concat(win.agentItems.filter(function(a){return a.id!=="claude_cli"&&a.id!=="ollama"&&a.id!=="grok_web"&&!a.catalogId})).slice(0,4)
     Rectangle {
         Layout.fillWidth:true;Layout.preferredWidth:240;Layout.fillHeight:true;radius:20;color:win.raised;border.color:win.line
         Mascot { x:10;anchors.verticalCenter:parent.verticalCenter;width:46;height:46;skin:win.s.skin;mood:win.s.mood;animate:!win.s.reduceMotion }
@@ -45,7 +45,7 @@ RowLayout {
                     Button { id:agentButton;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:95;implicitHeight:28;Accessible.name:modelData.name
                         background:Rectangle { radius:14;color:agentButton.hovered?win.hoverFill:win.surface;border.color:root.selected.id===modelData.id?win.muted:win.line }
                         contentItem:RowLayout { spacing:5
-                            Icon { name:win.agentSymbol(modelData);Layout.preferredWidth:18;Layout.preferredHeight:18;color:win.ink }
+                            BrandLogo { agent:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18 }
                             Text { text:modelData.name.replace("Local · ","");textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
                         }
                         onClicked:{win.focusedAgentId=modelData.id;win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id})}

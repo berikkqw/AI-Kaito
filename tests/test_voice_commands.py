@@ -58,6 +58,7 @@ def test_wake_turn_opens_youtube_once_and_speaks_without_llm_or_speak_setting(br
     b.provider=Mock(last_error_type='rate_error');b.provider.history=[]
     b.wake_detected('ютуб аш')
     assert b.speak.call_args.args[0]=='Тыңдап тұрмын.' and not jobs
+    assert b.level==2 and b.page=='voice'
     b.speak.call_args.args[1](True)
     with patch('doai.platform_win.open_website',return_value='Opened') as opened:
         worker,done=jobs.pop(0)[:2];done(worker())
@@ -168,3 +169,13 @@ def test_saved_audio_decodes_with_current_pyav(tmp_path):
     samples=decode_local_audio(file,Event())
     assert len(samples)==1600 and samples.dtype==np.float32
     assert abs(float(samples.mean())-.125)<.001
+
+
+def test_grok_web_opens_explicit_site_without_changing_chat_provider(bridge):
+    b=bridge;active=b.config.active_agent;b.run_job=lambda work,done,*args,**kwargs:done(work())
+    row=next(r for r in b.agent_cards() if r['id']=='grok_web')
+    assert row['web'] and row['kind']=='launcher'
+    with patch('doai.platform_win.open_website') as opened:
+        b.action('launch_agent','{"id":"grok_web"}')
+    opened.assert_called_once_with('https://grok.com/')
+    assert b.config.active_agent==active

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doai"
-version = "0.15.0"
+version = "0.16.0"
 description = "A floating desktop AI assistant for Windows"
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.8,<7", "anthropic>=0.40,<1", "keyring>=25,<27", "faster-whisper>=1.1,<2", "sounddevice>=0.5,<1", "psutil>=5.9,<8", "pycaw>=20240210; sys_platform=='win32'", "winrt-Windows.Media.Control>=4!10.0.28000.2705,<5!0; sys_platform=='win32'", "winrt-Windows.Storage.Streams>=4!10.0.28000.2705,<5!0; sys_platform=='win32'"]

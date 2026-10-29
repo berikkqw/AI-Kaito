@@ -51,7 +51,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 if auto_stop:
                     now=time.monotonic()
                     if float(np.sqrt(np.mean(audio*audio)))>0.015:heard_voice=True;last_voice=now
-                    elif (heard_voice and now-last_voice>1.1) or (not heard_voice and now-started>8):break
+                    elif (heard_voice and now-last_voice>.8) or (not heard_voice and now-started>8):break
                 if speaker:
                     system_audio=speaker.read()
                     if len(system_audio):

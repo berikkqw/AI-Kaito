@@ -1,3 +1,15 @@
+# Do AI Island 0.16.0
+
+Run `dist/voice-grok-016/DoAI/DoAI.exe` after fully quitting older releases. Keep the full folder together.
+
+Enable name listening with the chat header microphone. Once the chosen name is recognized, the voice panel appears immediately, the selected voice acknowledges, and recording starts after the acknowledgement to avoid self-triggering. A name plus command in one utterance is also supported. After roughly 0.8 seconds of silence, the recorded request is sent automatically and the reply is spoken. Escape cancels. Wake monitoring resumes on the next idle tick instead of waiting for a three-second scheduling boundary. Recognition and speech generation still depend on local hardware; this is not an instant hardware wake-word detector. Existing per-action desktop approvals remain required.
+
+Home shortcuts use monochrome vector brand logos from Lobe Icons 1.95.1 (MIT; see `licenses/lobe-icons`). Individual character skins remain separate from brand identity. Grok on Home opens https://grok.com/ in the browser. Agents → Grok API prepares the official https://api.x.ai/v1 endpoint and grok-4.7 model; entering your own key is required. API access is paid and is separate from free web access. Keys use Windows Credential Manager. This adapter supports text chat; explicit local commands still use Do AI's command router. No paid account, API key or billing was created or used for validation.
+
+Source validation: 56 voice/command tests pass, including voice-panel opening before acknowledgement and automatic turn sequencing. QML page checks run without camera or microphone capture. Actual recognition quality remains subject to the limitations described in 0.15.
+
+---
+
 # Do AI Island 0.15.0
 
 Run `dist/commands-015/DoAI/DoAI.exe` with its complete folder. Fully quit the old release first; the single-instance guard otherwise reveals that release instead of updating it.

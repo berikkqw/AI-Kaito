@@ -258,7 +258,7 @@ class IslandController(QObject):
         self.run_job(lambda:self.music_library.resolve(identifier),ready,'music_error',error)
 
     def agent_cards(self):
-        rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
+        rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='grok_web',name='Grok',kind='launcher',web=True,installed=True),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
         from .services.agent_catalog import CATALOG
         installed={r['id']:r['installed'] for r in self.catalog_rows}
         rows += [dict(id='catalog_'+identifier,name=name,kind='launcher',catalogId=identifier,installed=installed.get(identifier,False)) for identifier,name,_,_ in CATALOG if identifier in self.config.catalog_agents]
@@ -380,7 +380,7 @@ class IslandController(QObject):
                 self.run_job(database.due_reminders,reminders)
             if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
-            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.clone_speech.active and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
+            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.clone_speech.active and not self.wake_active and not self.busy and not self.recording:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -483,6 +483,8 @@ class IslandController(QObject):
                 except keyring.errors.PasswordDeleteError:pass
                 save_config(self.config)
             self.run_job(remove,lambda _:None)
+        elif name=='launch_agent' and data.get('id')=='grok_web':
+            self.run_job(lambda:platform_win.open_website('https://grok.com/'),lambda _:None)
         elif name=='launch_agent' and str(data.get('id','')).startswith('catalog_'):
             from .services.agent_catalog import launch
             self.run_job(lambda:launch(data['id'][8:]),lambda _:None,'agent_not_installed')
@@ -1010,6 +1012,7 @@ class IslandController(QObject):
     def wake_detected(self,command):
         if self.busy or self.recording or self.conversation_service.active:return
         self.wake();self.wake_followup=True
+        self.level=2;self.page='voice';self.changed.emit()
         self.voice_cancel=Event();cancelled=self.voice_cancel
         def ready(spoken):
             self.wake_followup=False
