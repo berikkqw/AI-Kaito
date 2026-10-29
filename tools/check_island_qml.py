@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT)]
 os.environ['DOAI_DATA_DIR']=str(ROOT/'.test-data'/'island-qml-review')
 os.environ['QT_QUICK_CONTROLS_STYLE']='Basic'
-from PySide6.QtCore import QUrl,QPoint,QObject
+from PySide6.QtCore import QUrl,QPoint,QObject,Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
@@ -38,13 +38,8 @@ def snapshot():
         surface=window.findChild(QObject,'islandSurface')
         x,y,w,h=(surface.property(k) for k in ('x','y','width','height'))
         ratio=window.devicePixelRatio()
-        if bridge.level==3:
-            bright=sum(image.pixelColor(px,py).red()>150 for px in range(round((x+10)*ratio),round((x+40)*ratio)) for py in range(round((y+7)*ratio),round((y+37)*ratio)))
-            if not header_pixels:header_pixels.append(bright)
-            assert bright>=header_pixels[0]*.75,f'Incomplete mascot on {bridge.page or bridge.tab}: {bright}/{header_pixels[0]}'
-        if bridge.level>1:
-            chrome=sum(image.pixelColor(px,py).red()>100 for px in range(round((x+w-128)*ratio),round((x+w-14)*ratio)) for py in range(round((y+43)*ratio),round((y+73)*ratio)))
-            assert chrome>50*ratio*ratio,f'Missing header controls on {bridge.page or bridge.tab}: {chrome}'
+        chrome=sum(image.pixelColor(px,py).red()>100 for px in range(round((x+w-135)*ratio),round((x+w-10)*ratio)) for py in range(round((y+7)*ratio),round((y+32)*ratio)))
+        assert chrome>40*ratio*ratio,f'Missing header controls on {bridge.page or bridge.tab}: {chrome}'
         # Assert the shell survives every clipped page and language transition.
         for px,py in ((x+w/2,y+2),(x+2,y+h/2),(x+w-2,y+h/2),(x+w/2,y+h-2)):
             ix,iy=round(px*ratio),round(py*ratio)
@@ -52,6 +47,11 @@ def snapshot():
     return image
 
 sample=dict(id='preview',agent='Claude Code',updated=100,weekly_usage=53,project='Do AI',cwd=str(ROOT),active=False,status='done',step=3,periods=[[100,225]],action='Reviewing changes',message='Updated the island interface. All checks passed.',file='doai/qml/Island.qml',diff='--- Island.qml\n+++ Island.qml\n@@ -1,2 +1,2 @@\n-width: 320\n+width: 680\n radius: 28',added=1,removed=1,subagents={},terminal={},usage=36)
+from doai.services.plan_usage import codex_plan,claude_plan
+import time
+sample['plan']=claude_plan({'five_hour':{'used_percentage':36,'resets_at':time.time()+7200},'seven_day':{'used_percentage':53,'resets_at':time.time()+86400}})
+bridge.codex_usage=codex_plan({'rateLimitsByLimitId':{'codex':{'planType':'plus','primary':{'usedPercent':22,'resetsAt':time.time()+4000,'windowDurationMins':300},'secondary':{'usedPercent':47,'resetsAt':time.time()+86400,'windowDurationMins':10080}},'review':{'limitName':'Review','primary':{'usedPercent':10,'windowDurationMins':1440}}}})
+bridge.catalog_rows=[dict(id='codex',name='Codex',installed=True),dict(id='gemini',name='Gemini CLI',installed=False)]
 bridge.load_sessions([sample])
 out=Path(os.environ.get('DOAI_QML_ARTIFACTS',str(ROOT/'artifacts'/'island')));out.mkdir(parents=True,exist_ok=True)
 for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','agents','mail'):
@@ -60,7 +60,7 @@ for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','
     snapshot().save(str(out/(tab+'.png')))
     if tab=='chat':
         surface=window.findChild(QObject,'islandSurface')
-        assert round(surface.property('width'))==460 and round(surface.property('height'))==255
+        assert round(surface.property('width'))==520 and round(surface.property('height'))==310
         corner_image=snapshot();ratio=window.devicePixelRatio()
         x,y,r=surface.property('x'),surface.property('y'),surface.property('radius')
         # The white top-left arc must stay continuous inside the native input mask.
@@ -79,7 +79,10 @@ for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','
         bridge.mail_unread=1;bridge.changed.emit();QTest.qWait(650)
         snapshot().save(str(out/'mail-connected.png'))
         bridge.config.mail_enabled=False
-for page in ('settings','permissions','volume','hooks','onboarding','notetaker','voice_review','addons'):
+for source in ('claude','codex'):
+    bridge.plan_source=source;bridge.page='plan';bridge.level=3;bridge.changed.emit();QTest.qWait(650)
+    snapshot().save(str(out/('plan-'+source+'.png')))
+for page in ('catalog','settings','permissions','volume','hooks','onboarding','notetaker','voice_review','addons'):
     bridge.page=page;bridge.level=3;bridge.changed.emit();QTest.qWait(650)
     snapshot().save(str(out/(page+'.png')))
     if page=='settings':
@@ -94,6 +97,20 @@ for language in ('kk','en','ru'):
     bridge.action('set_language','{"language":"'+language+'"}')
     bridge.action('tab','{"tab":"chat"}');QTest.qWait(650)
     snapshot().save(str(out/('chat-'+language+'.png')))
+# Drafts survive page transitions, and the real Enter handler sends once.
+window.setProperty('draftText','Draft survives navigation')
+bridge.page='settings';bridge.changed.emit();QTest.qWait(350)
+bridge.action('tab','{"tab":"chat"}');QTest.qWait(350)
+editor=window.findChild(QObject,'chatComposer')
+assert editor.property('text')=='Draft survives navigation'
+original_send=bridge.send;sent=[];bridge.send=lambda text:sent.append(text)
+window.requestActivate();bridge.focusInput.emit();QTest.qWait(150)
+assert editor.property('activeFocus'),'Chat composer did not receive keyboard focus'
+QTest.keyClick(window,Qt.Key_Return)
+QTest.qWait(100)
+assert sent==['Draft survives navigation'],sent
+assert window.property('draftText')==''
+bridge.send=original_send
 bridge.confirm('Open Notepad?\nnotepad.exe',lambda:None,True);QTest.qWait(650);snapshot().save(str(out/'approval.png'))
 bridge.approval['questions']=[dict(question='Choose the layout',header='Layout',options=[dict(label='Compact',description='Small island'),dict(label='Expanded',description='Dashboard')],multiSelect=False)]
 bridge.changed.emit();QTest.qWait(650);snapshot().save(str(out/'question.png'))

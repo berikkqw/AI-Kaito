@@ -4,7 +4,7 @@ import json,sys,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT/'.builddeps')]
-target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/refined-0101/DoAI/licenses'
+target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/island-011/DoAI/licenses'
 target.mkdir(parents=True,exist_ok=True)
 rows=[]
 for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):
@@ -19,3 +19,8 @@ for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):
                 destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,destination)
 (target/'inventory.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding='utf-8')
 print('Collected supplied notices for',len(rows),'installed dependency distributions')
+
+reference=ROOT/'third_party/coucou/LICENSE'
+if reference.exists():
+    (target/'coucou').mkdir(exist_ok=True)
+    shutil.copyfile(reference,target/'coucou/LICENSE')

@@ -6,6 +6,7 @@ ScrollView {
     ColumnLayout { width:root.availableWidth;spacing:6
         Row {
             spacing:6
+            ActionButton { iconOnly:false;symbol:"agents";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
             ActionButton { iconOnly:false;symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");onClicked:root.adding=!root.adding }
             ActionButton { visible:!root.adding;symbol:"refresh";text:win.tr("fallback_hint");primary:win.s.autoFallback;onClicked:win.act("auto_fallback",{enabled:!win.s.autoFallback}) }
             ActionButton { visible:!root.adding;symbol:"claude";text:win.tr("tab_claude");onClicked:win.act("tab",{tab:"claude"}) }
@@ -16,11 +17,12 @@ ScrollView {
                     Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
                     Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:10
                         HoverHandler { id:quotaHover }
-                        CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"% / 5h · "+(modelData.weekly<0?"—":Math.round(100-modelData.weekly)+"%")+" / 7d" }
+                        CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }
                     }
                     ActionButton { iconOnly:false;symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
+                    ActionButton { visible:modelData.id==="claude_cli"||modelData.catalogId==="codex";symbol:"info";text:win.tr("usage_title");onClicked:win.act("plan",{source:modelData.catalogId==="codex"?"codex":"claude"}) }
                     ActionButton { visible:modelData.id==="claude_cli";symbol:"claude";text:win.tr("agent_login");onClicked:win.act("launch_agent",{id:modelData.id}) }
-                    ActionButton { visible:modelData.kind!=="chat";symbol:"trash";text:win.tr("remove");onClicked:win.act("remove_agent",{id:modelData.id}) }
+                    ActionButton { visible:modelData.kind!=="chat";symbol:"trash";text:win.tr("remove");onClicked:win.act(modelData.catalogId?"catalog_toggle":"remove_agent",{id:modelData.catalogId||modelData.id}) }
                 }
             }
         }

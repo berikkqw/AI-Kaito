@@ -2,164 +2,134 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-
 ApplicationWindow {
-    id: win
-    width: Math.min(490,Screen.width); height: Math.min(280,Screen.height); visible: true; color: "transparent"
-    title: "Do AI"
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-    readonly property var s: B.state
-    readonly property bool dark: s.theme === "system" ? Application.styleHints.colorScheme === Qt.Dark : s.theme !== "light"
-    readonly property color ink: dark ? "#FFFFFF" : "#000000"
-    readonly property color muted: dark ? "#A4A7AE" : "#5C626B"
-    readonly property color line: dark ? "#272A30" : "#DCE0E5"
-    readonly property color hoverFill: dark ? "#252930" : "#E7EBEF"
-    readonly property color surface: dark ? "#000000" : "#FFFFFF"
-    readonly property color raised: dark ? "#111317" : "#F2F4F6"
-    readonly property color accent: ink
-    property var dockItems: ["chat","agents","music","timer","mail"]
-    property string dockSignature: ""
-    property var agentItems: []
+    id:win
+    width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);visible:true;color:"transparent";title:"Do AI"
+    flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
+    readonly property var s:B.state
+    readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
+    readonly property color ink:dark?"#FFFFFF":"#000000"
+    readonly property color surface:dark?"#000000":"#FFFFFF"
+    readonly property color raised:dark?"#121316":"#F1F3F5"
+    readonly property color muted:dark?"#969BA5":"#626874"
+    readonly property color line:dark?"#24272D":"#DFE3E8"
+    readonly property color hoverFill:dark?"#292C33":"#E2E6EC"
+    readonly property color accent:ink
+    property var dockItems:[]
+    property var agentItems:[]
+    property string dockSignature:""
     property string agentSignature:""
+    property string draftText:""
+    property string focusedAgentId:""
+    property var chatEditor:null
+    property bool focusPending:false
+    property bool menuOpen:false
+    property bool languageOpen:false
     onSChanged: {
-        var signature=JSON.stringify(s.dockTabs);if(signature!==dockSignature) { dockSignature=signature;dockItems=s.dockTabs }
-        var agents=JSON.stringify(s.agents);if(agents!==agentSignature) { agentSignature=agents;agentItems=s.agents }
+        var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
+        var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
         if(s.level===0)input.focus=false
     }
     background:null
-    onActiveFocusItemChanged: win.act("form_active",{active:activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.text==="string"})
-    palette.window:surface
-    palette.windowText:ink
-    palette.text:ink
-    palette.base:raised
-    palette.button:raised
-    palette.buttonText:ink
-    palette.highlight:accent
-    palette.highlightedText:surface
-    palette.placeholderText:muted
-    property bool menuOpen: false
-    property bool languageOpen:false
-    function languageName(code) { return ({kk:"Қазақша",en:"English",ru:"Русский"})[code] }
+    palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
+    function tr(k){s.language;return B.text(k)}
+    function act(k,data){B.action(k,data?JSON.stringify(data):"")}
+    function languageName(code){return ({kk:"Қазақша",en:"English",ru:"Русский"})[code]}
+    function maskNow(){B.mask(island.x,island.y,island.width,island.height,island.radius)}
+    function sendDraft(){if(draftText.trim().length&&!s.busy){act("send",{text:draftText});draftText=""}}
+    function focusComposer(){if(s.level<2)input.forceActiveFocus();else {focusPending=true;act("tab",{tab:"chat"});if(chatEditor){chatEditor.forceActiveFocus();focusPending=false}}}
+    function agentSymbol(a){return a.catalogId==="codex"?"hexagon":a.id==="ollama"?"home":a.id==="claude_cli"?"claude":a.catalogId==="gemini"?"spark":"agents"}
+    function duration(minutes){return minutes===10080?tr("quota_week"):minutes>=60&&minutes%60===0?(minutes/60)+" "+tr("hours_short"):minutes?minutes+" "+tr("minutes_short"):tr("quota_window")}
+    function resetText(epoch){if(!epoch)return "—";if(epoch<=s.now)return tr("quota_stale");return new Date(epoch*1000).toLocaleString(Qt.locale(s.language),"ddd HH:mm")}
     function symbolFor(label) {
         var icons={open_folder:"notes",jump_terminal:"claude",record_system:"screen",review_insert:"check",summary_save:"notes",stop_recording:"stop",model_download:"down",attach:"paperclip",cancel:"close",clear_chat:"trash",close:"close",save:"check",continue:"check",start:"play",resume:"play",pause:"pause",stop:"stop",connect:"link",disconnect:"close",refresh:"refresh",add_agent:"plus",activate:"check",open:"play",agent_login:"claude",remove:"trash",tab_agents:"agents",tab_chat:"chat",tab_claude:"claude",tab_notes:"notes",tab_timer:"timer",tab_mail:"mail",tab_music:"music",settings:"settings",skins:"more",allow:"check",deny:"close",always:"shield",copy:"clipboard",new_note:"plus",delete:"trash",notetaker:"mic",install_hooks:"link",uninstall_hooks:"close",check_updates:"refresh",about:"info",open_data:"notes",screen_vision:"screen",permissions:"shield",audit:"notes",hide:"down",quit:"power",addons:"plus",record:"mic",insert:"check",summarize:"notes"};
         for(var key in icons)if(label===tr(key))return icons[key];return "more"
     }
-    function tr(k) { s.language; return B.text(k) }
-    function act(k, data) { B.action(k, data ? JSON.stringify(data) : "") }
-    function maskNow() { B.mask(island.x,island.y,island.width,island.height,island.radius) }
-    // The bridge binds the native window after engine.load(), before this timer fires.
-    Timer { interval:1;running:true;repeat:false;onTriggered:win.maskNow() }
-    onClosing: function(close) { close.accepted=false; act("hide") }
-    Shortcut { sequence: "Escape"; onActivated: act("collapse") }
-    Connections { target:B; function onFocusInput() { input.forceActiveFocus() } function onReviewText(text) { input.text=text;input.forceActiveFocus() } }
-    FileDialog { id: files; fileMode:FileDialog.OpenFile; onAccepted:act("attach",{url:selectedFile.toString()}) }
 
+    onActiveFocusItemChanged:act("form_active",{active:activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.text==="string"})
+    Timer { interval:1;running:true;onTriggered:win.maskNow() }
+    onClosing:function(close){close.accepted=false;act("hide")}
+    Shortcut { sequence:"Escape";onActivated:act("collapse") }
+    Shortcut { sequence:"Ctrl+Return";onActivated:win.sendDraft() }
+    Shortcut { sequence:"Ctrl+Right";onActivated:act("cycle_tab",{direction:1}) }
+    Shortcut { sequence:"Ctrl+Left";onActivated:act("cycle_tab",{direction:-1}) }
+    Shortcut { sequence:"Ctrl+,";onActivated:act("settings") }
+    Shortcut { sequence:"Ctrl+P";onActivated:act("pin") }
+    Shortcut { sequence:"Ctrl+K";onActivated:act("clear_chat") }
+    Connections { target:B;function onFocusInput(){win.focusComposer()} function onReviewText(text){win.draftText=text;win.focusPending=true;if(win.chatEditor)win.chatEditor.forceActiveFocus()} }
+    FileDialog { id:files;fileMode:FileDialog.OpenFile;onAccepted:act("attach",{url:selectedFile.toString()}) }
     Rectangle {
-        id:island;objectName:"islandSurface"
-        anchors.horizontalCenter:parent.horizontalCenter
-        y: s.level===0 ? 1 : 6
-        width: s.level===0 ? 46 : s.level===3 ? Math.min(460,win.width-12) : s.level===2 ? Math.min(460,win.width-12) : 244
-        height: s.level===0 ? 30 : s.level===1 ? 44+Math.min(2,Math.max(0,input.lineCount-1))*16 : Math.min(255,win.height-12)
-        radius: s.level===0 ? 15 : s.level===1 ? height/2 : 24
-        color:win.surface;antialiasing:true
-        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:Math.max(1,parent.radius-1.5);color:"transparent";border.color:win.line;border.width:1;antialiasing:true }
-        // Compose clipped pages together so their scissor state cannot erase the shell.
-        layer.enabled:true
-        clip:true
-        onRadiusChanged: win.maskNow()
-        onWidthChanged: win.maskNow()
-        onHeightChanged: win.maskNow()
-        onXChanged: win.maskNow()
-        onYChanged: win.maskNow()
-        Component.onCompleted: win.maskNow()
+        id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
+        y:s.level===0?1:6
+        width:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
+        height:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messages.length*20):300)
+        radius:s.level===0?15:s.level===1?22:24;color:surface;antialiasing:true
+        layer.enabled:true;clip:true
+        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:parent.radius-1.5;color:"transparent";border.color:line;border.width:1;antialiasing:true }
+        onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
+        Behavior on width { NumberAnimation { duration:s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
+        Behavior on radius { NumberAnimation { duration:s.reduceMotion?0:240 } }
+        Behavior on y { NumberAnimation { duration:s.reduceMotion?0:240 } }
         Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0;skin:s.skin;animate:false;mood:s.mood }
-        Rectangle { visible:s.level===0&&s.wakeListening;x:parent.width-9;y:8;width:3;height:3;radius:1.5;color:win.ink }
-        Behavior on width { NumberAnimation { duration:s.reduceMotion?0:280; easing.type:Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration:s.reduceMotion?0:280; easing.type:Easing.OutCubic } }
-        Behavior on radius { NumberAnimation { duration:s.reduceMotion?0:280 } }
-        Behavior on y { NumberAnimation { duration:s.reduceMotion?0:280; easing.type:Easing.OutCubic } }
-        TapHandler { enabled:s.level===0; onTapped:act("expand") }
-        DropArea { anchors.fill:parent; onDropped:function(drop) { if(drop.hasUrls) act("attach",{url:drop.urls[0].toString()}); drop.acceptProposedAction() } }
+        TapHandler { enabled:s.level===0;onTapped:act("expand") }
+        Rectangle { visible:s.level===0&&s.wakeListening;x:parent.width-9;y:8;width:3;height:3;radius:2;color:ink }
+        DropArea { anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
-            id:content
-            anchors.fill:parent; opacity:s.level===0?0:1
-            Behavior on opacity { NumberAnimation { duration:s.reduceMotion?0:120 } }
-            Item {
-                id:pill; layer.enabled:true;x:10; width:parent.width-20; height:44
-                Mascot { x:0; y:7; width:30; height:30; skin:s.skin;mood:s.mood; accessory:s.accessory; bodyColor:s.mascotColor;gazeX:s.gazeX;gazeY:s.gazeY; animate:s.level>0&&!s.reduceMotion
-                    TapHandler { onTapped:act("expand") }
-                    DragHandler { id:drag; target:null; property real startY:0; onActiveChanged: { if(active) startY=win.y;else act("dock",{y:win.y}) } onTranslationChanged: { if(active) win.y=Math.max(Screen.virtualY,startY+translation.y) } }
-                }
-                TextArea {
-                    id:input; x:36; y:5; width:parent.width-68; height:Math.min(64,34+Math.max(0,lineCount-1)*16)
-                    color:ink; placeholderText:s.name ? (activeFocus||s.level===3?tr("ask_short"):"") : tr("name")
-                    placeholderTextColor:muted; font.family:"Segoe UI Variable"; font.pixelSize:12
-                    wrapMode:TextEdit.Wrap; selectByMouse:true; background:null
-                    readOnly:s.busy
-                    onActiveFocusChanged:win.act("input_active",{active:activeFocus&&text.length>0})
-                    onTextChanged:win.act("input_active",{active:activeFocus&&text.length>0})
-                    visible:!(s.level===1&&!activeFocus&&!text.length&&(s.activeLine||s.timerRunning))
-                    Keys.onReturnPressed:function(event) { if(event.modifiers&Qt.ShiftModifier) { if(lineCount<3) insert(cursorPosition,"\n") } else { act("send",{text:text}); text="" };event.accepted=true }
-                }
-                Item { x:36;y:12;width:parent.width-70;height:28;visible:!input.visible
-                    Text { text:s.activeLine||s.timerText;color:ink;font.pixelSize:12;width:parent.width;elide:Text.ElideRight }
-                    Rectangle { y:26;height:2;width:parent.width;color:raised;Rectangle { height:2;width:parent.width*((s.selectedSession.step||0)+1)/4;color:accent } }
-                    TapHandler { onTapped:input.forceActiveFocus() }
-                }
-                Item { x:parent.width-24; y:12; width:20; height:20
-                    Icon { anchors.fill:parent; name:input.activeFocus ? input.text.length ? "paperclip":"mic" : "pen"; color:muted }
-                    TapHandler { onTapped: { if(!input.activeFocus) input.forceActiveFocus();else if(input.text.length) files.open();else act("voice") } }
-                    ToolTip.visible: hover.hovered; ToolTip.text:tr(input.text.length?"attach":"voice")
-                    HoverHandler { id:hover }
-                }
-                Rectangle { visible:s.recording||s.wakeListening;x:30;y:5;width:4;height:4;radius:3;color:win.ink }
+            id:pill;layer.enabled:true;visible:s.level===1;x:10;width:parent.width-20;height:44
+            Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:s.mood;gazeX:s.gazeX;gazeY:s.gazeY;animate:!s.reduceMotion
+                TapHandler { onTapped:act("expand") }
+                DragHandler { target:null;property real startY:0;onActiveChanged:{if(active)startY=win.y;else act("dock",{y:win.y})} onTranslationChanged:if(active)win.y=Math.max(Screen.virtualY,startY+translation.y) }
             }
-            Item {
-                id:body;x:14;y:76;width:parent.width-28;height:parent.height-y-(s.level===3?43:10)
-                visible:s.level>1
-                ColumnLayout { anchors.fill:parent;spacing:4
-                    Loader { id:pageLoader; layer.enabled:true;Layout.fillWidth:true; Layout.fillHeight:true;Layout.minimumHeight:0;asynchronous:true
-                        active:s.level>1
-                        onLoaded: { if(!s.reduceMotion) pageEnter.restart() }
-                        NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:180 }
-                        source: s.level===2 ? (s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml") : s.page==="addons" ? "Addons.qml" : s.page==="onboarding" ? "Onboarding.qml" : s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : s.page==="volume" ? "Volume.qml" : s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
-                    }
+            TextField { id:input;x:38;y:6;width:parent.width-68;height:32;text:win.draftText;onTextChanged:win.draftText=text;color:ink;placeholderText:activeFocus?tr("ask_short"):"Do AI";placeholderTextColor:muted;background:null;font.pixelSize:12;readOnly:s.busy;onAccepted:win.sendDraft();onActiveFocusChanged:act("input_active",{active:activeFocus&&text.length>0}) }
+            ActionButton { x:parent.width-28;y:8;width:28;height:28;symbol:input.text.length?"paperclip":input.activeFocus?"mic":"down";text:tr(input.text.length?"attach":input.activeFocus?"voice":"open");onClicked:{if(input.text.length)files.open();else if(input.activeFocus)act("voice");else act("expand")} }
+            Rectangle { visible:s.recording||s.wakeListening;x:30;y:5;width:4;height:4;radius:2;color:ink }
+        }
+        Item {
+            anchors.fill:parent;visible:s.level>1
+            RowLayout { id:header;objectName:"islandHeader";layer.enabled:true;x:10;y:7;width:parent.width-20;height:26;spacing:3
+                ActionButton { width:26;height:24;symbol:"home";text:tr("tab_home");primary:s.tab==="home"&&!s.page;onClicked:act("tab",{tab:"home"}) }
+                ActionButton { width:26;height:24;symbol:"chat";text:tr("tab_chat");primary:s.tab==="chat"&&!s.page;onClicked:{act("tab",{tab:"chat"});win.focusComposer()} }
+                ActionButton { width:26;height:24;symbol:"plus";text:tr("addons");onClicked:act("addons") }
+                Item { Layout.fillWidth:true }
+                UsageBadge { source:"claude";onClicked:act("plan",{source:"claude"}) }
+                UsageBadge { source:"codex";onClicked:act("plan",{source:"codex"}) }
+                ActionButton { width:24;height:24;symbol:"pin";text:tr("keep_open");primary:s.pinned;onClicked:act("pin") }
+                ActionButton { width:24;height:24;symbol:"language";text:languageName(s.language);onClicked:{win.languageOpen=!win.languageOpen;win.menuOpen=false} }
+                ActionButton { width:24;height:24;symbol:"settings";text:tr("settings");onClicked:act("settings") }
+                ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
+                ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
+            }
+            Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?34:10)
+                Loader { id:pageLoader;anchors.fill:parent;layer.enabled:true;asynchronous:true;active:s.level>1
+                    onLoaded:if(!s.reduceMotion)pageEnter.restart()
+                    NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
+                    source:s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
                 }
             }
-            RowLayout {
-                layer.enabled:true;x:14;y:43;width:parent.width-28;spacing:5;visible:s.level>1
-                ActionButton { symbol:"home";text:tr("tab_home");width:26;height:26;onClicked:win.act("tab",{tab:"home"}) }
-                Text { text:s.page?tr(s.page):tr("tab_"+s.tab);color:ink;font.pixelSize:12;font.weight:Font.DemiBold;Layout.fillWidth:true;Layout.minimumWidth:0;elide:Text.ElideRight }
-                UsageBadge { agent:win.agentItems.length?win.agentItems[0]:({});onClicked:win.act("tab",{tab:"home"}) }
-                ActionButton { symbol:"agents";text:tr("tab_agents");onClicked:win.act("agents") }
-                ActionButton { symbol:"language";text:win.languageName(s.language);onClicked:{win.languageOpen=!win.languageOpen;win.menuOpen=false} }
-                ActionButton { symbol:"settings";text:tr("settings");onClicked:{win.menuOpen=!win.menuOpen;win.languageOpen=false} }
-                ActionButton { symbol:"down";text:tr("hide");onClicked:win.act("hide") }
-            }
-            Rectangle {
-                id:tabs;height:34;width:parent.width-28;radius:17
-                anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-40;color:raised;border.color:line;border.width:1;visible:s.level===3
-                Flickable { id:dockView;layer.enabled:true;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
-                    Row { id:tabRow;x:Math.max(0,(dockView.width-implicitWidth)/2);spacing:3
+            Rectangle { id:tabs;x:10;y:parent.height-29;width:parent.width-20;height:24;radius:12;color:"transparent";visible:s.level===3
+                Flickable { id:dockView;layer.enabled:true;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
+                    Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;iconOnly:!primary;height:28;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:win.act("tab",{tab:modelData}) }
+                            ActionButton { required property string modelData;required property int index;iconOnly:!primary;height:24;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                                Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
+                            }
                         }
-                        ActionButton { width:26;height:28;symbol:"plus";text:tr("addons");onClicked:win.act("addons") }
-                        ActionButton { width:26;height:28;symbol:"volume";text:tr("volume");onClicked:win.act("volume_panel") }
+                        ActionButton { width:24;height:24;symbol:"more";text:tr("open");onClicked:{win.menuOpen=!win.menuOpen;win.languageOpen=false} }
                     }
                 }
             }
-            Rectangle { visible:win.menuOpen;z:30;x:14;y:76;width:parent.width-28;height:150;color:raised;radius:18;border.color:line
+            Rectangle { visible:win.menuOpen;z:30;x:10;y:38;width:parent.width-20;height:150;color:raised;radius:18;border.color:line
                 Grid { anchors.centerIn:parent;columns:2;spacing:7
                     Repeater { model:["settings","addons","screen_vision","permissions","audit","clear_chat","hide","quit"]
-                        ActionButton { required property string modelData;iconOnly:false;width:185;text:tr(modelData);onClicked:{win.menuOpen=false;win.act(modelData)} }
+                        ActionButton { required property string modelData;iconOnly:false;width:200;text:tr(modelData);onClicked:{win.menuOpen=false;act(modelData)} }
                     }
                 }
             }
-            Rectangle { visible:win.languageOpen;z:31;x:14;y:76;width:parent.width-28;height:42;color:raised;radius:18;border.color:line
-                Row { anchors.centerIn:parent;spacing:4
+            Rectangle { visible:win.languageOpen;z:31;x:10;y:38;width:parent.width-20;height:42;color:raised;radius:18;border.color:line
+                Row { anchors.centerIn:parent;spacing:6
                     Repeater { model:["kk","en","ru"]
-                        ActionButton { required property string modelData;iconOnly:false;symbol:"";width:112;text:win.languageName(modelData);primary:s.language===modelData;onClicked:{win.act("set_language",{language:modelData});win.languageOpen=false} }
+                        ActionButton { required property string modelData;iconOnly:false;symbol:"";width:120;text:languageName(modelData);primary:s.language===modelData;onClicked:{act("set_language",{language:modelData});win.languageOpen=false} }
                     }
                 }
             }

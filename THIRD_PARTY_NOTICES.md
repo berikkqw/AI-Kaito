@@ -1,6 +1,8 @@
 # Third-party components
 
-The Do AI island, icons, QML mascot and animations are original project code. No Coucou source, images, icons or mascot assets were copied. The layout was implemented from the user's written requirements.
+Do AI 0.11 adapts the Windows panel layout and plan-monitoring approach from the user-supplied Coucou 0.5.5 source archive. Coucou's source is MIT licensed, Copyright (c) 2026 Louis Raillé; its full notice is included in third_party/coucou/LICENSE and in licenses/coucou/LICENSE in the distribution. The reference files were windows/src/core/layout.ts, windows/src/core/plan.ts, windows/src-tauri/src/codex_plan.rs and windows/src/style.css.
+
+Do AI's vector icons, Orbit/Seed/Ribbon mascots and animations remain original project assets. Coucou's separately licensed Mochi character, name, appearance, artwork, sounds and animations are not included.
 
 The Windows build includes Python, Qt/PySide6 and Shiboken, Anthropic's Python SDK, keyring, NumPy, faster-whisper, CTranslate2, PyAV/FFmpeg, ONNX Runtime, sounddevice/PortAudio, Hugging Face client libraries, pycaw/comtypes, PyWinRT, psutil and their dependencies. Each remains under its own upstream license.
 

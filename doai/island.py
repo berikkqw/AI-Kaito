@@ -77,6 +77,9 @@ class IslandController(QObject):
         self.changed.connect(lambda:self.chat_model.sync(self.messages))
         self.agent_limits={}
         self.agent_status=''
+        self.catalog_rows=[];self.catalog_loading=False
+        self.codex_usage={};self.plan_loading=False;self.plan_error='';self.plan_attempt=0;self.plan_source='claude'
+        self.pinned=False;self.hover_since=None
         self.mail_rows=[];self.mail_unread=0;self.mail_loading=False;self.mail_status=''
         self.mail_model=ListModel(self)
         self.changed.connect(lambda:self.mail_model.sync(self.mail_rows))
@@ -139,6 +142,7 @@ class IslandController(QObject):
                 if not self.messages:self.messages=[message for row in rows[-50:] for message in (dict(role='user',text=row['message']),dict(role='assistant',text=row['answer']))]
             self.run_job(database.history,loaded_history)
         if integration:
+            self.refresh_catalog()
             self.run_job(storage.get_api_key, self.key_loaded)
             self.run_job(self.start_relay,self.relay_ready)
         self.clock = QTimer(self)
@@ -159,6 +163,8 @@ class IslandController(QObject):
         timer=self.timer_service.snapshot()
         return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,
                     skin=self.config.mascot_skin,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
+                    catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
                     autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
                     mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
                     mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
@@ -199,6 +205,9 @@ class IslandController(QObject):
 
     def agent_cards(self):
         rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
+        from .services.agent_catalog import CATALOG
+        installed={r['id']:r['installed'] for r in self.catalog_rows}
+        rows += [dict(id='catalog_'+identifier,name=name,kind='launcher',catalogId=identifier,installed=installed.get(identifier,False)) for identifier,name,_,_ in CATALOG if identifier in self.config.catalog_agents]
         for row in rows:
             row['limited']=self.agent_limits.get(row['id'],False)
             row['usage']=-1;row['weekly']=-1
@@ -207,7 +216,42 @@ class IslandController(QObject):
                 if sessions:
                     latest=max(sessions,key=lambda session:session.get('updated',0))
                     row['usage']=latest.get('usage',-1);row['weekly']=latest.get('weekly_usage',-1)
+                    if isinstance(latest.get('plan'),dict):
+                        buckets=latest['plan'].get('buckets',[])
+                        windows=buckets[0]['windows'] if buckets else []
+                        valid=[w for w in windows if not w['resets'] or w['resets']>time.time()]
+                        row['usage']=next((w['used'] for w in valid if w['minutes']==300),-1)
+                        row['weekly']=next((w['used'] for w in valid if w['minutes']==10080),-1)
+            if row.get('catalogId')=='codex' and self.codex_usage.get('buckets'):
+                windows=self.codex_usage['buckets'][0]['windows']
+                row['usage']=next((w['used'] for w in windows if 0<w['minutes']<=1440 and (not w['resets'] or w['resets']>time.time())),-1)
+                row['weekly']=next((w['used'] for w in windows if w['minutes']>1440 and (not w['resets'] or w['resets']>time.time())),-1)
         return rows
+
+    def plan_data(self):
+        candidates=[s.get('plan') for s in self.sessions if s.get('agent')=='Claude Code' and isinstance(s.get('plan'),dict)]
+        claude=max(candidates,key=lambda p:p.get('updated',0)) if candidates else dict(id='claude',name='Claude',buckets=[],updated=0)
+        return dict(claude=claude,codex=self.codex_usage or dict(id='codex',name='Codex',buckets=[],updated=0))
+
+    def refresh_catalog(self):
+        if self.catalog_loading:return
+        from .services.agent_catalog import discover
+        self.catalog_loading=True
+        def ready(rows):self.catalog_rows=rows;self.catalog_loading=False
+        self.run_job(discover,ready,on_error=lambda _:setattr(self,'catalog_loading',False))
+
+    def refresh_plan(self):
+        if not self.config.monitor_codex or self.plan_loading or time.monotonic()-self.plan_attempt<60:return
+        from .services.plan_usage import read_codex
+        self.plan_loading=True;self.plan_error='';self.plan_attempt=time.monotonic()
+        def read():
+            try:return dict(value=read_codex())
+            except ValueError as error:return dict(error=str(error))
+        def ready(result):
+            self.plan_loading=False
+            if 'value' in result:self.codex_usage=result['value']
+            else:self.plan_error=self.text(result.get('error','quota_unavailable'))
+        self.run_job(read,ready,'quota_unavailable',lambda key:(setattr(self,'plan_loading',False),setattr(self,'plan_error',self.text(key))))
 
     @Slot(str, result=str)
     def text(self, key):
@@ -253,7 +297,11 @@ class IslandController(QObject):
         if now-self.last_active>300 and self.mood=='idle':self.mood='sleepy'
         if hot and self.level == 0:
             self.wake(False)
-        if self.level in (1,3) and not self.page and not self.busy and not self.approval and not self.recording and not self.wake_active and not self.config.always_show_pill:
+        if self.config.open_on_hover and self.level==1 and inside and not self.busy:
+            if self.hover_since is None:self.hover_since=now
+            elif now-self.hover_since>.5:self.level=3;self.changed.emit()
+        else:self.hover_since=None
+        if self.level in (1,3) and not self.pinned and not self.page and not self.busy and not self.approval and not self.recording and not self.wake_active and not self.config.always_show_pill:
             if inside or getattr(self,'input_active',False) or getattr(self,'form_active',False):
                 self.away_since = None
             elif self.away_since is None:
@@ -269,6 +317,7 @@ class IslandController(QObject):
                     for row in rows:self.add_inbox('reminder',row['text'])
                     if rows:self.run_job(lambda:database.mark_delivered([r['id'] for r in rows]),lambda _:None)
                 self.run_job(database.due_reminders,reminders)
+            if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
             if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
             if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
@@ -304,6 +353,28 @@ class IslandController(QObject):
         self.last_active = time.monotonic()
         if name == 'wake':
             self.wake()
+        elif name=='plan':
+            self.plan_source='codex' if data.get('source')=='codex' else 'claude';self.page='plan';self.level=3
+            if self.plan_source=='codex':self.refresh_plan()
+        elif name=='plan_monitor':
+            self.config.monitor_codex=bool(data.get('enabled'));self.plan_error=''
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+            if self.config.monitor_codex:self.refresh_plan()
+        elif name=='plan_refresh':self.refresh_plan()
+        elif name=='catalog':self.page='catalog';self.level=3;self.refresh_catalog()
+        elif name=='catalog_toggle':
+            from .services.agent_catalog import CATALOG
+            identifier=data.get('id')
+            if identifier in {r[0] for r in CATALOG}:
+                if identifier in self.config.catalog_agents:self.config.catalog_agents.remove(identifier)
+                else:self.config.catalog_agents.append(identifier)
+                self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='pin':self.pinned=not self.pinned
+        elif name=='cycle_tab':
+            tabs=self.config.dock_tabs
+            if tabs:
+                current=tabs.index(self.tab) if self.tab in tabs else 0
+                self.tab=tabs[(current+int(data.get('direction',1)))%len(tabs)];self.page='';self.level=3
         elif name=='input_active':self.input_active=bool(data.get('active'))
         elif name=='form_active':self.form_active=bool(data.get('active'))
         elif name=='set_language' and data.get('language') in ('kk','en','ru'):
@@ -336,6 +407,9 @@ class IslandController(QObject):
                 except keyring.errors.PasswordDeleteError:pass
                 save_config(self.config)
             self.run_job(remove,lambda _:None)
+        elif name=='launch_agent' and str(data.get('id','')).startswith('catalog_'):
+            from .services.agent_catalog import launch
+            self.run_job(lambda:launch(data['id'][8:]),lambda _:None,'agent_not_installed')
         elif name=='launch_agent':
             from .services.agent_chat import launch
             profile=next((p for p in self.config.agent_profiles if p['id']==data.get('id')),None)
@@ -358,7 +432,7 @@ class IslandController(QObject):
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
-            self.level, self.page = 1, ''
+            self.level, self.page = 1, '';self.pinned=False
             self.cancelled.set()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
             self.speech_callback=None;self.wake_followup=False
@@ -367,7 +441,7 @@ class IslandController(QObject):
             for request in list(self.requests.values()):
                 self.resolve_request(request['id'], False)
         elif name == 'hide':
-            self.level, self.page = 0, ''
+            self.level, self.page = 0, '';self.pinned=False
             if self.window:self.window.setY(self.window.screen().geometry().top())
         elif name == 'dock' and self.window:
             area=self.window.screen().geometry()
@@ -524,7 +598,7 @@ class IslandController(QObject):
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
+        for field in ('open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']

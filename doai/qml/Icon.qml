@@ -6,6 +6,7 @@ Item {
     property color color: "#FFFFFF"
     implicitWidth: 24; implicitHeight: 24
     readonly property var paths: ({
+        pin:"M8 3 H16 M9 3 V10 L5 15 H19 L15 10 V3 M12 15 V22", spark:"M12 2 Q13 10 22 12 Q13 14 12 22 Q10 14 2 12 Q10 10 12 2", send:"M12 20 V4 M5 11 L12 4 L19 11",
         settings:"M12 3 L15 5 L18 5 L20 9 L19 12 L20 15 L18 19 L15 19 L12 21 L9 19 L6 19 L4 15 L5 12 L4 9 L6 5 L9 5 Z M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8",
         language:"M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M2 12 H22 M12 2 C5 9 5 15 12 22 M12 2 C19 9 19 15 12 22",
         check:"M5 12 L10 17 L20 6", trash:"M4 6 H20 M9 6 V3 H15 V6 M6 6 L7 21 H17 L18 6 M10 10 V17 M14 10 V17",

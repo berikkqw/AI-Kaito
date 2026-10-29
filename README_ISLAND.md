@@ -1,6 +1,20 @@
-# Do AI Island 0.10.1
+# Do AI Island 0.11.0
 
-The entry point is the single Qt Quick island. Run `dist/refined-0101/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+Run `dist/island-011/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/`, `models/`, `relay/` and `licenses/`. Existing settings, notes and local AI models are retained.
+
+## Interface and agent plans
+
+The user-supplied Coucou Windows archive informs the new header, side-by-side overview cards, agent catalog, usage views and bottom chat composer. Do AI retains its own vector character and icons, black/white themes and Kazakh/English/Russian interface. The expanded overview is 520 × 190 logical pixels; chat grows from 270 to 330 high. The compact pill is 244 × 44 and the hidden character is 46 × 30. Pin keeps the panel open; Settings → General offers expand on hover. Ctrl+Left/Right switches dock tabs, Ctrl+1…8 selects them, Ctrl+P pins, Ctrl+, opens settings and Escape collapses.
+
+The catalog detects supported local installations (Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor, Hermes, Amp, LM Studio), opens them and lets you add/remove shortcuts. It does not install those programs. Main chat supports Claude Code, Ollama, Claude API and configured compatible API profiles; catalog launchers open their own applications. Quota fallback remains limited to configured chat providers, without replaying completed tools.
+
+Click the Codex badge and enable **Show Codex limits** to use your signed-in Codex CLI. A background worker reads `account/rateLimits/read` through the official [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server), at most once per minute while the overview/usage view is open. It initializes a short-lived process, reads the limits, and closes it; it creates no chat and performs no inference. Multi-bucket accounts retain separate limits and each window's reported duration. Claude limits and reset dates come from the existing Claude Code StatusLine hooks; install them through the visible, confirmed hook action. Unknown values remain dashes. Expired reset timestamps show Refresh needed until new data arrives. The header shows the lowest remaining allowance among reported windows, and the detail view shows each window. API and other CLI providers expose no fabricated subscription percentages.
+
+Validation: 119 automated tests passed across the regression and final quota checks. Normal and 2× QML rendering passed, including all three languages, navigation, saved chat drafts, Enter-to-send, input-mask corners, catalog validation, and read-only protocol/timeout tests. Real installed Codex usage was read successfully. Layout screenshots use synthetic plan data. The eight-transition animation check measured 8.1 ms median, 14.4 ms at the 95th percentile and 32.9 ms maximum on this machine (238 intervals, none over 33 ms). The packaged 0.11.0 EXE starts with zero QML warnings and passes offline speech inference on synthetic silence. All 37 packaged QML/language files match verified source; both quota adapters, the voice model, relay and MIT notice are present.
+
+Coucou's MIT source attribution is supplied in THIRD_PARTY_NOTICES.md and licenses/coucou/LICENSE. Its proprietary mascot and artwork are not redistributed.
+
+## Earlier versions
 
 ## Refined 0.10.1
 
@@ -73,7 +87,7 @@ Notetaker records microphone and optional WASAPI loopback, then transcribes loca
 python tools/collect_licenses.py
 ```
 
-Output: `dist/refined-0101/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
+Output: `dist/island-011/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
 
 Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` (pinned 2048–4096-bit RSA modulus in hex) in config for a real publisher. The envelope is `{payload:{version,url,sha256},signature}`. Sign UTF-8 canonical JSON (`sort_keys=True`, compact separators, `ensure_ascii=False`) using RSA PKCS#1 v1.5 / SHA-256. Verification rejects unsigned/tampered manifests, insecure URLs and invalid digests. No publisher key or update server was invented; the default shows that updates are unconfigured. No executable is downloaded or run automatically.
 

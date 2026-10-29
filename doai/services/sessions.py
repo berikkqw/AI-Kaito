@@ -112,10 +112,11 @@ class SessionStore:
             if kind=='PermissionAnswered':s['permissions']+=1
             if kind=='QuestionAnswered':s['questions']+=1
             if kind=='StatusLine':
-                usage=event.get('rate_limits',{}).get('five_hour',{}).get('used_percentage')
-                s['usage']=float(usage) if isinstance(usage,(float,int)) and 0<=usage<=100 else -1
-                weekly=event.get('rate_limits',{}).get('seven_day',{}).get('used_percentage')
-                s['weekly_usage']=float(weekly) if isinstance(weekly,(float,int)) and 0<=weekly<=100 else -1
+                from .plan_usage import claude_plan
+                s['plan']=claude_plan(event.get('rate_limits'),now)
+                windows=s['plan']['buckets'][0]['windows'] if s['plan']['buckets'] else []
+                s['usage']=next((w['used'] for w in windows if w['minutes']==300),-1)
+                s['weekly_usage']=next((w['used'] for w in windows if w['minutes']==10080),-1)
             metric={k:s.get(k,0)-v for k,v in before_counts.items()}
             metric.update(time=now,files=list(set(s['files'])-old_files))
             if tool in ('Edit','Write') and (metric['added'] or metric['removed']):metric['files']=[str(args.get('file_path',''))]
