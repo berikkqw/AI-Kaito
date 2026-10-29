@@ -90,12 +90,22 @@ clipboard_shared|This selected item will be included in your next AI message.|Т
 model_download|Download the offline voice model|Жергілікті дауыс моделін жүктеу|Загрузить офлайн-модель речи
 download_progress|Downloading voice model…|Дауыс моделі жүктелуде…|Загрузка модели речи…
 download_ready|Voice model is ready.|Дауыс моделі дайын.|Модель речи готова.
-about_island|Do AI Island · original QML interface · no telemetry|Do AI Island · төл QML интерфейсі · телеметрия жоқ|Do AI Island · оригинальный QML интерфейс · без телеметрии
+about_island|Do AI Island 0.8.0 · original QML interface · no telemetry. Licenses: THIRD_PARTY_NOTICES.md beside DoAI.exe.|Do AI Island 0.8.0 · төл QML интерфейсі · телеметрия жоқ. Лицензиялар: DoAI.exe жанындағы THIRD_PARTY_NOTICES.md.|Do AI Island 0.8.0 · оригинальный QML интерфейс · без телеметрии. Лицензии: THIRD_PARTY_NOTICES.md рядом с DoAI.exe.
 hook_status|Relay status|Relay күйі|Состояние ретранслятора
 safe_mode|Unavailable critical actions stay disabled in the island.|Қауіпті файл және жүйе әрекеттері аралда өшірулі.|Критические файловые и системные действия в острове отключены.
 stop_recording|Stop and transcribe|Тоқтатып, мәтінге айналдыру|Остановить и распознать
 summary_save|Summarize and save|Қорытындылап сақтау|Суммировать и сохранить
 back|Back|Артқа|Назад
+action_web_search|Search the web for {query}|Интернеттен іздеу: {query}|Поиск в интернете: {query}
+local_model|Local chat model|Жергілікті чат моделі|Локальная модель чата
+island_onboarding_hint|Choose a name and language. Demo works without a key; select Ollama in Settings for free local AI.|Аты мен тілін таңдаңыз. Demo кілтсіз жұмыс істейді; тегін жергілікті AI үшін баптаулардан Ollama таңдаңыз.|Выберите имя и язык. Demo работает без ключа; для бесплатного локального AI выберите Ollama в настройках.
+mascot_color|Mascot color (#RRGGBB)|Кейіпкер түсі (#RRGGBB)|Цвет персонажа (#RRGGBB)
+auto_peek|Show approvals automatically|Рұқсат сұрауларын автоматты көрсету|Автоматически показывать запросы
+hook_timeout|Timeout (seconds)|Күту уақыты (секунд)|Тайм-аут (секунды)
+open_data|Open data folder|Деректер папкасы|Папка данных
+check_updates|Check updates|Жаңартуды тексеру|Проверить обновления
+updates_unconfigured|No verified release source is configured. Use the locally built version.|Расталған жаңарту көзі орнатылмаған. Жергілікті нұсқаны қолданыңыз.|Источник проверенных обновлений не настроен. Используйте локальную сборку.
+vision_model|Local vision model|Жергілікті vision моделі|Локальная vision-модель
 '''
 root = Path(__file__).resolve().parents[1] / 'doai' / 'i18n'
 for index, language in enumerate(('en', 'kk', 'ru'), 1):

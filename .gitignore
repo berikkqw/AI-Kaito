@@ -12,6 +12,8 @@ artifacts/
 .venv/
 .builddeps/
 build/doai/
+build/silver-07/
+build/island/
 models/
 
 .pytest-*/

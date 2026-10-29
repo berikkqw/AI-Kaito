@@ -11,6 +11,7 @@ from .provider import ToolCall
 
 
 class AnthropicProvider:
+    supports_stream = True
     def __init__(self, key: str, config: Config, client=None) -> None:
         # Explicit endpoint: never inherit ANTHROPIC_BASE_URL from the process.
         self.client = client or anthropic.Anthropic(api_key=key, base_url=config.api_endpoint, timeout=35, max_retries=0)

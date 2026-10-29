@@ -1,0 +1,20 @@
+"""Copy wheel-supplied notices into the local distributable, without guessing licenses."""
+import importlib.metadata as metadata
+import json,sys,shutil
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT/'.deps'),str(ROOT/'.builddeps')]
+target=ROOT/'dist/island/DoAI/licenses';target.mkdir(parents=True,exist_ok=True)
+rows=[]
+for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):
+    name=distribution.metadata.get('Name','unknown')
+    license_name=distribution.metadata.get('License-Expression') or distribution.metadata.get('License') or 'See supplied notices'
+    rows.append({'name':name,'version':distribution.version,'license':license_name})
+    for file in distribution.files or []:
+        if any('license' in part.lower() or 'notice' in part.lower() or part.lower()=='copying' for part in file.parts):
+            source=Path(distribution.locate_file(file))
+            if source.is_file() and source.suffix.lower() not in ('.dll','.pyd','.pyc'):
+                destination=target/name/Path(*file.parts)
+                destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,destination)
+(target/'inventory.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding='utf-8')
+print('Collected supplied notices for',len(rows),'installed dependency distributions')

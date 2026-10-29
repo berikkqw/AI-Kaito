@@ -21,7 +21,6 @@ from .jobs import Job
 from .permissions import PermissionManager, Tier
 from .tools.dispatcher import ToolDispatcher
 from .tools.registry import TOOLS
-from .ai.anthropic_provider import AnthropicProvider
 from .ai.ollama_provider import OllamaProvider
 from .ai.demo_provider import DemoProvider
 from .attachments import load_attachment
@@ -78,6 +77,7 @@ class IslandController(QObject):
         self.attachments = []
         self.attachment_names = []
         self.attachment_size = 0
+        self.attachment_preview=''
         self.key = ''
         self.timer_service=TimerService()
         self.clipboard_rows=[]
@@ -92,6 +92,8 @@ class IslandController(QObject):
         self.voice_cancel=Event()
         self.wake_cancel=Event()
         self.wake_active=False
+        self.wake_paused=False
+        self.gaze=(0.0,0.0)
         self.dictation_pressed=False
         self.download_percent=0
         self.save_answer_note=False
@@ -116,11 +118,15 @@ class IslandController(QObject):
         self.hookEvent.connect(self.on_hook)
         self.run_job(self.session_store.all,self.load_sessions)
         self.run_job(storage.list_notes, self.set_notes)
+        if self.config.save_history:
+            def loaded_history(rows):
+                if not self.messages:self.messages=[message for row in rows[-50:] for message in (dict(role='user',text=row['message']),dict(role='assistant',text=row['answer']))]
+            self.run_job(database.history,loaded_history)
         if integration:
             self.run_job(storage.get_api_key, self.key_loaded)
             self.run_job(self.start_relay,self.relay_ready)
         self.clock = QTimer(self)
-        self.clock.setInterval(200)
+        self.clock.setInterval(50 if self.config.voice_enabled and self.config.dictation_enabled else 200)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
         self.hotkey=platform_win.Hotkey()
@@ -139,11 +145,17 @@ class IslandController(QObject):
                     language=self.config.language, theme=self.config.island_theme,
                     reduceMotion=self.config.reduce_motion or not platform_win.animation_effects(),
                     accessory=self.config.mascot_accessory, mascotColor=self.config.avatar_color,
+                    gazeX=self.gaze[0],gazeY=self.gaze[1],startup=self.config.startup,
+                    hookTimeout=self.config.hook_timeout,hookAutoPeek=self.config.hook_auto_peek,
+                    localModel=self.config.local_model,visionModel=self.config.local_vision_model,
+                    saveHistory=self.config.save_history,
+                    pending=[dict(id=r['id'],text=r['text']) for r in self.requests.values()],
                     alwaysShow=self.config.always_show_pill, mood=self.mood, busy=self.busy,
                     time=time.strftime('%H:%M'), date=time.strftime('%d.%m.%Y'),
                     card=self.card_text, error=self.settings_error, messages=self.messages,
                     sessions=self.sessions, inbox=self.inbox, notes=self.notes, approval=self.approval,
                     attachments=self.attachment_names, allowedTools=self.config.allowed_tools,
+                    attachmentPreview=self.attachment_preview,
                     screens=[s.name() for s in self.app.screens()], screen=self.config.screen_name,
                     provider=self.config.provider, model=self.config.model, endpoint=self.config.api_endpoint,
                     personality=self.config.personality, hotkey=self.config.hotkey,
@@ -172,7 +184,8 @@ class IslandController(QObject):
             screen = next((s for s in self.app.screens() if s.name() == self.config.screen_name), self.app.primaryScreen())
             area = screen.geometry()
             self.window.setScreen(screen)
-            self.window.setPosition(area.center().x() - self.window.width() // 2, area.top())
+            y=area.top()+int(self.config.position.get('y',0)*max(0,area.height()-self.window.height()))
+            self.window.setPosition(area.center().x() - self.window.width() // 2,y)
 
     @Slot(float, float, float, float, float)
     def mask(self, x, y, width, height, radius):
@@ -197,6 +210,8 @@ class IslandController(QObject):
         local = self.window.mapFromGlobal(point)
         inside = self.window.mask().contains(local)
         now = time.monotonic()
+        self.gaze=(max(-1,min(1,(local.x()-self.window.width()/2)/180)),max(-1,min(1,(local.y()-28)/180))) if self.level else (0,0)
+        if now-self.last_active>300 and self.mood=='idle':self.mood='sleepy'
         if hot and self.level == 0:
             self.wake(False)
         if self.level == 1 and not self.busy and not self.recording and not self.wake_active and not self.config.always_show_pill:
@@ -210,8 +225,13 @@ class IslandController(QObject):
         if int(now) != getattr(self, '_second', -1):
             self._second = int(now)
             if self.timer_service.tick():self.add_inbox('timer',self.text('tab_timer')+' · '+self.text(self.timer_service.phase))
+            if int(now)%30==0:
+                def reminders(rows):
+                    for row in rows:self.add_inbox('reminder',row['text'])
+                    if rows:self.run_job(lambda:database.mark_delivered([r['id'] for r in rows]),lambda _:None)
+                self.run_job(database.due_reminders,reminders)
             if self.config.music_enabled and self.tab=='music' and self.level==3 and not self.media_loading and int(now)%3==0:self.refresh_media()
-            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
+            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and self.mood!='speaking' and not self.wake_active and not self.busy and not self.recording and int(now)%3==0:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -220,6 +240,8 @@ class IslandController(QObject):
             self.changed.emit()
 
     def wake(self, focus=True):
+        if focus:self.wake_paused=False
+        self.recap=weekly_recap(self.sessions,datetime.now().astimezone());self.maybe_recap()
         self.level = max(1, self.level)
         self.mood = 'wave'
         self.last_active = time.monotonic()
@@ -230,14 +252,14 @@ class IslandController(QObject):
         QTimer.singleShot(550, self.idle_mood)
 
     def idle_mood(self):
-        if not self.busy and not self.approval:
+        if not self.busy and not self.approval and self.mood!='speaking':
             self.mood = 'idle'
             self.changed.emit()
 
     @Slot(str, str)
     def action(self, name, raw=''):
         data = json.loads(raw) if raw else {}
-        if self.approval and name not in ('decision','collapse','quit'):
+        if self.approval and name not in ('decision','question_answer','collapse','quit'):
             return
         self.last_active = time.monotonic()
         if name == 'wake':
@@ -248,10 +270,19 @@ class IslandController(QObject):
             self.level, self.page = 1, ''
             self.cancelled.set()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+            self.wake_paused=True
             for request in list(self.requests.values()):
                 self.resolve_request(request['id'], False)
         elif name == 'hide':
             self.level, self.page = 0, ''
+            if self.window:self.window.setY(self.window.screen().geometry().top())
+        elif name == 'dock' and self.window:
+            area=self.window.screen().geometry()
+            y=max(area.top(),min(int(data.get('y',area.top())),area.bottom()-self.window.height()))
+            self.window.setY(y)
+            self.config.position={'x':0.5,'y':(y-area.top())/max(1,area.height()-self.window.height())}
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+            if y-area.top()<40:self.action('hide')
         elif name == 'tab':
             self.tab, self.page, self.level = data['tab'], '', 3
         elif name == 'settings':
@@ -268,6 +299,7 @@ class IslandController(QObject):
                 self.confirm(self.text('attach_confirm')+'\n'+path, lambda: self.attach(path))
         elif name == 'remove_attachments':
             self.attachments.clear(); self.attachment_names.clear(); self.attachment_size=0
+            self.attachment_preview=''
         elif name == 'save_note':
             title, text = str(data.get('title','')).strip(), str(data.get('text',''))
             if title and text:
@@ -275,7 +307,9 @@ class IslandController(QObject):
         elif name == 'delete_note':
             self.confirm(self.text('delete_confirm').replace('{title}',data.get('title','')), lambda: self.run_job(lambda:storage.delete_note(data['id']),lambda _:self.refresh_notes()))
         elif name == 'clear_chat':
+            if self.busy:return
             self.messages.clear(); self.provider.clear()
+            self.attachments.clear();self.attachment_names.clear();self.attachment_size=0;self.attachment_preview=''
             self.run_job(database.clear_history,lambda _:None)
         elif name == 'permissions':
             self.page, self.level = 'permissions', 3
@@ -286,6 +320,16 @@ class IslandController(QObject):
             self.run_job(storage.read_audit, lambda text:self.show_card(text or self.text('no_audit')))
         elif name == 'about':
             self.show_card(self.text('about_island'))
+        elif name == 'screen_vision':
+            self.confirm(self.text('screen_consent_local') if self.config.provider=='ollama' else self.text('screen_consent'),self.prepare_screen)
+        elif name == 'open_data':
+            self.run_job(lambda:platform_win.open_project(str(data_dir())),lambda _:None)
+        elif name == 'check_updates':
+            from .services.updates import check
+            self.run_job(lambda:check(self.config.release_manifest_url,self.config.release_public_key),lambda release:self.show_card(release['version']+'\n'+release['url']+'\nSHA-256: '+release['sha256']),'updates_unconfigured')
+        elif name == 'pending_open':
+            request=self.requests.get(data.get('id'))
+            if request:self.present_request(request)
         elif name in ('install_hooks','uninstall_hooks'):
             self.preview_hooks(name=='install_hooks')
         elif name == 'apply_hooks' and self.hook_plan:
@@ -327,7 +371,7 @@ class IslandController(QObject):
                 self.reviewText.emit(prompt)
                 self.tab,self.level='chat',3
         elif name == 'clear_clipboard':
-            self.confirm(self.text('clear_all'),lambda:self.run_job(lambda:self.item_store.clear('clipboard'),lambda _:self.refresh_clipboard()))
+            self.confirm(self.text('clear_all'),lambda:self.run_job(self.clear_clipboard,lambda _:self.refresh_clipboard()))
         elif name == 'clear_inbox':
             self.inbox=[];self.run_job(lambda:self.item_store.clear('inbox'),lambda _:None)
         elif name == 'inbox_open':
@@ -354,6 +398,7 @@ class IslandController(QObject):
             if target and text:
                 self.confirm(target['title']+'\n\n'+text,lambda:self.run_job(lambda:platform_win.type_text(target['window_id'],target['title'],text),lambda _:self.show_card(self.text('done_step'))))
         elif name == 'summarize_meeting':
+            if self.busy:return
             self.voice_text=str(data.get('text',self.voice_text))[:200000]
             self.save_answer_note=True
             self.send(self.text('summarize')+'; '+self.text('planner')+':\n'+self.voice_text)
@@ -367,6 +412,14 @@ class IslandController(QObject):
         self.changed.emit()
 
     def save_settings(self, data):
+        import re
+        if 'api_endpoint' in data:
+            endpoint=urlparse(str(data['api_endpoint']))
+            if not endpoint.hostname or endpoint.username or endpoint.password or (endpoint.scheme!='https' and not (endpoint.scheme=='http' and endpoint.hostname in ('127.0.0.1','localhost'))):
+                self.settings_error=self.text('invalid_settings');return
+        if any(field in data and not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}',str(data[field])) for field in ('local_model','local_vision_model')):
+            self.settings_error=self.text('invalid_settings');return
+        old_hotkey=self.config.hotkey
         name = str(data.get('name', self.config.name)).strip()
         if not 1 <= len(name) <= 24:
             self.settings_error = self.text('name_required')
@@ -377,7 +430,7 @@ class IslandController(QObject):
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers'):
+        for field in ('always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
@@ -386,9 +439,19 @@ class IslandController(QObject):
         elif not self.config.wake_word_enabled:self.wake_cancel.set()
         if data.get('screen_name') in [s.name() for s in self.app.screens()]:
             self.config.screen_name = data['screen_name']
-        for field in ('model','personality','hotkey'):
+        for field in ('model','personality','local_model','local_vision_model'):
             if isinstance(data.get(field), str) and len(data[field])<=4000:
                 setattr(self.config,field,data[field])
+        if data.get('hotkey') in ('Ctrl+Alt+Space','Ctrl+Shift+Space','Alt+Space'):self.config.hotkey=data['hotkey']
+        if isinstance(data.get('avatar_color'),str) and re.fullmatch(r'#[0-9A-Fa-f]{6}',data['avatar_color']):self.config.avatar_color=data['avatar_color']
+        if type(data.get('hook_timeout')) is int:self.config.hook_timeout=max(10,min(60,data['hook_timeout']))
+        if self.relay:self.relay.timeout=self.config.hook_timeout
+        self.wake_paused=False
+        self.clock.setInterval(50 if self.config.voice_enabled and self.config.dictation_enabled else 200)
+        if self.integration:
+            if self.config.hotkey!=old_hotkey and not self.hotkey.register(self.config.hotkey):
+                self.config.hotkey=old_hotkey;self.hotkey.register(old_hotkey);self.add_inbox('error',self.text('hotkey_failed'))
+            self.run_job(lambda:platform_win.set_startup(self.config.startup),lambda _:None)
         if 'api_endpoint' in data:
             endpoint = urlparse(data['api_endpoint'])
             if not endpoint.hostname or endpoint.username or endpoint.password or (endpoint.scheme!='https' and not (endpoint.scheme=='http' and endpoint.hostname in ('127.0.0.1','localhost'))):
@@ -399,6 +462,8 @@ class IslandController(QObject):
             def persist_key():
                 import keyring
                 keyring.set_password('Do AI','anthropic_api_key',key)
+                # Retire a legacy DPAPI fallback only after Credential Manager succeeds.
+                (data_dir()/'api_key.bin').unlink(missing_ok=True)
                 return key
             self.run_job(persist_key,self.key_loaded)
         self.run_job(lambda:save_config(self.config),lambda _:None)
@@ -437,6 +502,7 @@ class IslandController(QObject):
         cfg=copy.deepcopy(self.config)
         previous=self.provider
         if cfg.provider=='anthropic' and self.key:
+            from .ai.anthropic_provider import AnthropicProvider
             self.provider=AnthropicProvider(self.key,cfg)
             self.provider.tool_names={k for k,v in TOOLS.items() if v.tier!=Tier.CRITICAL}
         elif cfg.provider=='ollama':
@@ -451,10 +517,12 @@ class IslandController(QObject):
 
     def show_card(self,text):
         self.card_text=str(text)
+        self.page=''
         self.level=2
         self.changed.emit()
 
     def present_request(self, request):
+        self.page=''
         self.requests[request['id']]=request
         self.approval={k:v for k,v in request.items() if k not in ('event','callback','result')}
         self.approval['remaining']=max(0,int(request['deadline']-time.monotonic()))
@@ -539,6 +607,12 @@ class IslandController(QObject):
     def refresh_clipboard(self):
         self.run_job(lambda:self.item_store.rows('clipboard'),lambda rows:setattr(self,'clipboard_rows',rows))
 
+    def clear_clipboard(self):
+        self.item_store.clear('clipboard')
+        cache=self.clipboard_service.cache.resolve()
+        for path in cache.glob('*.png'):
+            if path.resolve().parent==cache:path.unlink(missing_ok=True)
+
     def refresh_media(self):
         self.media_loading=True
         def read():
@@ -612,6 +686,9 @@ class IslandController(QObject):
         token=platform_win.relay_credential() or platform_win.relay_credential(secrets.token_urlsafe(32))
         if not token:raise OSError('credential_unavailable')
         def event(event,identifier):
+            if event.get('adapter_event'):
+                from .services.adapters import GenericAgentAdapter
+                event=GenericAgentAdapter().normalize(event)
             row=self.session_store.consume(event)
             self.hookEvent.emit({'event':event,'relay_id':identifier,'session':row})
         relay=RelayServer(token,event,self.config.hook_timeout)
@@ -635,6 +712,7 @@ class IslandController(QObject):
 
     def on_hook(self,payload):
         event=payload['event'];row=payload['session']
+        previous=self.session_rows.get(row['id'],{}) if row else {}
         if row:
             self.session_rows[row['id']]=row
             self.sessions=list(self.session_rows.values())
@@ -647,8 +725,9 @@ class IslandController(QObject):
                 remember=bool(rules),rules=rules,questions=args.get('questions',[]) if event.get('tool_name')=='AskUserQuestion' else [],
                 event=Event(),result=(False,False),deadline=time.monotonic()+self.config.hook_timeout)
             if rules:request['text']+='\n\n'+self.text('always_confirm')+'\n'+json.dumps(rules,ensure_ascii=False,indent=2)
-            self.present_request(request)
-        elif event.get('hook_event_name') in ('Stop','SessionEnd'):
+            if self.config.hook_auto_peek:self.present_request(request)
+            else:self.requests[request['id']]=request
+        elif event.get('hook_event_name') in ('Stop','SessionEnd') and previous.get('status')!='done':
             self.add_inbox('done',(row or {}).get('message','') or self.text('done_step'))
             self.mood='happy'
         self.changed.emit()
@@ -665,6 +744,7 @@ class IslandController(QObject):
         sid=request['hook_event']['session_id']
         self.run_job(lambda:self.session_store.consume(dict(session_id=sid,hook_event_name='QuestionAnswered')),lambda _:None)
         self.requests.pop(request['id']);self.approval={};self.level=3;self.tab='claude'
+        if self.requests:self.present_request(next(iter(self.requests.values())))
         self.changed.emit()
 
     def attach(self,path):
@@ -675,8 +755,30 @@ class IslandController(QObject):
             self.attachments.append(content)
             self.attachment_names.append(Path(path).name)
             self.attachment_size+=size
+            if content.get('type')=='image':self.attachment_preview=QUrl.fromLocalFile(str(Path(path).resolve())).toString()
             self.level,self.tab=3,'chat'
         self.run_job(lambda:load_attachment(path),loaded,'attachment_error')
+
+    def prepare_screen(self):
+        if not self.window or self.busy:return
+        self.window.hide()
+        QTimer.singleShot(250,self.capture_screen)
+
+    def capture_screen(self):
+        import base64
+        from PySide6.QtCore import QByteArray,QBuffer,QIODevice
+        try:
+            picture=self.window.screen().grabWindow(0)
+            if picture.isNull():raise ValueError('capture_failed')
+            picture=picture.scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+            raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
+            self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode()))]
+            self.attachment_names=[self.text('screen_vision')];self.attachment_size=len(raw)
+            self.attachment_preview='data:image/png;base64,'+self.attachments[0]['source']['data']
+            self.tab,self.page,self.level='chat','',3
+            self.reviewText.emit(self.text('screen_question'))
+        except Exception:self.show_card(self.text('service_error'))
+        finally:self.window.show();self.changed.emit()
 
     def append_token(self,token):
         if self.messages and self.messages[-1]['role']=='assistant':
@@ -698,6 +800,7 @@ class IslandController(QObject):
         self.level,self.tab,self.page=3,'chat',''
         attachments,self.attachments=self.attachments,[]
         self.attachment_names=[];self.attachment_size=0
+        self.attachment_preview=''
         self.messages.extend([dict(role='user',text=text),dict(role='assistant',text='')])
         self.messages=self.messages[-100:]
         provider=self.provider
@@ -707,8 +810,12 @@ class IslandController(QObject):
             if name not in self.tools:return {'error':'disabled_in_island'}
             return dispatcher(name,args)
         def reply():
-            if isinstance(provider,DemoProvider):return self.text('demo_hint')
-            if isinstance(provider,AnthropicProvider):return provider.reply(text,attachments,dispatch,self.cancelled,self.textChunk.emit)
+            if isinstance(provider,DemoProvider):
+                if text.casefold() in ('open notepad','открой блокнот','блокнот аш'):
+                    result=dispatch('open_application',{'app_name':'notepad'})
+                    return self.text('demo_hint')+'\n'+json.dumps(result,ensure_ascii=False,default=str)
+                return self.text('demo_hint')
+            if getattr(provider,'supports_stream',False):return provider.reply(text,attachments,dispatch,self.cancelled,self.textChunk.emit)
             return provider.reply(text,attachments,dispatch,self.cancelled)
         def finished(answer):
             self.messages[-1]['text']=str(answer)
@@ -723,6 +830,7 @@ class IslandController(QObject):
         self.run_job(reply,finished)
 
     def shutdown(self):
+        if self.window:self.window.hide()
         self.cancelled.set()
         self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
         if hasattr(self,'speech'):self.speech.stop()
@@ -745,7 +853,11 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
+    from PySide6.QtQuickControls2 import QQuickStyle
+    QQuickStyle.setStyle('Basic')
     engine = QQmlApplicationEngine()
+    warnings=[]
+    if '--smoke-test' in sys.argv:engine.warnings.connect(lambda errors:warnings.extend(error.toString() for error in errors))
     bridge = IslandController(app, integration='--smoke-test' not in sys.argv)
     engine.rootContext().setContextProperty('B', bridge)
     path = Path(__file__).resolve().parent / 'qml' / 'Island.qml'
@@ -754,5 +866,8 @@ def main():
         return 2
     bridge.bind(engine.rootObjects()[0])
     if '--smoke-test' in sys.argv:
-        QTimer.singleShot(1200, bridge.shutdown)
+        def smoke_done():
+            (data_dir()/'qml-smoke.json').write_text(json.dumps({'loaded':True,'warnings':warnings}),encoding='utf-8')
+            bridge.shutdown()
+        QTimer.singleShot(1200,smoke_done)
     return app.exec()

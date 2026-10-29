@@ -56,6 +56,8 @@ class Config:
     hook_timeout: int = 60
     hook_auto_peek: bool = True
     last_recap: str = ''
+    release_manifest_url: str = ''
+    release_public_key: str = ''
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -80,6 +82,9 @@ def load_config(path: Path | None = None) -> Config:
         defaults.language = defaults.language if defaults.language in {"en", "ru", "kk"} else system_language()
         defaults.theme = defaults.theme if defaults.theme in {"light", "dark", "system"} else "light"
         defaults.avatar = defaults.avatar if defaults.avatar in {"smile", "circle", "spark"} else "smile"
+        defaults.island_theme=defaults.island_theme if defaults.island_theme in {'dark','light','system'} else 'dark'
+        defaults.mascot_accessory=defaults.mascot_accessory if defaults.mascot_accessory in {'none','tymaq','glasses','headphones'} else 'none'
+        defaults.hook_timeout=max(10,min(60,defaults.hook_timeout))
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
             defaults.avatar_color = "#FFFFFF"
         defaults.allowed_tools = [v for v in defaults.allowed_tools if isinstance(v, str)]

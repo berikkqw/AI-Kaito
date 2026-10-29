@@ -71,28 +71,33 @@ def remove_api_key() -> None:
 
 
 def list_notes() -> list[dict]:
-    return _read_json(data_dir() / "notes.json", [])
+    with _LOCK:return _read_json(data_dir() / "notes.json", [])
 
 
 def create_note(title: str, text: str) -> dict:
-    notes = list_notes()
-    note = {"id": str(uuid.uuid4()), "title": title, "text": text}
-    notes.append(note)
-    _secure_write(data_dir() / "notes.json", json.dumps(notes, ensure_ascii=False))
-    return note
+    with _LOCK:
+        notes = list_notes()
+        note = {"id": str(uuid.uuid4()), "title": title, "text": text}
+        notes.append(note)
+        _secure_write(data_dir() / "notes.json", json.dumps(notes, ensure_ascii=False))
+        return note
 
 
 def delete_note(id: str) -> bool:
-    notes = list_notes()
-    kept = [note for note in notes if note["id"] != id]
-    _secure_write(data_dir() / "notes.json", json.dumps(kept, ensure_ascii=False))
-    return len(kept) != len(notes)
+    with _LOCK:
+        notes = list_notes()
+        kept = [note for note in notes if note["id"] != id]
+        _secure_write(data_dir() / "notes.json", json.dumps(kept, ensure_ascii=False))
+        return len(kept) != len(notes)
 
 
 def audit(tool: str, args: dict, result: object) -> None:
+    from .services.sessions import redact
     entry = {"time": datetime.now(timezone.utc).isoformat(), "tool": tool, "args": args, "result": result}
+    if tool in ('read_clipboard','read_text_file'):
+        entry['result']={'omitted':'Private content is not duplicated in audit logs'}
     with _LOCK, (data_dir() / "audit.jsonl").open("a", encoding="utf-8") as file:
-        serialized = json.dumps(entry, ensure_ascii=False, default=str)
+        serialized = json.dumps(redact(entry), ensure_ascii=False, default=str)
         file.write(re.sub(r"sk-ant-[A-Za-z0-9_-]+", "[redacted]", serialized) + "\n")
 
 

@@ -9,6 +9,7 @@ Item {
     property real gazeY: 0
     property bool blinking: false
     property real bounce: 0
+    onAnimateChanged: if(!animate) { hop.stop();bounce=0;blinking=false }
     implicitWidth: 40; implicitHeight: 40
     Timer { interval: 3000 + Math.random()*3000; running: root.animate; repeat: true; onTriggered: { root.blinking=true; blinkEnd.restart() } }
     Timer { id: blinkEnd; interval: 125; onTriggered: root.blinking=false }
@@ -19,11 +20,11 @@ Item {
         x: 4; y: 4 + root.bounce; width: parent.width-8; height: parent.height-8
         radius: width*0.34; color: root.bodyColor
         border.color: "#FFFFFF"; border.width: 1
-        Row { x: parent.width/2-width/2+root.gazeX*2; y: parent.height*0.38+root.gazeY
+        Row { x: parent.width/2-width/2+(root.mood==="error"?3:root.gazeX*2); y: parent.height*0.38+(root.mood==="thinking"?-2:root.gazeY)
             spacing: face.width*0.22
             Repeater { model: 2
                 Rectangle { width: face.width*0.09; height: root.blinking ? 1 : root.mood==="sleepy" ? 2 : root.mood==="attention" ? 7 : 4; radius: 2; color:"#363943"
-                    Behavior on height { NumberAnimation { duration:100 } }
+                    Behavior on height { NumberAnimation { duration:root.animate?100:0 } }
                     rotation: root.mood==="happy" ? (index===0 ? -30 : 30) : 0
                 }
             }

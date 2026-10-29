@@ -1,0 +1,79 @@
+# Do AI Island 0.8
+
+The new entry point is the single Qt Quick island. Run `dist/island/DoAI/DoAI.exe` and keep the entire folder together, including `_internal/` and `relay/`. Existing personal settings, notes and local AI models are retained. The previous QWidget interface is available with `python main.py --legacy`.
+
+## Run from source
+
+Windows 10/11 x64, Python 3.11 or newer:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install --only-binary=:all: -r requirements.txt
+.venv\Scripts\python main.py
+```
+
+Only prebuilt wheels are required; Visual Studio is not needed. Run the tests with `python -m pytest -q`. For a startup check without OS integrations use `python main.py --smoke-test`. On this workspace the preinstalled dependencies are in `.deps` and the build dependencies in `.builddeps`.
+
+## Use
+
+- First launch asks for an assistant name and language. Settings exposes dark, light grey and system themes, color/accessory, screen, hotkey, auto-hide and reduced motion.
+- Hover at the top center to reveal the pill; click its character to expand. Drag the character upward to dock. `Ctrl+Alt+Space` reveals and focuses the input. Escape cancels the current interaction, pauses wake listening and collapses the island.
+- The right slot shows exactly one icon: pen when idle, microphone in empty focused input, paperclip when typing. Enter sends; Shift+Enter inserts up to three lines. Files can also be dropped on the island.
+- Home, Claude, Music, Chat, Timer, Inbox, Clipboard and Notes share the panel. The speaker button opens master volume. `timer 25 min` starts a timer locally.
+- Music, clipboard history and voice are opt-in. Clipboard stays local until an explicit AI action and Send. Clear removes cached clipboard images too. Protected clipboard formats are ignored.
+- The menu includes screen analysis: confirm capture, then review the question and press Enter to send. Captures remain in memory. Local mode uses the installed Ollama vision model. Cloud mode uses the explicitly configured endpoint.
+
+## AI and privacy
+
+Fresh installations use Demo without a key. Existing Ollama preferences remain active. Select `ollama` for the user's existing free local models (`qwen3:4b-local` and `qwen3.5:2b`, editable); this mode never falls back to paid API calls. Ollama must be installed separately. PDF attachments use Anthropic's document input; local models show an unsupported-document message.
+
+Select `anthropic` and enter a key for cloud streaming. Keys entered in this interface are stored in Windows Credential Manager through keyring. The endpoint is explicit; `ANTHROPIC_BASE_URL` is ignored. The requested model default is `claude-sonnet-5-5`, editable because availability depends on the account. No API calls were made during automated tests.
+
+Tools pass through `PermissionManager`. File/system mutations remain disabled in the island. Clipboard reads always require a new approval. Always requires a second confirmation; permissions can be revoked. `web_search` opens a browser search after approval and does not claim to read search results. Demo recognizes `open notepad` for testing Allow/Deny without an API key; other Demo replies explain configuration.
+
+No telemetry or account is added. Data is stored in `%APPDATA%\DoAI` (or `DOAI_DATA_DIR` for isolated tests). Audit records redact key-like values and omit clipboard/file-read results. Notes and local history are unencrypted local data. Old legacy DPAPI key files remain readable for migration; the new interface never creates them.
+
+## Claude Code hooks
+
+Settings → Install hooks shows an exact diff before writing `~/.claude/settings.json`. Apply creates a timestamped backup and checks that the original file has not changed. Uninstall removes only this installation's exact marked entries. Existing user hooks and an existing status line are preserved. Start a new Claude session after applying.
+
+The preferred helper is `relay/DoAIRelay.exe`, a small standalone .NET Framework executable compiled with the compiler already included in Windows, without Visual Studio. The Python/onedir implementation remains a fallback and source-development entry point. It sends bounded JSON over authenticated HTTP to a random port on **127.0.0.1**, using a per-install Credential Manager token. `relay.json` contains the port only. A fresh UI heartbeat is required. Missing/stale UI, connection failure, malformed input or unanswered requests produce no decision so the CLI continues its normal flow. Interactive decisions may wait up to 60 seconds; noninteractive events return immediately.
+
+PermissionRequest outputs use `hookSpecificOutput.decision`. AskUserQuestion uses PreToolUse `updatedInput` and retains the full original input. Always only applies a suggested addRules/allow rule after the second confirmation. Generic adapters cannot return permission decisions. Disable auto-peek to keep requests in Inbox. Status-line usage shows a dash when rate-limit information is absent.
+
+Official protocol references: [hooks](https://code.claude.com/docs/en/hooks), [status line](https://code.claude.com/docs/en/statusline), [Messages streaming](https://platform.claude.com/docs/en/build-with-claude/streaming). The exec-form hook requires a Claude Code version supporting `command` plus `args`.
+
+## Voice
+
+Enable voice explicitly. The offline model is read from `models/whisper-base` beside the executable or downloaded, on request, into the data folder. Microphone status remains visible. Hold the configured dictation key, speak, release, review the recognized text and target window, then confirm insertion. No Enter key is sent. This extra review preserves the user's earlier requirement to confirm each computer action.
+
+Wake listening recognizes `OK <chosen name>` using offline Whisper phrase detection. It supports arbitrary assistant names without a pre-trained name-specific wake model, but consumes more resources than a dedicated wake-word detector. Escape pauses it until an explicit wake or settings save. TTS uses installed Windows voices; Kazakh voice availability depends on Windows. Mouth movement is rhythmic, not phoneme-accurate.
+
+Notetaker records microphone and optional WASAPI loopback, then transcribes locally. A one-time reminder asks you to notify participants. Temporary meeting WAVs are removed after transcription/cancellation/error; dictation stays in RAM. A process crash may leave a temporary meeting file in `recording-temp`, which can be deleted from the data folder. Summary + action items are sent only by pressing the summary button and are saved with the transcript in Notes. Meetings are limited to 30 minutes; dictation to two minutes.
+
+## Build
+
+```powershell
+.\build\island.ps1 -Python .venv\Scripts\python.exe
+python tools/collect_licenses.py
+```
+
+Output: `dist/island/DoAI/`. PyInstaller uses `build/island.spec`; `build/relay.ps1` builds the preferred relay independently. `build/DoAI.iss` creates a per-user Inno Setup installer if ISCC is installed. There is no system-wide startup entry; startup is opt-in under the current user's registry. Uninstall retains personal data and does not silently rewrite Claude settings; uninstall hooks in Settings first.
+
+Updates are manual. Set `release_manifest_url` (HTTPS) and `release_public_key` (pinned 2048–4096-bit RSA modulus in hex) in config for a real publisher. The envelope is `{payload:{version,url,sha256},signature}`. Sign UTF-8 canonical JSON (`sort_keys=True`, compact separators, `ensure_ascii=False`) using RSA PKCS#1 v1.5 / SHA-256. Verification rejects unsigned/tampered manifests, insecure URLs and invalid digests. No publisher key or update server was invented; the default shows that updates are unconfigured. No executable is downloaded or run automatically.
+
+## Extend
+
+Add a tool in `doai/services/toolset.py` using the existing `Tool` schema and a permission tier, implement OS work in `platform_win.py`, add all three `action_<name>` translations, and test the executor with mocks. Do not expose CRITICAL tools in the island. Arguments are validated before execution.
+
+Implement `AgentAdapter.normalize()` in `doai/services/adapters.py` to map read-only agent events to the session reducer. The existing generic adapter accepts `adapter_event:true`, `session_id`, `agent`, `project`, `event` (`start`, `action`, `message`, `done`, `error`), `step` (`read`, `edit`, `test`), `action` and `message`. Send to the same authenticated `/event` endpoint using the local relay. Permission payloads and editable file paths are discarded. No phone companion or email integration is enabled; both were optional in the brief.
+
+## Decisions and validation limits
+
+- Final validation: 93 automated tests passed. The packaged EXE loaded QML without warnings and passed offline speech inference on synthetic silence. The packaged helper completed both permission-denial and question-answer round trips through the actual Qt controller. Initial masking and all panel/card layouts passed the QML harness.
+- This is a new Qt Quick shell around the existing Python services. Legacy files remain for compatibility. All visible new surfaces use one window and a rounded input mask; outside the island does not receive input.
+- The initial Python relay missed the latency target (median ~308 ms running, ~486 ms closed). The small .NET replacement measured 157 ms median / 281 ms maximum running and 172 ms median / 188 ms maximum closed in 12 launches each; the synthetic permission round trip was 244 ms. Measurements are machine-specific, not a guarantee on every PC.
+- With voice and integrations off, the Windows QML process measured 122 MB working set / 0.98% of one CPU core at L0 and 123 MB / 1.56% at L1 over eight-second samples. Optional voice/AI models use additional memory and CPU. Deferring the unused Anthropic SDK import removed about 45 MB from initial idle memory.
+- Full file diffs are bounded to 1 MB, only within the reported project, with sensitive paths excluded. When a full snapshot is unavailable, the diff covers the provided tool change only. Weekly metrics now use timestamps; old sessions without dated metrics contribute duration but no guessed action counts.
+- UI screenshots and synthetic Claude sessions are reproducible with `tools/check_island_qml.py`. `tools/benchmark_island.py` measures actual Windows Qt CPU and working set. Results and packaged smoke checks are recorded in `artifacts/island/`.
+- Claude Code CLI and Inno Setup were not installed on the development machine. Hook JSON/relay decisions were tested locally through the actual Qt cards and packaged helper; a real logged-in Claude permission round trip and an Inno installer run still require those programs. All QML pages were rendered at normal scaling and with a 2× scale override; physical multiple-monitor behavior, microphone/WASAPI meeting capture and sustained 60 fps still need hardware acceptance testing. No personal screen or meeting audio was captured for automated QA.

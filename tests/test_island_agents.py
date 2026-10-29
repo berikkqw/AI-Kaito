@@ -45,10 +45,11 @@ def test_events_track_diff_steps_and_duplicate_post_is_ignored(tmp_path):
 def test_recap_clips_intervals_to_week_and_counts_unique_files():
     now=datetime(2026,10,26,8,tzinfo=timezone.utc)
     monday=datetime(2026,10,19,tzinfo=timezone.utc).timestamp()
-    sessions=[dict(periods=[[monday-60,monday+120]],files=['a'],added=2,removed=1,commands=3,agent='Claude Code',project='P')]
+    sessions=[dict(periods=[[monday-60,monday+120]],metrics=[dict(time=monday+30,files=['a'],added=2,removed=1,commands=3),dict(time=monday-30,files=['outside'],commands=99)],agent='Claude Code',project='P')]
     recap=weekly_recap(sessions,now)
     assert recap['seconds']==120 and recap['files']==1 and recap['sessions']==1
     assert recap['topProject']=='P'
+    assert recap['commands']==3 and recap['lines']==3
 
 
 def test_relay_authentication_decisions_and_stale_ui_fail_open():

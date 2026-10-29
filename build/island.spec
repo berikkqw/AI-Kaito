@@ -1,0 +1,25 @@
+from pathlib import Path
+import shutil
+import os,subprocess
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+
+root=Path(SPECPATH).parent
+datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml'])
+datas+=collect_data_files('faster_whisper')+collect_data_files('_sounddevice_data')
+hidden=['keyring.backends.Windows','PySide6.QtQuickControls2','PySide6.QtTextToSpeech']
+hidden+=collect_submodules('pycaw')+collect_submodules('winrt')+collect_submodules('comtypes',filter=lambda name:'.test' not in name)
+a=Analysis([str(root/'main.py')],pathex=[str(root)],binaries=collect_dynamic_libs('ctranslate2'),datas=datas,hiddenimports=hidden,
+    excludes=['PySide6.QtWebEngineCore','PySide6.QtWebEngineWidgets','pytest','torch','transformers','IPython','jupyter','matplotlib','pandas','scipy'],noarchive=False)
+a.binaries=[item for item in a.binaries if not (Path(item[0]).name.lower().startswith('api-ms-win-') or Path(item[0]).name.lower() in {'ucrtbase.dll','icuuc.dll','icuin.dll','icudt.dll'})]
+pyz=PYZ(a.pure)
+exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='DoAI',console=False,upx=False,icon=str(root/'doai/ui/icons/app.ico'))
+app=COLLECT(exe,a.binaries,a.datas,name='DoAI',upx=False)
+# Separate console helper: stdout is the Claude hook protocol; it imports no Qt.
+r=Analysis([str(root/'relay/relay.py')],pathex=[str(root)],hiddenimports=['doai.platform_win'],excludes=['PySide6','anthropic','numpy','keyring','faster_whisper'],noarchive=False)
+rpyz=PYZ(r.pure)
+relayexe=EXE(rpyz,r.scripts,[],exclude_binaries=True,name='DoAIRelay',console=True,upx=False)
+relay=COLLECT(relayexe,r.binaries,r.datas,name='relay',upx=False)
+shutil.copytree(relay.name,Path(app.name)/'relay',dirs_exist_ok=True)
+compiler=Path(os.environ.get('WINDIR','C:/Windows'))/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+if compiler.exists():
+    subprocess.run([str(compiler),'/nologo','/optimize+','/target:exe','/out:'+str(Path(app.name)/'relay/DoAIRelay.exe'),str(root/'relay/Relay.cs')],check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))

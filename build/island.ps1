@@ -1,0 +1,16 @@
+param([string]$Python = 'python')
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+& $Python -m pip install --only-binary=:all: -r requirements.txt pyinstaller
+if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+& $Python -m PyInstaller --noconfirm --distpath dist/island --workpath build/island build/island.spec
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+& ./build/relay.ps1
+if (Test-Path -LiteralPath 'models/whisper-base') {
+    New-Item -ItemType Directory -Force -Path 'dist/island/DoAI/models' | Out-Null
+    Copy-Item -LiteralPath 'models/whisper-base' -Destination 'dist/island/DoAI/models' -Recurse -Force
+}
+Copy-Item -LiteralPath 'README.md','README_ISLAND.md','THIRD_PARTY_NOTICES.md' -Destination 'dist/island/DoAI' -Force
+& $Python tools/collect_licenses.py
+$compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+if ($compiler) { & $compiler.Source build/DoAI.iss }

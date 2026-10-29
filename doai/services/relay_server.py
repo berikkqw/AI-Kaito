@@ -34,13 +34,22 @@ class RelayServer:
                     self.connection.settimeout(.25)
                     event=json.loads(self.rfile.read(length))
                     if not isinstance(event,dict):raise ValueError()
+                    if event.get('adapter_event'):
+                        from .adapters import GenericAgentAdapter
+                        event=GenericAgentAdapter().normalize(event)
                     identifier=''
+                    with owner.lock:
+                        owner.pending={k:v for k,v in owner.pending.items() if v['deadline']>time.monotonic()}
+                        if len(owner.pending)>=128:raise ValueError()
                     if event.get('hook_event_name')=='PermissionRequest' or (event.get('hook_event_name')=='PreToolUse' and event.get('tool_name')=='AskUserQuestion'):
                         identifier=str(uuid.uuid4())
                         with owner.lock:owner.pending[identifier]={'deadline':time.monotonic()+owner.timeout,'result':None}
                     owner.events.put_nowait((event,identifier))
                     self.respond({'pending':identifier,'timeout':owner.timeout} if identifier else {})
-                except (ValueError,queue.Full,OSError):self.respond({})
+                except (ValueError,queue.Full,OSError):
+                    if 'identifier' in locals():
+                        with owner.lock:owner.pending.pop(identifier,None)
+                    self.respond({})
             def do_GET(self):
                 if not self.authorized():self.respond({},403);return
                 identifier=self.path.removeprefix('/decision/')
