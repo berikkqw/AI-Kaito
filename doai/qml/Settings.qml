@@ -14,7 +14,12 @@ ScrollView {
         ComboBox { id:screen; Layout.fillWidth:true; model:win.s.screens; currentIndex:Math.max(0,model.indexOf(win.s.screen)) }
         CheckBox { id:always; text:win.tr("always_pill"); checked:win.s.alwaysShow }
         CheckBox { id:motion; text:win.tr("reduce_motion"); checked:win.s.reduceMotion }
+        ComboBox { id:provider; model:["ollama","anthropic","demo"]; currentIndex:model.indexOf(win.s.provider) }
+        TextField { id:model; text:win.s.model; placeholderText:win.tr("model"); Layout.fillWidth:true }
+        TextField { id:endpoint; text:win.s.endpoint; placeholderText:win.tr("api_endpoint"); Layout.fillWidth:true }
+        TextField { id:key; placeholderText:win.tr("api_key"); echoMode:TextInput.Password; Layout.fillWidth:true }
+        TextArea { id:personality; text:win.s.personality; placeholderText:win.tr("personality"); wrapMode:TextEdit.Wrap; Layout.fillWidth:true }
         Text { text:win.s.error; color:"#EEA39D"; visible:text.length>0; wrapMode:Text.Wrap; Layout.fillWidth:true }
-        ActionButton { text:win.tr("save"); primary:true; onClicked:win.act("save_settings",{name:name.text,language:language.currentText,island_theme:theme.currentText,mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked}) }
+        ActionButton { text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{name:name.text,language:language.currentText,island_theme:theme.currentText,mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,provider:provider.currentText,model:model.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
     }
 }

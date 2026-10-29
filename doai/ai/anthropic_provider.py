@@ -12,14 +12,15 @@ from .provider import ToolCall
 
 class AnthropicProvider:
     def __init__(self, key: str, config: Config, client=None) -> None:
-        self.client = client or anthropic.Anthropic(api_key=key, timeout=35, max_retries=0)
+        # Explicit endpoint: never inherit ANTHROPIC_BASE_URL from the process.
+        self.client = client or anthropic.Anthropic(api_key=key, base_url=config.api_endpoint, timeout=35, max_retries=0)
         self.config = config
         self.history: list[dict] = []
 
     def clear(self) -> None:
         self.history.clear()
 
-    def reply(self, message: str, attachments: list[dict], tool_call: ToolCall, cancelled: Event) -> str:
+    def reply(self, message: str, attachments: list[dict], tool_call: ToolCall, cancelled: Event, on_text=None) -> str:
         original = len(self.history)
         content: list[dict] = [{"type": "text", "text": message}]
         content.extend(attachments)
@@ -28,10 +29,21 @@ class AnthropicProvider:
             for _ in range(5):
                 if cancelled.is_set():
                     raise InterruptedError()
-                response = self.client.messages.create(
+                parameters = dict(
                     model=self.config.model, max_tokens=2048, system=system_prompt(self.config),
                     messages=self.history, tools=[t.anthropic_schema() for t in TOOLS.values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS],
                 )
+                if hasattr(self, 'tool_names'):
+                    parameters['tools'] = [t for t in parameters['tools'] if t['name'] in self.tool_names]
+                if on_text is None:
+                    response = self.client.messages.create(**parameters)
+                else:
+                    with self.client.messages.stream(**parameters) as stream:
+                        for token in stream.text_stream:
+                            if cancelled.is_set():
+                                raise InterruptedError()
+                            on_text(token)
+                        response = stream.get_final_message()
                 if cancelled.is_set():
                     raise InterruptedError()
                 self.history.append({"role": "assistant", "content": [block.model_dump() for block in response.content]})
