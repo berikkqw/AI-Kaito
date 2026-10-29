@@ -57,10 +57,12 @@ class IslandController(QObject):
     reviewText = Signal(str)
     hookEvent = Signal(object)
     voiceProgress = Signal(int)
+    wakeHeard = Signal()
 
     def __init__(self, app, integration=True):
         super().__init__()
         self.app, self.integration = app, integration
+        self.wakeHeard.connect(self.wake_heard)
         self.config = load_config()
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
@@ -1006,8 +1008,12 @@ class IslandController(QObject):
             self.changed.emit()
         def failed(key):
             self.wake_active=False;self.config.wake_word_enabled=False;self.add_inbox('error',self.text(key))
-        self.run_job(lambda:wait_for_phrase(name,language,cancelled),finished,'voice_error',failed)
+        self.run_job(lambda:wait_for_phrase(name,language,cancelled,self.wakeHeard.emit),finished,'voice_error',failed)
         self.changed.emit()
+
+    def wake_heard(self):
+        if self.wake_cancel.is_set() or self.wake_paused or self.busy:return
+        self.wake(False);self.level=2;self.page='voice';self.mood='listening';self.changed.emit()
 
     def wake_detected(self,command):
         if self.busy or self.recording or self.conversation_service.active:return
@@ -1020,7 +1026,7 @@ class IslandController(QObject):
             if not spoken:self.show_card(self.text('voice_error'));return
             if command:self.send(command,spoken=True)
             else:self.start_capture('wake_chat')
-        self.speak(self.text('wake_ack'),ready)
+        self.speak(self.text('wake_ack'),ready,fast=True)
 
     def clone_phase(self,phase):
         self.mood={'loading':'thinking','speaking':'speaking'}.get(phase,'idle')
@@ -1054,9 +1060,9 @@ class IslandController(QObject):
             if request==self.voice_import_request:self.voice_importing=False;self.voice_status=key;self.changed.emit()
         self.run_job(lambda:import_reference(url,data_dir()/'voices'),imported,'voice_clone_sample_error',failed)
 
-    def speak(self,text,finished=None):
+    def speak(self,text,finished=None,fast=False):
         self.stop_speech();self.wake_cancel.set()
-        if self.config.tts_voice=='clone':
+        if self.config.tts_voice=='clone' and not fast:
             self.speech_callback=finished
             self.clone_speech.speak(text,self.config.language,data_dir()/'voices'/self.config.voice_reference)
             return
@@ -1223,33 +1229,43 @@ class IslandController(QObject):
             if getattr(provider,'supports_stream',False):return provider.reply(text,attachments,dispatch,self.cancelled,self.textChunk.emit)
             return provider.reply(text,attachments,dispatch,self.cancelled)
         def reply():
-            from .services.agent_chat import QuotaReached,CompatibleChat
+            from .services.agent_chat import QuotaReached
+            from .services.agent_router import checked,candidates,Unavailable,RETRYABLE
             active=self.config.active_agent or self.config.provider
+            reason=''
+            def result(answer):return {'answer':answer,'limited':active if reason=='rate_error' else ''}
             try:
-                answer=primary_reply()
-                if command is None and getattr(provider,'last_error_type','')=='rate_error':raise QuotaReached()
-                return answer
-            except QuotaReached:
-                if not self.config.auto_fallback or executed:return {'answer':self.text('quota_no_replay'),'limited':active}
-                candidates=[('ollama',OllamaProvider(copy.deepcopy(self.config)))]+[(p['id'],CompatibleChat(p)) for p in self.config.agent_profiles if p['kind']=='compatible' and not attachments]
-                history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2]][-12:]
-                for identifier,alternative in candidates:
-                    if identifier==active or self.cancelled.is_set():continue
-                    alternative.history=copy.deepcopy(history)
-                    alternative.tools={}
-                    try:
-                        answer=alternative.reply(text,attachments,lambda *args:{'error':'handoff_tools_disabled'},self.cancelled)
-                        if identifier=='ollama' and getattr(alternative,'last_error_type',''):continue
-                        return {'answer':answer,'limited':active,'switched':identifier,'provider':alternative}
-                    except QuotaReached:continue
-                    except ValueError:continue
-                    except InterruptedError:return self.text('cancelled')
-                return {'answer':self.text('cancelled') if self.cancelled.is_set() else self.text('quota_no_replay'),'limited':active}
+                if command is not None:return primary_reply()
+                return checked(provider,primary_reply)
             except InterruptedError:return self.text('cancelled')
-            except ValueError as error:return self.text(str(error)) if str(error) in catalog(self.config.language) else self.text('service_error')
+            except QuotaReached:reason='rate_error'
+            except Unavailable as error:reason=str(error)
+            except ValueError as error:
+                reason=str(error)
+                if reason not in RETRYABLE:return self.text(reason) if reason in catalog(self.config.language) else self.text('service_error')
+            if cancelled.is_set():return self.text('cancelled')
+            if not self.config.auto_fallback or executed:
+                return result(self.text('quota_no_replay') if executed else self.text(reason) if reason in catalog(self.config.language) else self.text('service_error'))
+            history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2]][-12:]
+            for identifier,factory,config in candidates(copy.deepcopy(self.config),self.key,attachments):
+                if identifier==active or cancelled.is_set():continue
+                try:
+                    alternative=factory();alternative.history=copy.deepcopy(history)
+                    alternative.tools=self.tools;alternative.tool_names=set(self.tools)
+                    alternate_dispatcher=ToolDispatcher(PermissionManager(config,self.ask,cancelled),lambda _:None,self.tools)
+                    def alternate_dispatch(name,args):
+                        executed.append(name)
+                        return alternate_dispatcher(name,args)
+                    answer=checked(alternative,lambda:alternative.reply(text,attachments,alternate_dispatch,cancelled))
+                    return {'answer':answer,'limited':active if reason=='rate_error' else '', 'switched':identifier,'provider':alternative}
+                except InterruptedError:return self.text('cancelled')
+                except (QuotaReached,Unavailable,ValueError):
+                    if executed:return result(self.text('quota_no_replay'))
+                    continue
+            return result(self.text('cancelled') if cancelled.is_set() else self.text('agents_unavailable'))
         def finished(answer):
             if isinstance(answer,dict):
-                self.agent_limits[answer['limited']]=True
+                if answer.get('limited'):self.agent_limits[answer['limited']]=True
                 if answer.get('switched'):
                     self.config.active_agent=answer['switched']
                     self.provider=answer['provider']

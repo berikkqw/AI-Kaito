@@ -1,0 +1,28 @@
+from threading import Event
+from unittest.mock import Mock,patch
+import numpy as np
+from doai import local_voice
+
+def test_long_leading_silence_is_not_sent_to_decoder():
+    clock=[0.0];index=[0]
+    stream=Mock();stream.__enter__=Mock(return_value=stream);stream.__exit__=Mock(return_value=False)
+    def read(_):
+        index[0]+=1;clock[0]+=.1
+        return np.full((1600,1),.006 if 40<=index[0]<46 else 0,dtype=np.float32),False
+    stream.read.side_effect=read;heard=Mock()
+    with patch('sounddevice.InputStream',return_value=stream),patch('doai.local_voice.time.monotonic',side_effect=lambda:clock[0]),patch('doai.local_voice.transcribe',return_value='Кайто') as decode:
+        assert local_voice.recognize('kk',Event(),wake_name='Kaito',on_detect=heard)=='Кайто'
+    audio=decode.call_args.args[0]
+    assert len(audio)<16000*2 and decode.call_args.kwargs['fast']
+    assert decode.call_args.args[1]=='ru'
+    heard.assert_called_once()
+
+def test_recognized_russian_command_does_not_wait_for_second_language_decode():
+    clock=[0.0];index=[0];stream=Mock();stream.__enter__=Mock(return_value=stream);stream.__exit__=Mock(return_value=False)
+    def read(_):
+        index[0]+=1;clock[0]+=.1
+        return np.full((1600,1),.02 if index[0]<8 else 0,dtype=np.float32),False
+    stream.read.side_effect=read
+    with patch('sounddevice.InputStream',return_value=stream),patch('doai.local_voice.time.monotonic',side_effect=lambda:clock[0]),patch('doai.local_voice.transcribe',return_value='Кайто, открой Ютуб') as decode:
+        result=local_voice.recognize('kk',Event(),wake_name='Kaito')
+    assert result=='Кайто, открой Ютуб' and decode.call_count==1

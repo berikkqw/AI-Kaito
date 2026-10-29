@@ -25,9 +25,11 @@ def wake_phrase(text,name):
     return match.group(1).strip() if match else None
 
 
-def wait_for_phrase(name,language,cancelled):
+def wait_for_phrase(name,language,cancelled,on_detect=lambda:None):
     while not cancelled.is_set():
-        value=local_voice.recognize(language,cancelled,hint=recognition_hint(name)) if local_voice.available() else platform_win.recognize_speech(language,cancelled)
+        if local_voice.available():
+            value=local_voice.recognize(language,cancelled,hint=recognition_hint(name),wake_name=name,on_detect=on_detect)
+        else:value=platform_win.recognize_speech(language,cancelled)
         command=wake_phrase(value,name)
         if command is not None:return command
     return None
@@ -50,7 +52,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 block,_=microphone.read(1600);audio=block[:,0].copy()
                 if auto_stop:
                     now=time.monotonic()
-                    if float(np.sqrt(np.mean(audio*audio)))>0.015:heard_voice=True;last_voice=now
+                    if float(np.sqrt(np.mean(audio*audio)))>0.005:heard_voice=True;last_voice=now
                     elif (heard_voice and now-last_voice>.8) or (not heard_voice and now-started>8):break
                 if speaker:
                     system_audio=speaker.read()
@@ -63,7 +65,12 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         if cancelled.is_set():return ''
         if auto_stop and not heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
-        return local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None)
+        text=local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None,speech_segment=auto_stop)
+        if not text and auto_stop and language=='kk' and not cancelled.is_set():
+            from .voice_commands import parse_command
+            alternate=local_voice.transcribe(audio,'ru',cancelled,hint=recognition_hint(),speech_segment=True)
+            if parse_command(alternate) is not None:return alternate
+        return text
     finally:
         if writer:writer.close()
         if path:path.unlink(missing_ok=True)

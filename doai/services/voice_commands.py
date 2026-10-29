@@ -52,6 +52,8 @@ def parse_command(text):
     text=re.sub(r'^(?:please|пожалуйста|өтінемін)[, ]+','',text,flags=re.I)
     text=re.sub(r'[, ]+(?:please|пожалуйста|өтінемін)$','',text,flags=re.I)
     lower=text.casefold()
+    fused=re.fullmatch(r'(ютуб|youtube|гугл|google)аш',lower)
+    if fused:return Command('website',SITES[fused[1]])
     # Match the whole utterance; questions, negation and chained instructions
     # are never partially executed by this deterministic path.
     if re.search(r'\b(?:не|not|don.t|ашпа|қоспа|and|then|и|және|сосын)\b|[;\n]',lower):return None
@@ -200,7 +202,7 @@ def smoke_test():
     b.music_player.ensure_player();b.music_player.output.setMuted(True)
     calls=[];spoken=[];result={};stage=[0];original=platform_win.open_website
     platform_win.open_website=lambda url:calls.append(url) or 'opened'
-    def say(text,finished=None):
+    def say(text,finished=None,fast=False):
         spoken.append(text)
         if finished:QTimer.singleShot(0,lambda:finished(True))
         elif stage[0]==0:

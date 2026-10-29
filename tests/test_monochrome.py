@@ -72,7 +72,7 @@ def test_quota_handoff_never_replays_tools(qt_app,monkeypatch,side_effect):
             if side_effect:dispatch('list_notes',{})
             raise QuotaReached()
     alternative=Mock();alternative.reply.return_value='Local answer';alternative.last_error_type=''
-    monkeypatch.setattr(module,'OllamaProvider',Mock(return_value=alternative))
+    monkeypatch.setattr('doai.services.agent_router.OllamaProvider',Mock(return_value=alternative))
     bridge.provider=Limited();bridge.send('hello')
     for _ in range(100):
         QTest.qWait(20)

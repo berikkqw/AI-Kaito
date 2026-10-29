@@ -1,3 +1,19 @@
+# Do AI Island 0.17.0
+
+Run `dist/fast-voice-017/DoAI/DoAI.exe` after quitting older releases.
+
+Wake capture now retains only 300 ms of pre-roll instead of sending up to 12 seconds of leading silence to Whisper. Name detection uses a 350 ms endpoint, deterministic single-beam decoding, a 40-token bound, and the Russian pronunciation path for Kaito/Кайто/Қайто. An early signal reveals the panel before full-command refinement. Exact recognized commands avoid a second language decode. Short commands skip the second VAD pass; low input levels are normalized with bounded gain. Lower microphone thresholds admit quieter speech. Low-confidence and highly repetitive transcripts are refused. Other names retain their configured language.
+
+The brief wake acknowledgement uses Windows speech to avoid cold voice-clone generation latency. Full answers retain the selected system or cloned voice. Microphone capture still pauses during acknowledgement/playback. Turning voice on remains explicit; tests do not activate hardware.
+
+Automatic handoff now covers authentication, connection, missing application/model and quota failures. It tries configured local Ollama first, then configured cloud/CLI adapters; remote compatible APIs without a stored key are skipped. Local image turns never cross to cloud fallback. The tool dispatcher and fresh critical-action approvals stay active after handoff. Once any tool is dispatched, no alternate agent replays the turn. Missing agents produce an explicit failure rather than a success claim.
+
+Validation: 77 targeted cases pass, including silence trimming, quiet input, one-pass mixed-language commands, agent handoff, and no replay after tool dispatch. The final fast path recognized the Russian and Kazakh synthetic Kaito samples (2.48 seconds cold, 0.84 seconds warm); the English synthetic sample missed the name. This excludes recording and endpoint time and is not a microphone latency guarantee. The Kazakh synthetic full-command sample remains unreliable. The experimental Sherpa detector failed these samples and is not shipped. The Whisper-small download stalled and is not shipped; this release uses existing verified Whisper-base weights. No new cloud ASR service is used.
+
+The packaged 0.17 executable passes GUI startup, camera-page startup with sensors off, offline recognition, muted music and command-pipeline checks. Packaged code, UI/logo files and base-model size were verified; the experimental detector is absent. The two quota-regression failures were repaired and their targeted retry passed.
+
+---
+
 # Do AI Island 0.16.0
 
 Run `dist/voice-grok-016/DoAI/DoAI.exe` after fully quitting older releases. Keep the full folder together.
