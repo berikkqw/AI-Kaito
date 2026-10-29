@@ -19,6 +19,8 @@ ScrollView {
         TextField { id:endpoint; text:win.s.endpoint; placeholderText:win.tr("api_endpoint"); Layout.fillWidth:true }
         TextField { id:key; placeholderText:win.tr("api_key"); echoMode:TextInput.Password; Layout.fillWidth:true }
         TextArea { id:personality; text:win.s.personality; placeholderText:win.tr("personality"); wrapMode:TextEdit.Wrap; Layout.fillWidth:true }
+        Text { text:win.tr("hook_status")+": "+win.s.hookStatus; color:win.muted; Layout.fillWidth:true }
+        RowLayout { ActionButton { text:win.tr("install_hooks");onClicked:win.act("install_hooks") } ActionButton { text:win.tr("uninstall_hooks");onClicked:win.act("uninstall_hooks") } }
         Text { text:win.s.error; color:"#EEA39D"; visible:text.length>0; wrapMode:Text.Wrap; Layout.fillWidth:true }
         ActionButton { text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{name:name.text,language:language.currentText,island_theme:theme.currentText,mascot_accessory:accessory.currentText,screen_name:screen.currentText,always_show_pill:always.checked,reduce_motion:motion.checked,provider:provider.currentText,model:model.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
     }

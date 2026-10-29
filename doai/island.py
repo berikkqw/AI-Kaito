@@ -24,6 +24,9 @@ from .ai.anthropic_provider import AnthropicProvider
 from .ai.ollama_provider import OllamaProvider
 from .ai.demo_provider import DemoProvider
 from .attachments import load_attachment
+from .services.sessions import SessionStore, weekly_recap
+from .config import data_dir
+from datetime import datetime
 
 
 class IslandController(QObject):
@@ -32,6 +35,7 @@ class IslandController(QObject):
     requestDecision = Signal(object)
     textChunk = Signal(str)
     reviewText = Signal(str)
+    hookEvent = Signal(object)
 
     def __init__(self, app, integration=True):
         super().__init__()
@@ -64,9 +68,20 @@ class IslandController(QObject):
         self.requestDecision.connect(self.present_request)
         self.textChunk.connect(self.append_token)
         self.rebuild_provider()
+        self.session_store=SessionStore(data_dir()/'island.sqlite3')
+        self.session_rows={}
+        self.selected_session=''
+        self.recap={}
+        self.relay=None
+        self.hook_plan=None
+        self.hook_diff=''
+        self.hook_status=''
+        self.hookEvent.connect(self.on_hook)
+        self.run_job(self.session_store.all,self.load_sessions)
         self.run_job(storage.list_notes, self.set_notes)
         if integration:
             self.run_job(storage.get_api_key, self.key_loaded)
+            self.run_job(self.start_relay,self.relay_ready)
         self.clock = QTimer(self)
         self.clock.setInterval(200)
         self.clock.timeout.connect(self.tick)
@@ -74,6 +89,9 @@ class IslandController(QObject):
 
     @Property('QVariantMap', notify=changed)
     def state(self):
+        selected=self.session_rows.get(self.selected_session,{})
+        now=time.time()
+        elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,
                     language=self.config.language, theme=self.config.island_theme,
                     reduceMotion=self.config.reduce_motion or not platform_win.animation_effects(),
@@ -88,7 +106,10 @@ class IslandController(QObject):
                     personality=self.config.personality, hotkey=self.config.hotkey,
                     clipboardEnabled=self.config.clipboard_enabled, musicEnabled=self.config.music_enabled,
                     voiceEnabled=self.config.voice_enabled, dictationEnabled=self.config.dictation_enabled,
-                    usage=-1, activeLine='', timerText='00:00', timerRunning=False)
+                    usage=selected.get('usage',-1), activeLine=next((s.get('action','') for s in self.session_rows.values() if s.get('active')),''),
+                    selectedSession=selected, elapsed=f'{int(elapsed)//60}:{int(elapsed)%60:02d}', recap=self.recap,
+                    hookDiff=self.hook_diff, hookStatus=self.hook_status,
+                    timerText='00:00', timerRunning=False)
 
     @Slot(str, result=str)
     def text(self, key):
@@ -113,6 +134,7 @@ class IslandController(QObject):
             self.window.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def tick(self):
+        if self.relay:self.relay.heartbeat=time.monotonic()
         if not self.window:
             return
         point = QCursor.pos()
@@ -206,6 +228,22 @@ class IslandController(QObject):
             self.run_job(storage.read_audit, lambda text:self.show_card(text or self.text('no_audit')))
         elif name == 'about':
             self.show_card(self.text('about_island'))
+        elif name in ('install_hooks','uninstall_hooks'):
+            self.preview_hooks(name=='install_hooks')
+        elif name == 'apply_hooks' and self.hook_plan:
+            self.run_job(self.hook_plan.apply,lambda _:self.show_card(self.text('hooks_applied')),'hooks_conflict')
+            self.hook_plan=None
+        elif name == 'session':
+            if data['id'] in self.session_rows:self.selected_session=data['id']
+        elif name == 'question_answer':
+            self.answer_question(data)
+        elif name == 'open_project':
+            selected=self.session_rows.get(self.selected_session,{})
+            if selected.get('cwd'):self.run_job(lambda:platform_win.open_project(selected['cwd']),lambda _:None)
+        elif name == 'jump_terminal':
+            target=self.session_rows.get(self.selected_session,{}).get('terminal',{})
+            if target.get('window_id'):
+                self.run_job(lambda:platform_win.control_window(target['window_id'],target['title'],'focus'),lambda _:None)
         elif name == 'quit':
             self.shutdown()
         self.changed.emit()
@@ -314,18 +352,99 @@ class IslandController(QObject):
     def resolve_request(self, request_id, allow, always=False, confirmed=False):
         request=self.requests.get(request_id)
         if not request: return
-        if time.monotonic()>=request['deadline']: allow=False
+        expired=time.monotonic()>=request['deadline']
+        if expired: allow=False
         if always and allow and request.get('remember') and not confirmed:
             self.approval=dict(self.approval,confirmAlways=True)
             self.changed.emit();return
         request['result']=(bool(allow),bool(always and confirmed and request.get('remember')))
         request['event'].set()
         self.requests.pop(request_id,None)
+        if request.get('relay_id') and self.relay:
+            output={}
+            event=request['hook_event']
+            if not expired:
+                if event['hook_event_name']=='PermissionRequest':
+                    decision={'behavior':'allow' if allow else 'deny'}
+                    if allow and always and confirmed and request.get('rules'):decision['updatedPermissions']=request['rules']
+                    output={'hookSpecificOutput':{'hookEventName':'PermissionRequest','decision':decision}}
+                elif not allow:
+                    output={'hookSpecificOutput':{'hookEventName':'PreToolUse','permissionDecision':'deny','permissionDecisionReason':'User declined in Do AI'}}
+            self.relay.answer(request['relay_id'],output)
+            if not expired:self.run_job(lambda:self.session_store.consume(dict(session_id=event['session_id'],hook_event_name='PermissionAnswered')),lambda _:None)
         self.approval={}
         self.mood='thinking' if self.busy else 'idle'
         if allow and request.get('callback'): request['callback']()
         if self.requests: self.present_request(next(iter(self.requests.values())))
         else: self.level=3 if self.messages else 1
+        self.changed.emit()
+
+    def load_sessions(self,rows):
+        self.session_rows={row['id']:row for row in rows}
+        self.sessions=rows
+        if rows and self.selected_session not in self.session_rows:self.selected_session=rows[0]['id']
+        self.recap=weekly_recap(rows,datetime.now().astimezone())
+
+    def start_relay(self):
+        import secrets
+        from .services.relay_server import RelayServer
+        token=platform_win.relay_credential() or platform_win.relay_credential(secrets.token_urlsafe(32))
+        if not token:raise OSError('credential_unavailable')
+        def event(event,identifier):
+            row=self.session_store.consume(event)
+            self.hookEvent.emit({'event':event,'relay_id':identifier,'session':row})
+        relay=RelayServer(token,event,self.config.hook_timeout)
+        port=relay.start()
+        (data_dir()/'relay.json').write_text(json.dumps({'port':port}),encoding='utf-8')
+        return relay
+
+    def relay_ready(self,relay):
+        self.relay=relay
+        self.hook_status='127.0.0.1:'+str(relay.http.server_port)
+
+    def preview_hooks(self,install):
+        from .services.hooks import plan,MARKER
+        if getattr(sys,'frozen',False):
+            command=str(Path(sys.executable).parent/'relay'/'DoAIRelay.exe');args=[MARKER]
+        else:
+            command=sys.executable;args=[str(Path(__file__).resolve().parents[1]/'relay'/'relay.py'),MARKER]
+        def ready(value):
+            self.hook_plan=value;self.hook_diff=value.diff;self.page='hooks';self.level=3
+        self.run_job(lambda:plan(Path.home()/'.claude'/'settings.json',command,install,args),ready)
+
+    def on_hook(self,payload):
+        event=payload['event'];row=payload['session']
+        if row:
+            self.session_rows[row['id']]=row
+            self.sessions=list(self.session_rows.values())
+            self.selected_session=row['id']
+        if payload['relay_id']:
+            args=event.get('tool_input',{})
+            rules=[r for r in event.get('permission_suggestions',[]) if r.get('type')=='addRules' and r.get('behavior')=='allow'][:1]
+            request=dict(id=str(uuid.uuid4()),relay_id=payload['relay_id'],hook_event=event,
+                text=str(event.get('tool_name',''))+'\n'+json.dumps(args,ensure_ascii=False,indent=2),
+                remember=bool(rules),rules=rules,questions=args.get('questions',[]) if event.get('tool_name')=='AskUserQuestion' else [],
+                event=Event(),result=(False,False),deadline=time.monotonic()+self.config.hook_timeout)
+            if rules:request['text']+='\n\n'+self.text('always_confirm')+'\n'+json.dumps(rules,ensure_ascii=False,indent=2)
+            self.present_request(request)
+        elif event.get('hook_event_name') in ('Stop','SessionEnd'):
+            self.inbox.insert(0,dict(id=str(uuid.uuid4()),kind='done',text=(row or {}).get('message',''),session=event.get('session_id','')))
+            self.inbox=self.inbox[:100]
+            self.mood='happy'
+        self.changed.emit()
+
+    def answer_question(self,data):
+        request=self.requests.get(data.get('id'))
+        if not request or not request.get('questions') or not self.relay:return
+        answers=data.get('answers',{})
+        if any(not isinstance(answers.get(q['question']),str) or not answers[q['question']].strip() for q in request['questions']):return
+        if time.monotonic()>=request['deadline']:
+            self.resolve_request(request['id'],False);return
+        original=dict(request['hook_event']['tool_input']);original['answers']=answers
+        self.relay.answer(request['relay_id'],{'hookSpecificOutput':{'hookEventName':'PreToolUse','permissionDecision':'allow','updatedInput':original}})
+        sid=request['hook_event']['session_id']
+        self.run_job(lambda:self.session_store.consume(dict(session_id=sid,hook_event_name='QuestionAnswered')),lambda _:None)
+        self.requests.pop(request['id']);self.approval={};self.level=3;self.tab='claude'
         self.changed.emit()
 
     def attach(self,path):
@@ -377,6 +496,9 @@ class IslandController(QObject):
         self.cancelled.set()
         for request in self.requests.values():request['event'].set()
         self.clock.stop()
+        if self.relay:
+            self.relay.heartbeat=0
+            self.run_job(self.relay.close,lambda _:None)
         self.shutdown_timer=QTimer(self)
         self.shutdown_timer.timeout.connect(lambda:self.app.quit() if self.pool.activeThreadCount()==0 else None)
         self.shutdown_timer.start(50)

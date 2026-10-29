@@ -82,7 +82,7 @@ Window {
                         Item { width:24; height:24; Icon { anchors.fill:parent; name:"hexagon"; color:muted } TapHandler { onTapped:win.menuOpen=!win.menuOpen } }
                     }
                     Loader { id:pageLoader; Layout.fillWidth:true; Layout.fillHeight:true
-                        source: s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.level===2 ? "Card.qml" : "Panel.qml"
+                        source: s.level===2 ? (s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml") : s.page==="onboarding"||s.page==="settings" ? "Settings.qml" : s.page==="hooks" ? "Hooks.qml" : s.page==="permissions" ? "Permissions.qml" : "Panel.qml"
                     }
                 }
             }

@@ -32,6 +32,48 @@ def animation_effects() -> bool:
     return bool(value.value)
 
 
+def relay_credential(value: str | None = None) -> str:
+    """Read/write a single user-scoped generic Credential Manager entry."""
+    if sys.platform!='win32':return ''
+    from ctypes import wintypes as w
+    class Credential(ctypes.Structure):
+        _fields_=[('Flags',w.DWORD),('Type',w.DWORD),('TargetName',w.LPWSTR),('Comment',w.LPWSTR),
+                  ('LastWritten',w.FILETIME),('CredentialBlobSize',w.DWORD),('CredentialBlob',ctypes.POINTER(ctypes.c_ubyte)),
+                  ('Persist',w.DWORD),('AttributeCount',w.DWORD),('Attributes',ctypes.c_void_p),('TargetAlias',w.LPWSTR),('UserName',w.LPWSTR)]
+    api=ctypes.windll.advapi32
+    target='DoAI.Island.Relay.v1'
+    api.CredReadW.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,ctypes.POINTER(ctypes.POINTER(Credential))]
+    api.CredReadW.restype=w.BOOL
+    api.CredFree.argtypes=[ctypes.c_void_p]
+    if value is not None:
+        raw=value.encode('utf-16-le');buffer=(ctypes.c_ubyte*len(raw)).from_buffer_copy(raw)
+        item=Credential(Type=1,TargetName=target,CredentialBlobSize=len(raw),CredentialBlob=buffer,Persist=2,UserName='relay')
+        api.CredWriteW.argtypes=[ctypes.POINTER(Credential),w.DWORD];api.CredWriteW.restype=w.BOOL
+        if not api.CredWriteW(ctypes.byref(item),0):raise OSError('credential_write_failed')
+        return value
+    pointer=ctypes.POINTER(Credential)()
+    if not api.CredReadW(target,1,0,ctypes.byref(pointer)):return ''
+    try:return ctypes.string_at(pointer.contents.CredentialBlob,pointer.contents.CredentialBlobSize).decode('utf-16-le')
+    finally:api.CredFree(pointer)
+
+
+def open_project(folder: str):
+    path=Path(folder).resolve()
+    if not path.is_dir():raise ValueError('invalid_folder')
+    executable=shutil.which('code.exe')
+    if executable:subprocess.Popen([executable,str(path)],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    else:os.startfile(str(path))
+
+
+def foreground_identity():
+    if sys.platform!='win32':return {}
+    from ctypes import wintypes as w
+    api=desktop_api();hwnd=api.GetForegroundWindow();pid=w.DWORD()
+    api.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
+    text=ctypes.create_unicode_buffer(1024);api.GetWindowTextW(hwnd,text,len(text))
+    return {'window_id':f'{int(hwnd)}:{pid.value}','title':text.value}
+
+
 def recognize_speech(language: str, cancelled: Event) -> str:
     """Prefer bundled multilingual Whisper, then an installed local SAPI recognizer."""
     from . import local_voice
