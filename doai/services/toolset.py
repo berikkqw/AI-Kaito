@@ -5,10 +5,10 @@ from .. import platform_win
 from urllib.parse import urlencode
 
 
-def island_tools(timer,config):
-    tools={key:tool for key,tool in TOOLS.items() if tool.tier!=Tier.CRITICAL}
+def island_tools(timer,config,commands=None):
+    # File/window/input operations retain CRITICAL, fresh-per-action approval.
+    tools=dict(TOOLS)
     def media(action):
-        if not config.music_enabled:return {'error':'feature_disabled'}
         return platform_win.media_control(action)
     extras=[
         Tool('web_search',schema({'query':S('Search phrase to open in the default browser')},['query']),Tier.CONFIRM,'Open web search results in the browser; does not read the results',lambda query:platform_win.open_website('https://www.google.com/search?'+urlencode({'q':query}))),
@@ -18,4 +18,7 @@ def island_tools(timer,config):
         Tool('read_clipboard',schema({},[]),Tier.CONFIRM,'Read current text clipboard after explicit approval',platform_win.read_clipboard_text),
     ]
     tools.update({t.name:t for t in extras})
+    if commands is not None:
+        from .voice_commands import Command
+        tools['play_music']=Tool('play_music',schema({'query':S('Optional local track name; empty request plays the current track, a favorite, or radio')},[]),Tier.CONFIRM,'Play native music or search for a named song. Never claim a search played audio.',lambda query='',cancelled=None:commands.execute(Command('track',query) if query else Command('music','play'),cancelled))
     return tools

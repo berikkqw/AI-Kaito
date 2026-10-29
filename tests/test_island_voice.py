@@ -29,7 +29,7 @@ def test_wake_ack_finishes_before_listening_or_sending(qt_app):
     bridge.wake_detected('hello')
     bridge.send.assert_not_called()
     bridge.speak.call_args.args[1](True)
-    bridge.send.assert_called_once_with('hello')
+    bridge.send.assert_called_once_with('hello',spoken=True)
     bridge.wake_detected('do not send')
     bridge.voice_cancel.set();bridge.speak.call_args.args[1](True)
     assert bridge.send.call_count==1

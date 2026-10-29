@@ -15,7 +15,7 @@ from doai.island import IslandController
 
 app=QApplication([]);app.setQuitOnLastWindowClosed(False)
 bridge=IslandController(app,integration=False)
-bridge.config.mascot_skin='orbit';bridge.config.island_theme='dark';bridge.config.name='Preview';bridge.config.provider='demo';bridge.config.always_show_pill=True;bridge.rebuild_provider()
+bridge.config.mascot_skin='orbit';bridge.config.island_theme='dark';bridge.config.name='Preview';bridge.config.provider='demo';bridge.pinned=True;bridge.rebuild_provider()
 if os.environ.get('DOAI_QA_LANGUAGE') in ('kk','ru','en'):bridge.config.language=os.environ['DOAI_QA_LANGUAGE']
 bridge.messages=[dict(role='user',text='Hello'),dict(role='assistant',text='Local preview')]
 engine=QQmlApplicationEngine();warnings=[]

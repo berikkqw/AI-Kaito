@@ -41,6 +41,8 @@ class Conversation(QObject):
     @Slot()
     def stop(self):
         self.active = False; self.generation += 1; self.cancel.set(); self.finish_phrase.set()
+        for request in list(self.bridge.requests.values()):
+            if request.get('cancelled') is self.cancel:self.bridge.resolve_request(request['id'],False)
         self.camera.stop()
         if self.owns_turn:
             self.bridge.stop_speech()
@@ -98,20 +100,31 @@ class Conversation(QObject):
 
     def ask(self, text, generation):
         b = self.bridge
-        try:attachments = [self.camera.snapshot()] if self.camera.requested else []
+        from .voice_commands import parse_command
+        from ..permissions import PermissionManager
+        from ..tools.dispatcher import ToolDispatcher
+        command=parse_command(text)
+        try:attachments = [self.camera.snapshot()] if self.camera.requested and command is None else []
         except ValueError as error:
             self.fail(str(error), generation); return
         # This provider is always local, regardless of the main chat's agent.
-        provider = OllamaProvider(copy.deepcopy(b.config)); provider.tools = {}
+        config=copy.deepcopy(b.config);config.provider='ollama'
+        provider = OllamaProvider(config); provider.tools = {} if attachments else b.tools
         provider.history = copy.deepcopy(self.history[-8:])
         provider.keep_alive = '2m'
         answer_row = dict(role='assistant', text='')
         b.messages.extend([dict(role='user', text=text), answer_row]); b.messages = b.messages[-100:]
         self.owns_turn = True; self.pending = True; b.busy = True; b.mood = 'thinking'; self.update('call_thinking')
         cancel = self.cancel
+        manager=PermissionManager(config,lambda description,args,remember:b.ask(description,args,remember,cancel),cancel)
+        dispatcher=ToolDispatcher(manager,lambda _:None,provider.tools)
         def work():
             try:
-                answer = provider.reply(text, attachments, lambda *_:{'error':'disabled'}, cancel)
+                if command is not None:
+                    answer=b.command_service.execute(command,cancel)
+                    provider.history.extend([dict(role='user',content=text),dict(role='assistant',content=answer)])
+                    return answer,''
+                answer = provider.reply(text, attachments, dispatcher, cancel)
                 return answer, provider.last_error_type
             finally:
                 attachments.clear()

@@ -10,9 +10,10 @@ Rectangle {
             Text { visible:win.s.agentStatus.length>0;text:win.s.agentStatus;color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
             Item { Layout.fillWidth:true }
             ActionButton { symbol:"camera";text:win.tr("tab_camera");onClicked:win.act("camera") }
-            ActionButton { symbol:"call";text:win.tr("call_start");onClicked:win.act("camera") }
+            ActionButton { symbol:"mic";text:win.tr("wake_by_name")+" · "+win.s.name;primary:win.s.wakeEnabled&&!win.s.wakePaused;onClicked:win.act("wake_toggle") }
             ActionButton { symbol:"trash";text:win.tr("clear_chat");onClicked:win.act("clear_chat") }
         }
+        Text { visible:win.s.wakeEnabled;text:win.tr(win.s.wakePaused?"wake_paused_label":"wake_ready_label").replace("{name}",win.s.name);color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
         Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:20
             Column { anchors.centerIn:parent;visible:chat.count===0;spacing:10
                 Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:55;height:55;skin:win.s.skin;mood:win.s.mood;animate:!win.s.reduceMotion }

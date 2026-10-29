@@ -11,9 +11,9 @@ ScrollView {
             ActionButton { symbol:"mic";iconOnly:false;text:win.tr("voice_short");primary:root.section==="voice";onClicked:root.section="voice" }
             ActionButton { symbol:"agents";iconOnly:false;text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
             ActionButton { symbol:"more";text:win.tr("advanced_short");primary:root.section==="advanced";onClicked:root.section="advanced" }
-        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:always.checked,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
+        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
         }
-        RoundedField { visible:root.section==="general";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
+        RoundedField { visible:root.section==="general"||root.section==="voice";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
         RowLayout { visible:root.section==="general"
             RoundedCombo { id:language;model:["Қазақша","English","Русский"];property var codes:["kk","en","ru"];currentIndex:codes.indexOf(win.s.language);onActivated:win.act("set_language",{language:codes[currentIndex]}) }
             RoundedCombo { id:theme;property var values:["dark","light","system"];model:[win.tr("theme_dark"),win.tr("theme_light"),win.tr("theme_system")];currentIndex:values.indexOf(root.initial.theme) }
@@ -25,7 +25,6 @@ ScrollView {
         RoundedCheck { visible:root.section==="general";id:startup;text:win.tr("startup");checked:root.initial.startup }
         RoundedCheck { visible:root.section==="general";id:history;text:win.tr("save_history");checked:root.initial.saveHistory }
         RoundedCheck { visible:root.section==="general";id:hoverOpen;text:win.tr("open_on_hover");checked:root.initial.openOnHover }
-        RoundedCheck { visible:root.section==="general";id:always; text:win.tr("always_pill"); checked:root.initial.alwaysShow }
         RoundedCheck { visible:root.section==="general";id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
         RoundedCheck { visible:root.section==="advanced";id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
         RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
@@ -39,6 +38,7 @@ ScrollView {
         Text { visible:root.section==="voice";text:win.tr("voice_clone_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         Text { visible:root.section==="voice";text:win.s.voiceImporting?win.tr("working"):!win.s.cloneReady?win.tr("voice_clone_missing"):win.s.voiceStatus?win.tr(win.s.voiceStatus):"";color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:voice; text:win.tr("enable_voice");checked:root.initial.voiceEnabled }
+        Text { visible:root.section==="voice";text:win.tr("wake_commands_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:wake; text:win.tr("wake_by_name")+" · "+root.initial.name;checked:root.initial.wakeEnabled;enabled:voice.checked }
         RoundedCheck { visible:root.section==="voice";id:dictation; text:win.tr("dictation");checked:root.initial.dictationEnabled;enabled:voice.checked }
         RoundedCombo { visible:root.section==="voice";id:dictationKey;model:["Right Ctrl","Right Alt","F8","F9"];currentIndex:model.indexOf(root.initial.dictationKey);enabled:dictation.checked }

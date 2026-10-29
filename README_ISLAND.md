@@ -1,3 +1,25 @@
+# Do AI Island 0.15.0
+
+Run `dist/commands-015/DoAI/DoAI.exe` with its complete folder. Fully quit the old release first; the single-instance guard otherwise reveals that release instead of updating it.
+
+The panel retracts 0.8 seconds after pointer leave on every page, including focused forms and active conversations. The obsolete Always Show preference no longer prevents hiding. Pin, onboarding, a pending approval and an open native file chooser keep it visible. Returning to the top-center activation area reveals it without waiting for the animated input mask to expand. Sensor indicators remain visible on the small hidden character.
+
+Set the assistant name in Settings → Voice. The microphone button in the chat header arms/disarms name listening; the composer microphone still starts manual dictation. Arming wake mode also enables voice and spoken answers, and switches the demonstration provider to local Ollama if needed. Say the chosen name alone to hear the listening acknowledgement and then give a command, or say the name and command together. Kaito accepts the spelling variants Кайто and Қайто; it does not accept the common word «қайта». Escape pauses wake listening until explicitly resumed. The microphone pauses during speech playback. Spoken questions receive spoken answers even if the separate read-all-answers checkbox was off.
+
+Exact low-impact commands use a local deterministic route before the AI: open known sites or an explicit HTTP(S) address, open an allowlisted installed application, play/pause/stop/skip music, set volume, mute and start/stop a countdown. Kazakh, Russian and English text forms are supported. Negation, questions, unknown targets and compound instructions go through the normal agent instead of being partially executed. Direct commands are cancellable, audited, and recorded in chat history. Replies report failures rather than pretending an operation succeeded.
+
+«Музыка қой» / «play music» resumes the native player, selects a favorite/local track or starts the default radio. A named track is matched against the local library; otherwise YouTube Music search opens and the user chooses a result. The app only announces native playback after the player reports that it is playing. It does not claim automatic playback of arbitrary online songs, a Spotify account connection, or Premium-only playback on a Free account.
+
+Main chat and camera-off local voice conversation expose the existing computer tools. File mutations, window enumeration/control, typing, shortcuts and mouse operations retain fresh per-action confirmation, even when a stale remembered allowance exists. The camera page continues to use local Ollama only; turns containing a camera image have no computer-action tools. A recognized direct voice command does not sample the camera. No microphone or webcam is activated by the automated tests.
+
+Offline recognition uses proper-name vocabulary hints and ends a phrase after 0.8 seconds of silence. Saved-audio decoding now uses the installed PyAV API directly before passing float32 mono samples to Whisper. Actual synthetic Russian speech was recognized as «Кайто, открой Ютуб» and routed correctly. The synthetic English sample recognized the name but mistranscribed YouTube; the Kazakh sample did not reliably recognize the wake phrase. These tests do not establish accuracy for a real speaker. Whisper-base quality, especially Kazakh, remains a practical limitation; the text-command route is independent of speech accuracy.
+
+Validation: all 190 collected automated cases pass across isolated groups, including command parsing, wake acknowledgement ordering, forced spoken responses, cancellation, fresh desktop approvals, music readiness, hidden microphone indicators and saved-WAV decoding. Native QML checks cover every page; a separate real-window check verifies pointer-leave hiding, reopening from outside the small animated mask, and pin behavior with zero QML warnings. Tests use synthetic input and mocked website/TTS endpoints; they do not activate the user's microphone or webcam. Legacy widget tests still emit Qt deprecation warnings.
+
+The packaged 0.15 executable passes GUI startup, camera-page startup with capture off, offline recognition, muted native music and command-pipeline checks. The last check verifies acknowledgement → one mocked website launch → spoken-reply routing, plus real muted playback/stop of generated audio. All 39 packaged QML/language files match source; the speech runtime, Whisper weights and pinned model/vendor hashes are verified. The embedded executable archive is checked for the final auto-hide correction. The release was rebuilt in a fresh build directory after a stale PyInstaller cache was detected.
+
+---
+
 # Do AI Island 0.14.0
 
 Run `dist/clear-014/DoAI/DoAI.exe` with its complete folder. Quit the older version first; the existing single-instance guard otherwise opens that instance.

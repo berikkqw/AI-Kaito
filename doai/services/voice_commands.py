@@ -1,0 +1,223 @@
+"""Exact user commands, without an LLM or shell. Unknown phrases go to chat.
+
+Only explicitly requested low-impact operations take this fast path. Other
+computer operations use the normal tool dispatcher and its fresh approvals.
+"""
+import re
+import time
+from dataclasses import dataclass
+from threading import Event
+from urllib.parse import urlparse, urlencode
+from PySide6.QtCore import QObject, Signal, Slot, QTimer
+from .. import platform_win, storage
+from ..i18n import tr
+
+
+@dataclass(frozen=True)
+class Command:
+    kind: str
+    value: str = ''
+
+
+SITES = {'youtube':'https://www.youtube.com/', 'ютуб':'https://www.youtube.com/',
+         'ютубты':'https://www.youtube.com/', 'ютьюб':'https://www.youtube.com/',
+         'ютюб':'https://www.youtube.com/', 'you tube':'https://www.youtube.com/',
+         'google':'https://www.google.com/', 'гугл':'https://www.google.com/',
+         'spotify':'https://open.spotify.com/', 'спотифай':'https://open.spotify.com/',
+         'gmail':'https://mail.google.com/', 'github':'https://github.com/',
+         'браузер':'https://www.google.com/', 'browser':'https://www.google.com/'}
+APPS = {'блокнот':'notepad', 'notepad':'notepad', 'калькулятор':'calculator',
+        'блокнотты':'notepad', 'калькуляторды':'calculator',
+        'calculator':'calculator', 'calc':'calculator', 'проводник':'explorer',
+        'explorer':'explorer', 'файлдар':'explorer', 'paint':'paint', 'пейнт':'paint',
+        'chrome':'chrome', 'хром':'chrome', 'edge':'edge', 'word':'word', 'ворд':'word',
+        'excel':'excel', 'эксель':'excel', 'vscode':'vscode', 'vs code':'vscode'}
+
+
+def web_url(value):
+    value=value.strip()
+    if re.search(r'[\s<>"\\\x00-\x1f]',value):return None
+    url=value if '://' in value else 'https://'+value
+    try:
+        parsed=urlparse(url);host=parsed.hostname or ''
+        if parsed.scheme not in ('https','http') or parsed.username or parsed.password:return None
+        if not re.fullmatch(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+',host):return None
+        if parsed.port is not None and not 1<=parsed.port<=65535:return None
+    except ValueError:return None
+    return url
+
+
+def parse_command(text):
+    text=re.sub(r'\s+',' ',str(text)).strip().strip(' .!?').strip()
+    text=re.sub(r'^(?:please|пожалуйста|өтінемін)[, ]+','',text,flags=re.I)
+    text=re.sub(r'[, ]+(?:please|пожалуйста|өтінемін)$','',text,flags=re.I)
+    lower=text.casefold()
+    # Match the whole utterance; questions, negation and chained instructions
+    # are never partially executed by this deterministic path.
+    if re.search(r'\b(?:не|not|don.t|ашпа|қоспа|and|then|и|және|сосын)\b|[;\n]',lower):return None
+    opening=re.fullmatch(r'(?:open|открой|открыть|аш) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:аш|ашшы|ашып бер|ашып берші)',text,re.I)
+    if opening:
+        target=re.sub(r'^(?:сайт|website|site|приложение|бағдарлама)\s+','',opening[1],flags=re.I).strip()
+        key=target.casefold()
+        if key in SITES:return Command('website',SITES[key])
+        if key in APPS:return Command('application',APPS[key])
+        url=web_url(target)
+        if url:return Command('website',url)
+        return None
+    if lower in ('музыка қой','музыка қойшы','музыка қосып бер','музыка қос','музыка қосшы','ән қос','ән қой','музыканы қос','музыканы қой','включи музыку','поставь музыку','play music','resume music','жалғастыр','продолжи музыку'):
+        return Command('music','play')
+    if lower in ('музыканы тоқтат','музыка тоқта','музыка тоқтат','әнді тоқтат','останови музыку','выключи музыку','stop music'):
+        return Command('music','stop')
+    if lower in ('пауза','музыка пауза','pause music','поставь на паузу'):return Command('music','pause')
+    if lower in ('келесі ән','следующая песня','следующий трек','next track','next song'):return Command('music','next')
+    if lower in ('алдыңғы ән','предыдущий трек','previous track'):return Command('music','previous')
+    named=re.fullmatch(r'(?:play|включи песню|поставь песню) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:әнін|әнді) (?:қой|қос)',text,re.I)
+    if named:return Command('track',named[1].strip())
+    volume=re.fullmatch(r'(?:volume|set volume to|громкость|звук|дыбыс|дыбысты) (\d{1,3})(?:\s*(?:%|пайыз|процент(?:ов)?))?(?: (?:қой|қыл|ет|поставь))?',lower)
+    if volume and int(volume[1])<=100:return Command('volume',volume[1])
+    if lower in ('дыбысты өшір','выключи звук','mute'):return Command('mute','on')
+    if lower in ('дыбысты қос','включи звук','unmute'):return Command('mute','off')
+    timer=re.fullmatch(r'(?:timer|таймер)(?: на)? (\d+)\s*(min|minutes?|мин|минут[уы]?|секунд[уы]?|сек|seconds?|с|s)?(?: (?:қой|қос))?',lower) or re.fullmatch(r'(\d+)\s*(минут|секунд|min|seconds?)\s*таймер(?: (?:қой|қос))?',lower)
+    if timer:
+        unit=timer[2] or 'min';seconds=int(timer[1])*(1 if unit.startswith(('сек','second')) or unit in ('s','с') else 60)
+        if 1<=seconds<=86400:return Command('timer',str(seconds))
+    if lower in ('таймерді тоқтат','останови таймер','stop timer'):return Command('timer_stop')
+    return None
+
+
+class CommandService(QObject):
+    requested=Signal(object)
+
+    def __init__(self,bridge):
+        super().__init__(bridge);self.bridge=bridge;self.requested.connect(self.on_request)
+
+    def execute(self,command,cancelled):
+        cancelled=cancelled if cancelled is not None else Event()
+        if cancelled.is_set():raise InterruptedError()
+        language=self.bridge.config.language
+        def say(key,**values):return tr(key,language,**values)
+        storage.audit('direct_command',{'kind':command.kind,'value':command.value},{'status':'started'})
+        try:
+            if command.kind=='website':
+                platform_win.open_website(command.value);answer=say('command_opened',target=urlparse(command.value).hostname)
+            elif command.kind=='application':
+                platform_win.open_application(command.value);answer=say('command_opened',target=command.value)
+            elif command.kind=='volume':
+                platform_win.volume_control(float(command.value));answer=say('command_volume',value=command.value)
+            elif command.kind=='mute':
+                platform_win.volume_control(mute=command.value=='on');answer=say('command_muted' if command.value=='on' else 'command_unmuted')
+            elif command.kind in ('music','track','timer','timer_stop'):
+                answer=self.ui_command(command,cancelled,language)
+            else:raise ValueError('invalid_command')
+            storage.audit('direct_command',{'kind':command.kind},{'status':'completed'})
+            return answer
+        except InterruptedError:raise
+        except Exception:
+            storage.audit('direct_command',{'kind':command.kind},{'error':'failed'})
+            return say('command_failed')
+
+    def ui_command(self,command,cancelled,language):
+        request=dict(command=command,cancelled=cancelled,event=Event(),result=None,language=language)
+        self.requested.emit(request)
+        deadline=time.monotonic()+30
+        while not request['event'].wait(.05):
+            if cancelled.is_set():raise InterruptedError()
+            if time.monotonic()>deadline:
+                request['expired']=True;raise TimeoutError()
+        if cancelled.is_set():raise InterruptedError()
+        if request.get('error'):raise ValueError('command_failed')
+        return request['result']
+
+    @Slot(object)
+    def on_request(self,request):
+        b=self.bridge;command=request['command'];cancelled=request['cancelled'];language=request['language']
+        def complete(text='',error=False):
+            request['result']=text;request['error']=error;request['event'].set()
+        def say(key,**values):return tr(key,language,**values)
+        if cancelled.is_set() or request.get('expired'):complete(error=True);return
+        if command.kind in ('timer','timer_stop'):
+            if command.kind=='timer':b.timer_service.start('countdown',int(command.value))
+            else:b.timer_service.stop()
+            b.changed.emit();complete(say('command_timer',seconds=command.value) if command.kind=='timer' else say('command_timer_stopped'));return
+        player=b.music_player
+        if command.kind=='track':
+            rows=b.music_rows
+            matches=[r for r in rows if command.value.casefold() in r['title'].casefold()]
+            if not matches:
+                # Search is honest: it does not claim that a streamed song played.
+                url='https://music.youtube.com/search?'+urlencode({'q':command.value})
+                def searched(_):complete(say('command_music_search',query=command.value))
+                b.run_job(lambda:platform_win.open_website(url) if not cancelled.is_set() else None,searched,'command_failed',lambda _:complete(error=True));return
+            identifier=matches[0]['id']
+        elif command.value in ('pause','stop'):
+            if player.player:
+                if command.value=='stop':b.music_request+=1;player.command('stop')
+                else:player.player.pause()
+                complete(say('command_music_paused'));return
+            def controlled(value):
+                complete(say('command_music_paused') if value.get('session') else say('command_no_music'))
+            b.run_job(lambda:platform_win.media_control('pause') if not cancelled.is_set() else {},controlled,'command_failed',lambda _:complete(error=True));return
+        elif command.value in ('next','previous'):
+            identifier=player.adjacent(1 if command.value=='next' else -1)
+            if not identifier:
+                b.run_job(lambda:platform_win.media_control(command.value) if not cancelled.is_set() else {},lambda r:complete(say('command_music_changed') if r.get('session') else say('command_no_music')),'command_failed',lambda _:complete(error=True));return
+        elif player.row:
+            identifier=player.row['id']
+            if player.player and not player.resolving:
+                player.player.play();identifier=''
+        else:
+            if not b.music_rows:complete(say('command_no_music'));return
+            files=[r for r in b.music_rows if r.get('favorite') or r['kind']=='file']
+            identifier=(files[0] if files else b.music_rows[0])['id']
+        if identifier:b.play_music(identifier)
+        expected=b.music_request
+        poll=QTimer(self);poll.setInterval(80);started=time.monotonic()
+        def check():
+            if request['event'].is_set():poll.stop();poll.deleteLater();return
+            if cancelled.is_set() or request.get('expired') or time.monotonic()-started>25:
+                if expected==b.music_request:b.music_request+=1;player.command('stop')
+                complete(error=True)
+            elif expected!=b.music_request or player.state['error']:complete(error=True)
+            elif player.state['playing']:complete(say('command_music_playing',title=player.state['title']))
+            if request['event'].is_set():poll.stop();poll.deleteLater()
+        poll.timeout.connect(check);poll.start();check()
+
+
+def smoke_test():
+    """Packaged wake → command → speech routing; muted native music, no sensors."""
+    import json,wave
+    from PySide6.QtCore import QUrl
+    from PySide6.QtWidgets import QApplication
+    from ..island import IslandController
+    from ..config import data_dir
+    app=QApplication([]);app.setQuitOnLastWindowClosed(False)
+    b=IslandController(app,integration=False);b.clock.stop();b.config.name='Kaito'
+    b.config.language='en';b.config.voice_enabled=True;b.config.speak_answers=False
+    path=data_dir()/'command-silence.wav'
+    with wave.open(str(path),'wb') as f:
+        f.setnchannels(1);f.setsampwidth(2);f.setframerate(16000);f.writeframes(b'\0\0'*16000*8)
+    b.music_rows=b.music_library.add([QUrl.fromLocalFile(str(path)).toString()])
+    b.music_player.ensure_player();b.music_player.output.setMuted(True)
+    calls=[];spoken=[];result={};stage=[0];original=platform_win.open_website
+    platform_win.open_website=lambda url:calls.append(url) or 'opened'
+    def say(text,finished=None):
+        spoken.append(text)
+        if finished:QTimer.singleShot(0,lambda:finished(True))
+        elif stage[0]==0:
+            stage[0]=1
+            def music_done(answer):
+                result['music_played']=b.music_player.state['playing'] and 'command-silence' in answer
+                b.run_job(lambda:b.command_service.execute(Command('music','stop'),Event()),stopped)
+            b.run_job(lambda:b.command_service.execute(Command('music','play'),Event()),music_done)
+    def stopped(_):
+        result.update(wake_ack=spoken[0]=='I’m listening.',spoken_reply=len(spoken)==2,
+                      opened_once=calls==['https://www.youtube.com/'],music_stopped=not b.music_player.state['playing'],muted=True)
+        b.shutdown()
+    b.speak=say
+    QTimer.singleShot(0,lambda:b.wake_detected('open YouTube'))
+    QTimer.singleShot(30000,b.shutdown)
+    try:app.exec()
+    finally:platform_win.open_website=original
+    result['passed']=all(result.get(key) for key in ('wake_ack','spoken_reply','opened_once','music_played','music_stopped','muted'))
+    (data_dir()/'commands-smoke.json').write_text(json.dumps(result),encoding='utf-8')
+    return 0 if result['passed'] else 2

@@ -427,5 +427,21 @@
   "call_thinking": "Thinking…",
   "call_speaking": "Speaking…",
   "call_silence": "Conversation stopped: no speech heard.",
-  "voice_model_missing": "Install the voice model in Settings → Voice."
+  "voice_model_missing": "Install the voice model in Settings → Voice.",
+  "command_opened": "Opened {target}.",
+  "command_failed": "I couldn’t complete that command. Check the connection or application.",
+  "command_volume": "Volume set to {value} percent.",
+  "command_muted": "Sound muted.",
+  "command_unmuted": "Sound unmuted.",
+  "command_timer": "Timer started for {seconds} seconds.",
+  "command_timer_stopped": "Timer stopped.",
+  "command_no_music": "There is no active music session.",
+  "command_music_paused": "Music paused.",
+  "command_music_changed": "Track changed.",
+  "command_music_playing": "Now playing {title}.",
+  "command_music_search": "Opened YouTube Music results for “{query}”. Choose a song to play.",
+  "wake_ready_label": "Say “{name}”",
+  "wake_paused_label": "Wake listening paused · press the microphone",
+  "wake_commands_hint": "Enter the assistant’s name, for example Kaito. Enable wake on name and save. Try “Kaito, open YouTube”, “play music”, or “volume 50”.",
+  "action_play_music": "Play music or search for the requested song"
 }

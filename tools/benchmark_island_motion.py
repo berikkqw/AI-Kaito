@@ -10,7 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 from doai.island import IslandController
 app=QApplication([]);app.setQuitOnLastWindowClosed(False)
-bridge=IslandController(app,integration=False);bridge.config.name='Preview';bridge.config.always_show_pill=True
+bridge=IslandController(app,integration=False);bridge.config.name='Preview';bridge.pinned=True
 bridge.page='';bridge.level=0;bridge.clock.stop()
 engine=QQmlApplicationEngine();engine.rootContext().setContextProperty('B',bridge)
 engine.load(QUrl.fromLocalFile(str(ROOT/'doai/qml/Island.qml')))
@@ -27,7 +27,7 @@ def transition():
     if index==8:
         ordered=sorted(frames)
         result=dict(frames=len(frames),median_ms=round(statistics.median(frames),2),p95_ms=round(ordered[int(len(ordered)*.95)],2),max_ms=round(max(frames),2),over_33ms=sum(v>33 for v in frames))
-        target=Path(os.environ.get('DOAI_BENCHMARK_DIR',str(ROOT/'artifacts/clear-014')));target.mkdir(parents=True,exist_ok=True)
+        target=Path(os.environ.get('DOAI_BENCHMARK_DIR',str(ROOT/'artifacts/commands-015')));target.mkdir(parents=True,exist_ok=True)
         (target/'motion.json').write_text(json.dumps(result,indent=2))
         print(json.dumps(result),flush=True);bridge.shutdown();return
     previous=0;until=time.perf_counter()+.35

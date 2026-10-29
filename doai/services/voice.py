@@ -9,16 +9,25 @@ from .. import platform_win,local_voice
 from ..config import data_dir
 
 
+def recognition_hint(name=''):
+    # Vocabulary only, never sample imperative sentences that could be echoed
+    # by a recognizer over background noise.
+    aliases=['Kaito','Кайто'] if name.strip().casefold() in ('kaito','кайто','қайто') else []
+    return ', '.join(dict.fromkeys(filter(None,[name.strip(),*aliases,'YouTube','Ютуб','Google','Spotify'])))
+
+
 def wake_phrase(text,name):
     if not name.strip():return None
-    pattern=r'^\s*(?:(?:ok|okay|ок|окей|hey|эй)\s+)?'+re.escape(name.strip())+r'(?=$|[\s,.!?:;])[\s,.!?:;]*(.*)$'
+    names=[name.strip()]
+    if name.strip().casefold() in ('kaito','кайто','қайто'):names=['kaito','кайто','қайто','кайту']
+    pattern=r'^\s*(?:(?:ok|okay|ок|окей|hey|эй)[, ]+)?(?:'+'|'.join(re.escape(n) for n in names)+r')(?=$|[\s,.!?:;])[\s,.!?:;]*(.*)$'
     match=re.match(pattern,text,re.I|re.S)
     return match.group(1).strip() if match else None
 
 
 def wait_for_phrase(name,language,cancelled):
     while not cancelled.is_set():
-        value=platform_win.recognize_speech(language,cancelled)
+        value=local_voice.recognize(language,cancelled,hint=recognition_hint(name)) if local_voice.available() else platform_win.recognize_speech(language,cancelled)
         command=wake_phrase(value,name)
         if command is not None:return command
     return None
@@ -54,7 +63,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         if cancelled.is_set():return ''
         if auto_stop and not heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
-        return local_voice.transcribe(audio,language,cancelled)
+        return local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None)
     finally:
         if writer:writer.close()
         if path:path.unlink(missing_ok=True)

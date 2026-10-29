@@ -137,7 +137,7 @@ def media_control(action='status',source='current'):
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager
         manager=await GlobalSystemMediaTransportControlsSessionManager.request_async()
         session=next((s for s in manager.get_sessions() if 'spotify' in s.source_app_user_model_id.lower()),None) if source=='spotify' else manager.get_current_session()
-        if session is None:return {'available':True,'title':'','artist':'','playing':False,'position':0,'duration':0}
+        if session is None:return {'available':True,'session':False,'title':'','artist':'','playing':False,'position':0,'duration':0}
         actions={'play':'try_play_async','pause':'try_pause_async','toggle':'try_toggle_play_pause_async','next':'try_skip_next_async','previous':'try_skip_previous_async'}
         if action in actions:
             if not await getattr(session,actions[action])():raise OSError('media_action_failed')
@@ -145,7 +145,7 @@ def media_control(action='status',source='current'):
         props=await session.try_get_media_properties_async()
         timeline=session.get_timeline_properties()
         state=session.get_playback_info()
-        result={'available':True,'title':props.title,'artist':props.artist,'playing':int(state.playback_status)==4,
+        result={'available':True,'session':True,'title':props.title,'artist':props.artist,'playing':int(state.playback_status)==4,
                 'position':timeline.position.total_seconds(),'duration':max(0,(timeline.end_time-timeline.start_time).total_seconds()),'artwork':''}
         if props.thumbnail:
             try:

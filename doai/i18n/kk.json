@@ -427,5 +427,21 @@
   "call_thinking": "Жауап дайындап жатырмын…",
   "call_speaking": "Жауап беріп жатырмын…",
   "call_silence": "Сөйлесу тоқтатылды: дауыс естілмеді.",
-  "voice_model_missing": "Дауыс моделін Баптаулар → Дауыс арқылы орнатыңыз."
+  "voice_model_missing": "Дауыс моделін Баптаулар → Дауыс арқылы орнатыңыз.",
+  "command_opened": "{target} ашылды.",
+  "command_failed": "Бұйрықты орындай алмадым. Қосылымды немесе бағдарламаны тексеріңіз.",
+  "command_volume": "Дыбыс {value} пайызға қойылды.",
+  "command_muted": "Дыбыс өшірілді.",
+  "command_unmuted": "Дыбыс қосылды.",
+  "command_timer": "Таймер {seconds} секундқа қосылды.",
+  "command_timer_stopped": "Таймер тоқтатылды.",
+  "command_no_music": "Ойнатылып жатқан музыка жоқ.",
+  "command_music_paused": "Музыка тоқтатылды.",
+  "command_music_changed": "Трек ауыстырылды.",
+  "command_music_playing": "Қазір {title} ойнап тұр.",
+  "command_music_search": "«{query}» іздеуін YouTube Music-та аштым. Әнді таңдаңыз.",
+  "wake_ready_label": "«{name}» деп шақырыңыз",
+  "wake_paused_label": "Тыңдау кідіртілген · микрофонды басыңыз",
+  "wake_commands_hint": "Атыңызды емес, көмекшінің атын жазыңыз. Мысалы: Kaito. Атымен шақыруды қосып, сақтаңыз. «Kaito, YouTube аш», «музыка қой», «дыбыс 50».",
+  "action_play_music": "Музыка қосу немесе әнді іздеу"
 }

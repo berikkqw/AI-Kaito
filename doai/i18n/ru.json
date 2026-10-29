@@ -427,5 +427,21 @@
   "call_thinking": "Думаю…",
   "call_speaking": "Отвечаю…",
   "call_silence": "Разговор остановлен: речь не обнаружена.",
-  "voice_model_missing": "Установите модель речи в Настройки → Голос."
+  "voice_model_missing": "Установите модель речи в Настройки → Голос.",
+  "command_opened": "Открыл {target}.",
+  "command_failed": "Не удалось выполнить команду. Проверьте соединение или приложение.",
+  "command_volume": "Громкость установлена на {value} процентов.",
+  "command_muted": "Звук выключен.",
+  "command_unmuted": "Звук включён.",
+  "command_timer": "Таймер запущен на {seconds} секунд.",
+  "command_timer_stopped": "Таймер остановлен.",
+  "command_no_music": "Нет активного музыкального плеера.",
+  "command_music_paused": "Музыка остановлена.",
+  "command_music_changed": "Трек переключён.",
+  "command_music_playing": "Сейчас играет {title}.",
+  "command_music_search": "Открыл поиск «{query}» в YouTube Music. Выберите песню.",
+  "wake_ready_label": "Скажите «{name}»",
+  "wake_paused_label": "Ожидание имени приостановлено · нажмите микрофон",
+  "wake_commands_hint": "Введите имя помощника, например Kaito. Включите отклик на имя и сохраните. «Кайто, открой YouTube», «включи музыку», «громкость 50».",
+  "action_play_music": "Включить музыку или найти указанную песню"
 }

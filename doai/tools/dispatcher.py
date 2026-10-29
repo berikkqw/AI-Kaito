@@ -24,7 +24,7 @@ class ToolDispatcher:
             description = description.replace('Anthropic', tr('local_destination', self.manager.config.language))
         self.progress(name)
         execution_args = dict(args)
-        if name == "search_files":
+        if name in ("search_files","play_music"):
             execution_args["cancelled"] = self.manager.cancelled
         result = self.manager.request(name, args, tool.tier, description,
                                       lambda: tool.executor(**execution_args), force_confirm=force)

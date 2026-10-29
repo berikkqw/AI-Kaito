@@ -20,17 +20,36 @@ def available():
     return (model_directory() / 'model.bin').is_file()
 
 
-def transcribe(audio, language, cancelled):
+def decode_local_audio(path,cancelled):
+    """Use the installed PyAV API, without obsolete metadata_errors kwargs."""
+    import av
+    import numpy as np
+    path=Path(path)
+    if not path.is_file():raise ValueError('voice_error')
+    chunks=[]
+    with av.open(str(path)) as container:
+        resampler=av.AudioResampler(format='fltp',layout='mono',rate=16000)
+        for frame in container.decode(audio=0):
+            if cancelled.is_set():return np.zeros(0,dtype=np.float32)
+            for converted in resampler.resample(frame):chunks.append(converted.to_ndarray().reshape(-1).copy())
+        for converted in resampler.resample(None):chunks.append(converted.to_ndarray().reshape(-1).copy())
+    return np.concatenate(chunks) if chunks else np.zeros(0,dtype=np.float32)
+
+
+def transcribe(audio, language, cancelled, hint=None):
     global _model
     if cancelled.is_set():
         return ''
+    if isinstance(audio,(str,Path)):
+        audio=decode_local_audio(audio,cancelled)
+        if cancelled.is_set() or not len(audio):return ''
     from faster_whisper import WhisperModel
     with _lock:
         if cancelled.is_set():
             return ''
         if _model is None:
             _model = WhisperModel(str(model_directory()), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)
-        segments, _ = _model.transcribe(audio, language=language, beam_size=3, vad_filter=True, condition_on_previous_text=False)
+        segments, _ = _model.transcribe(audio, language=language, beam_size=3, vad_filter=True, condition_on_previous_text=False,initial_prompt=hint)
         text = []
         for segment in segments:
             if cancelled.is_set():
@@ -39,7 +58,7 @@ def transcribe(audio, language, cancelled):
         return ' '.join(text)
 
 
-def recognize(language, cancelled):
+def recognize(language, cancelled, hint=None):
     import numpy as np
     import sounddevice as sd
     samples = []
@@ -51,8 +70,8 @@ def recognize(language, cancelled):
             samples.append(block[:, 0].copy())
             if float(np.sqrt(np.mean(block * block))) > 0.008:
                 last_voice = time.monotonic()
-            if last_voice and time.monotonic() - last_voice > 1.2:
+            if last_voice and time.monotonic() - last_voice > .8:
                 break
     if cancelled.is_set() or not samples or last_voice is None:
         return ''
-    return transcribe(np.concatenate(samples), language, cancelled)
+    return transcribe(np.concatenate(samples), language, cancelled,hint=hint)
