@@ -20,15 +20,15 @@ RowLayout {
             Repeater { model:root.windows.slice(0,2)
                 RowLayout { required property var modelData;Layout.fillWidth:true;spacing:6
                     readonly property bool stale:modelData.resets>0&&modelData.resets<=win.s.now
-                    Text { text:win.duration(modelData.minutes);color:win.muted;font.pixelSize:10;Layout.preferredWidth:43;elide:Text.ElideRight }
+                    Text { text:win.duration(modelData.minutes);color:win.muted;font.pixelSize:12;Layout.preferredWidth:43;elide:Text.ElideRight }
                     Rectangle { Layout.fillWidth:true;height:4;radius:2;color:win.line
                         Rectangle { width:parent.width*(parent.parent.stale?0:modelData.remaining/100);height:4;radius:2;color:win.ink }
                     }
-                    Text { text:parent.stale?"—":Math.round(modelData.remaining)+"%";color:win.ink;font.pixelSize:10;Layout.preferredWidth:30;horizontalAlignment:Text.AlignRight }
+                    Text { text:parent.stale?"—":Math.round(modelData.remaining)+"%";color:win.ink;font.pixelSize:12;Layout.preferredWidth:36;horizontalAlignment:Text.AlignRight }
                 }
             }
-            Text { visible:!root.windows.length;text:win.tr(root.selected.id==="ollama"?"local_short":root.selected.kind==="launcher"?(root.selected.installed?"agent_installed":"agent_missing"):"quota_unreported");color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
-            Text { text:root.plan.updated?win.tr("updated_at")+" "+new Date(root.plan.updated*1000).toLocaleTimeString(Qt.locale(win.s.language),"HH:mm"):win.tr(root.selected.kind==="launcher"?"open_agent":root.selected.id===win.s.activeAgent?"active_short":"open_chat");color:win.muted;font.pixelSize:9;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { visible:!root.windows.length;text:win.tr(root.selected.id==="ollama"?"local_short":root.selected.kind==="launcher"?(root.selected.installed?"agent_installed":"agent_missing"):"quota_unreported");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { text:root.plan.updated?win.tr("updated_at")+" "+new Date(root.plan.updated*1000).toLocaleTimeString(Qt.locale(win.s.language),"HH:mm"):win.tr(root.selected.kind==="launcher"?"open_agent":root.selected.id===win.s.activeAgent?"active_short":"open_chat");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
         }
     }
     Rectangle {
@@ -36,7 +36,7 @@ RowLayout {
         ColumnLayout {
             anchors.fill:parent;anchors.margins:10;spacing:6
             RowLayout { Layout.fillWidth:true
-                Text { text:win.tr("choose_agent");color:win.muted;font.pixelSize:10;Layout.fillWidth:true;elide:Text.ElideRight }
+                Text { text:win.tr("choose_agent");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
                 ActionButton { width:20;height:20;symbol:"plus";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
                 ActionButton { width:20;height:20;symbol:"agents";text:win.tr("tab_agents");onClicked:win.act("agents") }
             }
@@ -45,8 +45,8 @@ RowLayout {
                     Button { id:agentButton;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:95;implicitHeight:28;Accessible.name:modelData.name
                         background:Rectangle { radius:14;color:agentButton.hovered?win.hoverFill:win.surface;border.color:root.selected.id===modelData.id?win.muted:win.line }
                         contentItem:RowLayout { spacing:5
-                            Icon { name:win.agentSymbol(modelData);Layout.preferredWidth:15;Layout.preferredHeight:15;color:win.ink }
-                            Text { text:modelData.name.replace("Local · ","");textFormat:Text.PlainText;color:win.ink;font.pixelSize:10;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
+                            Icon { name:win.agentSymbol(modelData);Layout.preferredWidth:18;Layout.preferredHeight:18;color:win.ink }
+                            Text { text:modelData.name.replace("Local · ","");textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
                         }
                         onClicked:{win.focusedAgentId=modelData.id;win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id})}
                         CompactTip { visible:agentButton.hovered;text:modelData.name+" · "+win.tr(modelData.kind==="launcher"?"open":"activate") }

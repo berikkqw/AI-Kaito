@@ -7,6 +7,8 @@ ApplicationWindow {
     width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
+    readonly property bool sensorsOn:B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening
+    font.family:"Segoe UI";font.pixelSize:13
     readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
     readonly property color ink:dark?"#FFFFFF":"#000000"
     readonly property color surface:dark?"#000000":"#FFFFFF"
@@ -26,7 +28,7 @@ ApplicationWindow {
     property bool menuOpen:false
     property bool languageOpen:false
     property bool dialogOpen:false
-    onDialogOpenChanged:updateFormFocus()
+    onDialogOpenChanged:{updateFormFocus();act("dialog_active",{active:dialogOpen})}
     onSChanged: {
         var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
         var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
@@ -35,7 +37,12 @@ ApplicationWindow {
     background:null
     palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
     function tr(k){s.language;return B.text(k)}
-    function act(k,data){B.action(k,data?JSON.stringify(data):"")}
+    function act(k,data){
+        var call=B.conversation.state
+        if(k==="voice"&&call.active){if(call.phase==="call_listening")B.conversation.finish();else B.action("camera","");return}
+        if(["voice_reference","voice_preview","voice_reset","tts_voice","voice_stop"].indexOf(k)>=0&&(call.active||call.pending||call.phase==="call_speaking"))B.conversation.stop()
+        B.action(k,data?JSON.stringify(data):"")
+    }
     function updateFormFocus(){act("form_active",{active:dialogOpen||(activeFocusItem!==null&&activeFocusItem!==input&&typeof activeFocusItem.cursorPosition==="number"&&!activeFocusItem.readOnly)})}
     function languageName(code){return ({kk:"Қазақша",en:"English",ru:"Русский"})[code]}
     function maskNow(){if(!maskFrame.running)maskFrame.start()}
@@ -45,7 +52,7 @@ ApplicationWindow {
     function duration(minutes){return minutes===10080?tr("quota_week"):minutes>=60&&minutes%60===0?(minutes/60)+" "+tr("hours_short"):minutes?minutes+" "+tr("minutes_short"):tr("quota_window")}
     function resetText(epoch){if(!epoch)return "—";if(epoch<=s.now)return tr("quota_stale");return new Date(epoch*1000).toLocaleString(Qt.locale(s.language),"ddd HH:mm")}
     function symbolFor(label) {
-        var icons={open_folder:"notes",jump_terminal:"claude",record_system:"screen",review_insert:"check",summary_save:"notes",stop_recording:"stop",model_download:"down",attach:"paperclip",cancel:"close",clear_chat:"trash",close:"close",save:"check",continue:"check",start:"play",resume:"play",pause:"pause",stop:"stop",connect:"link",disconnect:"close",refresh:"refresh",add_agent:"plus",activate:"check",open:"play",agent_login:"claude",remove:"trash",tab_agents:"agents",tab_chat:"chat",tab_claude:"claude",tab_notes:"notes",tab_timer:"timer",tab_mail:"mail",tab_music:"music",settings:"settings",skins:"more",allow:"check",deny:"close",always:"shield",copy:"clipboard",new_note:"plus",delete:"trash",notetaker:"mic",install_hooks:"link",uninstall_hooks:"close",check_updates:"refresh",about:"info",open_data:"notes",screen_vision:"screen",permissions:"shield",audit:"notes",hide:"down",quit:"power",addons:"plus",record:"mic",insert:"check",summarize:"notes"};
+        var icons={camera:"camera",open_folder:"notes",jump_terminal:"claude",record_system:"screen",review_insert:"check",summary_save:"notes",stop_recording:"stop",model_download:"down",attach:"paperclip",cancel:"close",clear_chat:"trash",close:"close",save:"check",continue:"check",start:"play",resume:"play",pause:"pause",stop:"stop",connect:"link",disconnect:"close",refresh:"refresh",add_agent:"plus",activate:"check",open:"play",agent_login:"claude",remove:"trash",tab_agents:"agents",tab_chat:"chat",tab_claude:"claude",tab_notes:"notes",tab_timer:"timer",tab_mail:"mail",tab_music:"music",settings:"settings",skins:"more",allow:"check",deny:"close",always:"shield",copy:"clipboard",new_note:"plus",delete:"trash",notetaker:"mic",install_hooks:"link",uninstall_hooks:"close",check_updates:"refresh",about:"info",open_data:"notes",screen_vision:"screen",permissions:"shield",audit:"notes",hide:"down",quit:"power",addons:"plus",record:"mic",insert:"check",summarize:"notes"};
         for(var key in icons)if(label===tr(key))return icons[key];return "more"
     }
 
@@ -67,30 +74,30 @@ ApplicationWindow {
         width:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
         height:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
         radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
-        layer.enabled:true;clip:true
+        clip:true
         Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { duration:s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
 
 
-        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0;skin:s.skin;animate:false;mood:s.mood }
+        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0;skin:s.skin;animate:win.sensorsOn&&!s.reduceMotion;mood:s.mood }
         TapHandler { enabled:s.level===0;onTapped:act("expand") }
-        Rectangle { visible:s.level===0&&s.wakeListening;x:parent.width-9;y:8;width:3;height:3;radius:2;color:ink }
+        Rectangle { visible:s.level===0&&win.sensorsOn;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
         DropArea { anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
-            id:pill;layer.enabled:true;visible:s.level===1;x:10;width:parent.width-20;height:44
+            id:pill;visible:s.level===1;x:10;width:parent.width-20;height:44
             Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:s.mood;gazeX:s.gazeX;gazeY:s.gazeY;animate:!s.reduceMotion
                 TapHandler { onTapped:act("expand") }
                 DragHandler { target:null;onActiveChanged:if(!active&&translation.y< -8)act("hide") }
             }
             TextField { id:input;x:38;y:6;width:parent.width-68;height:32;text:win.draftText;onTextChanged:win.draftText=text;color:ink;placeholderText:activeFocus?tr("ask_short"):"Do AI";placeholderTextColor:muted;background:null;font.pixelSize:12;readOnly:s.busy;onAccepted:win.sendDraft();onActiveFocusChanged:act("input_active",{active:activeFocus&&text.length>0}) }
             ActionButton { x:parent.width-28;y:8;width:28;height:28;symbol:input.text.length?"paperclip":input.activeFocus?"mic":"down";text:tr(input.text.length?"attach":input.activeFocus?"voice":"open");onClicked:{if(input.text.length)files.open();else if(input.activeFocus)act("voice");else act("expand")} }
-            Rectangle { visible:s.recording||s.wakeListening;x:30;y:5;width:4;height:4;radius:2;color:ink }
+            Rectangle { visible:win.sensorsOn;x:30;y:5;width:4;height:4;radius:2;color:ink }
         }
         Item {
             anchors.fill:parent;visible:s.level>1
-            RowLayout { id:header;objectName:"islandHeader";layer.enabled:true;x:10;y:7;width:parent.width-20;height:26;spacing:3
+            RowLayout { id:header;objectName:"islandHeader";x:10;y:7;width:parent.width-20;height:26;spacing:3
                 ActionButton { width:26;height:24;symbol:"home";text:tr("tab_home");primary:s.tab==="home"&&!s.page;onClicked:act("tab",{tab:"home"}) }
                 ActionButton { width:26;height:24;symbol:"chat";text:tr("tab_chat");primary:s.tab==="chat"&&!s.page;onClicked:{act("tab",{tab:"chat"});win.focusComposer()} }
                 ActionButton { width:26;height:24;symbol:"plus";text:tr("addons");onClicked:act("addons") }
@@ -100,18 +107,19 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"pin";text:tr("keep_open");primary:s.pinned;onClicked:act("pin") }
                 ActionButton { width:24;height:24;symbol:"language";text:languageName(s.language);onClicked:{win.languageOpen=!win.languageOpen;win.menuOpen=false} }
                 ActionButton { width:24;height:24;symbol:"settings";text:tr("settings");onClicked:act("settings") }
+                ActionButton { visible:win.sensorsOn;width:24;height:24;symbol:"camera";text:tr("camera_live");primary:true;onClicked:act("camera") }
                 ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
             Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?34:10)
-                Loader { id:pageLoader;anchors.fill:parent;layer.enabled:true;asynchronous:true;active:s.level>1
+                Loader { id:pageLoader;anchors.fill:parent;asynchronous:true;active:s.level>1
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
                     NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
                     source:s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
                 }
             }
             Rectangle { id:tabs;x:10;y:parent.height-29;width:parent.width-20;height:24;radius:12;color:"transparent";visible:s.level===3
-                Flickable { id:dockView;layer.enabled:true;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
+                Flickable { id:dockView;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
                             ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
@@ -124,7 +132,7 @@ ApplicationWindow {
             }
             Rectangle { visible:win.menuOpen;z:30;x:10;y:38;width:208;height:110;color:raised;radius:18;border.color:line
                 Grid { anchors.centerIn:parent;columns:4;spacing:8
-                    Repeater { model:["settings","addons","screen_vision","permissions","audit","clear_chat","hide","quit"]
+                    Repeater { model:["settings","camera","screen_vision","permissions","audit","clear_chat","hide","quit"]
                         ActionButton { required property string modelData;iconOnly:true;width:40;height:40;text:tr(modelData);onClicked:{win.menuOpen=false;act(modelData)} }
                     }
                 }

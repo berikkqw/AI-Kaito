@@ -1,3 +1,23 @@
+# Do AI Island 0.14.0
+
+Run `dist/clear-014/DoAI/DoAI.exe` with its complete folder. Quit the older version first; the existing single-instance guard otherwise opens that instance.
+
+Text uses Qt CurveTextRendering, icons use analytic curve rendering with thicker strokes at 18 logical pixels, and nested offscreen texture layers are removed. Small labels have a 12-pixel minimum. The top dock remains compact with two rounded bottom corners. Pointer leave retracts all pages after 1.2 seconds, including focused forms and busy conversations. Pin, Always Show, onboarding, approvals and open native file dialogs keep the panel visible.
+
+Chat → Camera opens a local-only camera and voice page. Camera activation is explicit and session-only. A persistent backend sink owns the latest frame independently of page loading, so hiding the panel does not restart the webcam. Preview forwarding is capped at 15 fps; only a requested frame is converted to JPEG (maximum 960 × 720). Frames older than two seconds are refused. Device disconnection clears the frame and never opens another camera automatically. No camera images are saved, sent to cloud agents, or retained in conversation history. The small dock retains an activity indicator while sensors are active.
+
+The phone button starts a local half-duplex conversation with or without the camera. Each utterance is transcribed using offline Whisper, sent to local Ollama, then read by the selected Windows or cloned voice. The microphone starts again only after playback completes, so it does not transcribe its own answer. Three silent listening windows stop the session. Stop and Escape cancel recording/inference/playback and turn the camera off; generation tokens prevent late callbacks from restarting capture. Voice chat has no computer-action tools or cloud fallback. Main chat keeps its existing agent selection. A webcam frame is sampled at the end of a spoken question, rather than continuously analyzed. Spoken turn latency depends on local hardware and model loading; this is not simultaneous real-time video understanding.
+
+Camera and microphone hardware are never activated by startup or automated checks. Camera tests use synthetic frames. The new `--camera-smoke-test` entry point loads the packaged camera page with capture off. The three interface languages remain Kazakh, English and Russian. Prior offline speech quality and model licensing limitations below still apply.
+
+Validation: 142 automated cases pass across isolated groups, including frame freshness, local-only routing, release of image data, microphone/speech sequencing, late callback cancellation and pointer-leave behavior. Native QML checks pass at 100%, 125%, 150% and 200% display scaling. A generated white frame reached VideoOutput, survived page recreation, and cleared on Stop; no hardware camera was used. Real local vision correctly described a generated circle above a rectangle, taking 55.03 seconds including cold model loading while the release was building. This is a functional test, not a claim of real-time response. Actual webcam/microphone permissions and the user's room acoustics still need first-use checking in the app.
+
+The idle sample used 0.20% of one CPU core hidden and 1.76% compact. Eight opening/closing transitions yielded 143 frame intervals: median 15.84 ms, 95th percentile 18.26 ms, maximum 25.68 ms, none over 33 ms. These are measurements on this machine, with no camera capture or model inference running during the motion test.
+
+The 0.14 executable passes GUI startup, camera-page startup with capture off, offline recognition, native music, and muted cloned-speech playback/cancellation checks. The first cold packaged clone check timed out; a standalone synthetic generation then completed in 14.75 seconds and the packaged retry passed. All 39 packaged QML/language files match source, and pinned voice-model/vendor hashes are verified. Hardware webcam and microphone capture are left for the user's explicit first activation.
+
+---
+
 # Do AI Island 0.13.0
 
 Run `dist/voice-013/DoAI/DoAI.exe` with its entire folder, including `voice-runtime`. Quit older releases first. This version includes the top dock, native music and vector skins described below.

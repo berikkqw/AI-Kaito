@@ -27,7 +27,7 @@ def finish(level):
     results['L'+str(level)]={'cpu_one_core_percent':round((sum(process.cpu_times()[:2])-cpu)/(time.perf_counter()-started)*100,2),'working_set_mb':round(process.memory_info().rss/1024**2,2),'private_mb':round(process.memory_info().private/1024**2,2)}
     if level==0:begin(1)
     else:
-        target=ROOT/'artifacts/docked-012/performance.json';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(json.dumps(results,indent=2))
+        target=Path(os.environ.get('DOAI_BENCHMARK_DIR',str(ROOT/'artifacts/clear-014')))/'performance.json';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(json.dumps(results,indent=2))
         print(json.dumps(results),flush=True);bridge.shutdown()
 QTimer.singleShot(1500,lambda:begin(0))
 raise SystemExit(app.exec())

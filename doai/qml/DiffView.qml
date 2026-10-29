@@ -22,9 +22,9 @@ ListView {
         color:modelData.kind==="add"?win.surface:modelData.kind==="remove"?win.surface:win.raised
         Component.onCompleted:if(index<12&&!win.s.reduceMotion) reveal.start()
         SequentialAnimation { id:reveal;PropertyAction { target:line;property:"opacity";value:0 } PauseAnimation { duration:Math.min(index,11)*30 } NumberAnimation { target:line;property:"opacity";to:1;duration:120 } }
-        Text { x:5;y:4;width:30;text:modelData.oldNumber;color:win.muted;font.family:"Consolas";font.pixelSize:10;horizontalAlignment:Text.AlignRight }
-        Text { x:39;y:4;width:30;text:modelData.newNumber;color:win.muted;font.family:"Consolas";font.pixelSize:10;horizontalAlignment:Text.AlignRight }
-        Text { id:line;x:80;y:4;width:parent.width-88;text:modelData.text;color:modelData.kind==="add"?win.ink:modelData.kind==="remove"?win.ink:win.ink;wrapMode:Text.WrapAnywhere;font.family:"Consolas";font.pixelSize:11 }
+        Text { x:5;y:4;width:30;text:modelData.oldNumber;color:win.muted;font.family:"Consolas";font.pixelSize:12;horizontalAlignment:Text.AlignRight }
+        Text { x:39;y:4;width:30;text:modelData.newNumber;color:win.muted;font.family:"Consolas";font.pixelSize:12;horizontalAlignment:Text.AlignRight }
+        Text { id:line;x:80;y:4;width:parent.width-88;text:modelData.text;color:modelData.kind==="add"?win.ink:modelData.kind==="remove"?win.ink:win.ink;wrapMode:Text.WrapAnywhere;font.family:"Consolas";font.pixelSize:12 }
     }
     ScrollBar.vertical:ScrollBar {}
 }

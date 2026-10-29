@@ -93,7 +93,9 @@ def ensure_running(cancelled):
     environment.update(OLLAMA_HOST='127.0.0.1:11434', OLLAMA_NO_CLOUD='1', OLLAMA_MAX_LOADED_MODELS='1', OLLAMA_NUM_PARALLEL='1')
     subprocess.Popen([binary, 'serve'], env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    deadline = monotonic() + 12
+    # On a cold Windows login the local server can take longer than 12 seconds.
+    # This polling runs in the inference worker, never on the GUI thread.
+    deadline = monotonic() + 45
     while monotonic() < deadline:
         if cancelled.wait(0.2):
             raise InterruptedError()

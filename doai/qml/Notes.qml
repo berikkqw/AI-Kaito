@@ -16,7 +16,7 @@ ColumnLayout {
         delegate:Rectangle { required property var modelData;width:list.width-4;visible:search.text.length===0||(modelData.title+modelData.text).toLowerCase().indexOf(search.text.toLowerCase())>=0;height:visible?content.implicitHeight+12:0;color:win.surface;radius:14
             ColumnLayout { id:content;x:6;y:6;width:parent.width-12;spacing:4
                 Text { text:modelData.title;color:win.ink;font.pixelSize:12;font.bold:true;elide:Text.ElideRight;Layout.fillWidth:true }
-                Text { text:modelData.text;textFormat:Text.PlainText;color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true;maximumLineCount:4;elide:Text.ElideRight }
+                Text { text:modelData.text;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true;maximumLineCount:4;elide:Text.ElideRight }
                 Row { spacing:5
                     ActionButton { symbol:"notes";iconOnly:false;text:win.tr("summarize");onClicked:win.act("send",{text:win.tr("summarize")+":\n"+modelData.text}) }
                     ActionButton { symbol:"trash";iconOnly:false;text:win.tr("delete");onClicked:win.act("delete_note",{id:modelData.id,title:modelData.title}) }

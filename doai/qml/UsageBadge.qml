@@ -10,7 +10,7 @@ Button {
     Accessible.name:caption+" · "+win.tr("remaining")
     contentItem:Row { spacing:4
         Rectangle { width:4;height:4;radius:2;color:root.remaining>=0?win.ink:win.muted;anchors.verticalCenter:parent.verticalCenter }
-        Text { id:label;text:root.caption;color:win.muted;font.pixelSize:9;anchors.verticalCenter:parent.verticalCenter }
+        Text { id:label;text:root.caption;color:win.muted;font.pixelSize:12;anchors.verticalCenter:parent.verticalCenter }
     }
     background:Rectangle { radius:11;color:root.hovered?win.hoverFill:win.raised;border.color:win.line }
     CompactTip { visible:root.hovered;text:win.tr(root.remaining>=0?"remaining":"quota_unknown") }

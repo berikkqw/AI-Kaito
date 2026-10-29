@@ -33,6 +33,7 @@ bridge.pool.waitForDone(5000);app.processEvents()
 bridge.clock.stop()
 window.setProperty('dialogOpen',True);app.processEvents()
 assert bridge.form_active,'File chooser must prevent the panel from auto-hiding'
+assert bridge.dialog_active,'File chooser must hold auto-hide independently of editor focus'
 window.setProperty('dialogOpen',False);app.processEvents()
 assert not bridge.form_active,'Closing the file chooser must release the auto-hide hold'
 header_pixels=[]
@@ -60,10 +61,30 @@ bridge.codex_usage=codex_plan({'rateLimitsByLimitId':{'codex':{'planType':'plus'
 bridge.catalog_rows=[dict(id='codex',name='Codex',installed=True),dict(id='gemini',name='Gemini CLI',installed=False)]
 bridge.load_sessions([sample])
 out=Path(os.environ.get('DOAI_QML_ARTIFACTS',str(ROOT/'artifacts'/'island')));out.mkdir(parents=True,exist_ok=True)
-for tab in ('home','claude','music','chat','timer','inbox','clipboard','notes','agents','mail'):
+for tab in ('home','claude','music','chat','camera','timer','inbox','clipboard','notes','agents','mail'):
     bridge.action('tab','{"tab":"'+tab+'"}')
     QTest.qWait(650)
     snapshot().save(str(out/(tab+'.png')))
+    if tab=='camera':
+        # Exercise preview delivery and page teardown using a generated frame.
+        # No QCamera is ever constructed or activated by this check.
+        from unittest.mock import Mock
+        from PySide6.QtGui import QImage,QColor
+        from PySide6.QtMultimedia import QVideoFrame
+        camera=bridge.camera_service
+        camera.device=Mock();camera.device.isActive.return_value=True;camera.requested=True
+        frame=QImage(640,480,QImage.Format_RGB32);frame.fill(QColor('white'))
+        camera._frame(QVideoFrame(frame));camera.changed.emit();QTest.qWait(400)
+        active=snapshot();ratio=window.devicePixelRatio()
+        assert active.pixelColor(round(window.width()/2*ratio),round(140*ratio)).red()>240,'Camera preview is not receiving frames'
+        active.save(str(out/'camera-synthetic.png'))
+        bridge.conversation_service.answer='Synthetic preview — no webcam capture.';bridge.conversation_service.changed.emit()
+        bridge.action('tab','{"tab":"chat"}');QTest.qWait(250)
+        bridge.action('tab','{"tab":"camera"}');QTest.qWait(400)
+        assert camera.latest.isValid(),'Changing pages must not discard a live frame'
+        snapshot().save(str(out/'camera-answer.png'))
+        camera.stop();QTest.qWait(200)
+        assert not camera.latest.isValid() and not camera.requested
     if tab=='chat':
         surface=window.findChild(QObject,'islandSurface')
         assert round(surface.property('width'))==520 and round(surface.property('height'))==310
@@ -124,6 +145,20 @@ QTest.qWait(100)
 assert sent==['Draft survives navigation'],sent
 assert window.property('draftText')==''
 bridge.send=original_send
+# Switching the voice from settings must terminate an ongoing conversation;
+# the chat microphone must finish that conversation's own recording event.
+from PySide6.QtQml import QQmlExpression
+from unittest.mock import Mock
+original_stop=bridge.stop_speech;bridge.stop_speech=Mock()
+call=bridge.conversation_service
+call.active=True;call.owns_turn=True;call.phase='call_speaking';bridge.busy=True
+expression=QQmlExpression(engine.rootContext(),window,"act('voice_reset', {})");expression.evaluate()
+assert not expression.hasError() and not call.active and not bridge.busy
+call.active=True;call.owns_turn=True;call.pending=True;call.phase='call_listening'
+call.finish_phrase.clear()
+expression=QQmlExpression(engine.rootContext(),window,"act('voice', {})");expression.evaluate()
+assert not expression.hasError() and call.finish_phrase.is_set()
+call.pending=False;call.stop();bridge.stop_speech=original_stop
 bridge.confirm('Open Notepad?\nnotepad.exe',lambda:None,True);QTest.qWait(650);snapshot().save(str(out/'approval.png'))
 bridge.approval['questions']=[dict(question='Choose the layout',header='Layout',options=[dict(label='Compact',description='Small island'),dict(label='Expanded',description='Dashboard')],multiSelect=False)]
 bridge.changed.emit();QTest.qWait(650);snapshot().save(str(out/'question.png'))

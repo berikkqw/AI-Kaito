@@ -15,7 +15,7 @@ ScrollView {
             Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:44;radius:15;color:win.raised;border.color:win.line;border.width:win.s.activeAgent===modelData.id?1.5:1
                 RowLayout { anchors.fill:parent;anchors.margins:6;spacing:4
                     Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
-                    Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:10
+                    Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:12
                         HoverHandler { id:quotaHover }
                         CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }
                     }
@@ -26,7 +26,7 @@ ScrollView {
                 }
             }
         }
-        Text { text:win.s.agentStatus;color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true;visible:text.length>0 }
+        Text { text:win.s.agentStatus;color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true;visible:text.length>0 }
         RoundedField { visible:root.adding;id:name;placeholderText:win.tr("name");Layout.fillWidth:true }
         RoundedCombo { visible:root.adding;id:kind;textRole:"label";valueRole:"value";model:[{label:win.tr("agent_api"),value:"compatible"},{label:win.tr("agent_app"),value:"launcher"}];Layout.fillWidth:true }
         RoundedField { id:endpoint;visible:root.adding&&kind.currentValue==="compatible";placeholderText:"https://…/v1";Layout.fillWidth:true }

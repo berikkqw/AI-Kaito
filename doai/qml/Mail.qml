@@ -17,8 +17,8 @@ ScrollView {
             Rectangle { required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:84;radius:22;color:win.surface;border.color:win.ink;border.width:modelData.unread?1.2:0.4
                 Column { anchors.fill:parent;anchors.margins:14;spacing:6
                     Text { width:parent.width;textFormat:Text.PlainText;text:modelData.subject;color:win.ink;font.bold:modelData.unread;elide:Text.ElideRight }
-                    Text { width:parent.width;textFormat:Text.PlainText;text:modelData.sender;color:win.ink;opacity:0.65;font.pixelSize:11;elide:Text.ElideRight }
-                    Text { width:parent.width;elide:Text.ElideRight;textFormat:Text.PlainText;text:modelData.date;color:win.ink;opacity:0.5;font.pixelSize:10 }
+                    Text { width:parent.width;textFormat:Text.PlainText;text:modelData.sender;color:win.ink;opacity:0.65;font.pixelSize:12;elide:Text.ElideRight }
+                    Text { width:parent.width;elide:Text.ElideRight;textFormat:Text.PlainText;text:modelData.date;color:win.ink;opacity:0.5;font.pixelSize:12 }
                 }
             }
         }

@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QUrl, QRectF
 from PySide6.QtGui import QCursor, QPainterPath, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
+QQuickWindow.setTextRenderType(QQuickWindow.CurveTextRendering)
 from PySide6.QtWidgets import QApplication
 from .config import load_config, save_config
 from .i18n import tr, catalog
@@ -121,6 +122,10 @@ class IslandController(QObject):
         self.wake_paused=False
         self.wake_followup=False
         self.speech_callback=None
+        from .services.camera import CameraService
+        from .services.conversation import Conversation
+        self.camera_service=CameraService(self)
+        self.conversation_service=Conversation(self,self.camera_service)
         from .services.clone_voice import CloneSpeech
         self.clone_speech=CloneSpeech(data_dir(),self);self.clone_ready=self.clone_speech.available
         self.voice_importing=False;self.voice_status='';self.voice_import_request=0
@@ -213,6 +218,12 @@ class IslandController(QObject):
                     hookDiff=self.hook_diff, hookStatus=self.hook_status,
                     timerText=timer['text'],timerRunning=timer['running'],timer=timer,
                     clipboard=self.clipboard_rows,media=self.media,volume=self.volume)
+
+    @Property(QObject,constant=True)
+    def camera(self):return self.camera_service
+
+    @Property(QObject,constant=True)
+    def conversation(self):return self.conversation_service
 
     @Property(QObject,constant=True)
     def chatModel(self):return self.chat_model
@@ -348,14 +359,15 @@ class IslandController(QObject):
             if self.hover_since is None:self.hover_since=now
             elif now-self.hover_since>.5:self.level=3;self.changed.emit()
         else:self.hover_since=None
-        if self.level in (1,3) and not self.pinned and not self.page and not self.busy and not self.approval and not self.recording and not self.wake_active and self.mood!='speaking' and not self.clone_speech.active and not self.config.always_show_pill:
-            if inside or getattr(self,'input_active',False) or getattr(self,'form_active',False):
+        if self.level>0 and not self.pinned and not self.approval and self.page!='onboarding' and not getattr(self,'dialog_active',False) and not self.config.always_show_pill:
+            if inside:
                 self.away_since = None
             elif self.away_since is None:
                 self.away_since = now
             elif now - self.away_since >= 1.2:
                 self.level = 0
                 self.changed.emit()
+        else:self.away_since=None
         if int(now) != getattr(self, '_second', -1):
             self._second = int(now)
             if self.timer_service.tick():self.add_inbox('timer',self.text('tab_timer')+' · '+self.text(self.timer_service.phase))
@@ -378,7 +390,7 @@ class IslandController(QObject):
         if focus:self.wake_paused=False
         self.recap=weekly_recap(self.sessions,datetime.now().astimezone());self.maybe_recap()
         self.level = max(1, self.level)
-        self.mood = 'wave'
+        if not self.busy and not self.conversation_service.active:self.mood = 'wave'
         self.last_active = time.monotonic()
         self.changed.emit()
         if focus and self.window:
@@ -423,13 +435,15 @@ class IslandController(QObject):
                 self.tab=tabs[(current+int(data.get('direction',1)))%len(tabs)];self.page='';self.level=3
         elif name=='input_active':self.input_active=bool(data.get('active'))
         elif name=='form_active':self.form_active=bool(data.get('active'))
+        elif name=='dialog_active':self.dialog_active=bool(data.get('active'))
+        elif name=='camera':self.tab,self.page,self.level='camera','',3
         elif name=='set_language' and data.get('language') in ('kk','en','ru'):
             self.config.language=data['language'];self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name in ('addons','agents','mail'):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','music','timer','mail','inbox','clipboard','notes','claude'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
                 elif len(self.config.dock_tabs)<8:self.config.dock_tabs.append(tab)
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
@@ -493,7 +507,10 @@ class IslandController(QObject):
                 self.music_player.command(action,data.get('value',0))
         elif name=='voice_reference':self.import_voice(data.get('url',''))
         elif name=='voice_preview':self.speak(self.text('voice_clone_preview'))
-        elif name=='voice_stop':self.stop_speech()
+        elif name=='voice_stop':
+            if self.conversation_service.active:self.conversation_service.stop()
+            elif self.recording:self.voice_stop.set()
+            else:self.stop_speech()
         elif name=='tts_voice':
             if data.get('mode') in ('system','clone') and (data['mode']=='system' or self.config.voice_reference):
                 self.stop_speech();self.config.tts_voice=data['mode'];self.run_job(lambda:save_config(self.config),lambda _:None)
@@ -504,6 +521,7 @@ class IslandController(QObject):
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
+            self.conversation_service.stop()
             self.level, self.page = 1, '';self.pinned=False
             self.cancelled.set()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
@@ -614,8 +632,6 @@ class IslandController(QObject):
         elif name == 'voice':
             if self.recording:self.voice_stop.set()
             else:self.start_capture('chat')
-        elif name == 'voice_stop':
-            self.voice_stop.set()
         elif name == 'notetaker':
             self.page,self.level='notetaker',3
         elif name == 'record_meeting':
@@ -670,6 +686,7 @@ class IslandController(QObject):
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
         if not self.config.voice_enabled:
+            self.conversation_service.stop()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
         elif not self.config.wake_word_enabled:self.wake_cancel.set()
         if data.get('screen_name') in [s.name() for s in self.app.screens()]:
@@ -955,6 +972,7 @@ class IslandController(QObject):
 
     def start_wake(self):
         from . import local_voice
+        if self.conversation_service.active or self.conversation_service.pending:return
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
         self.wake_active=True;self.wake_cancel=Event()
@@ -1229,6 +1247,7 @@ class IslandController(QObject):
         self.run_job(reply,finished)
 
     def shutdown(self):
+        self.conversation_service.stop()
         if self.window:self.window.hide()
         self.music_request+=1;self.music_player.close();self.stream_update.stop()
         self.speech_callback=None;self.clone_speech.release()
@@ -1248,6 +1267,8 @@ class IslandController(QObject):
 
 
 def main():
+    camera_smoke='--camera-smoke-test' in sys.argv
+    smoke=camera_smoke or '--smoke-test' in sys.argv
     if '--clone-smoke-test' in sys.argv:
         from .services.clone_voice import smoke_test
         return smoke_test()
@@ -1260,7 +1281,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
-    if '--smoke-test' not in sys.argv:
+    if not smoke:
         from .services.instance import InstanceGuard
         instance=InstanceGuard(data_dir(),app)
         if not instance.acquire(lambda:bridge.wake()):return 0
@@ -1268,17 +1289,19 @@ def main():
     QQuickStyle.setStyle('Basic')
     engine = QQmlApplicationEngine()
     warnings=[]
-    if '--smoke-test' in sys.argv:engine.warnings.connect(lambda errors:warnings.extend(error.toString() for error in errors))
-    bridge = IslandController(app, integration='--smoke-test' not in sys.argv)
+    if smoke:engine.warnings.connect(lambda errors:warnings.extend(error.toString() for error in errors))
+    bridge = IslandController(app, integration=not smoke)
+    if camera_smoke:
+        bridge.config.name='Preview';bridge.tab='camera';bridge.level=3;bridge.page='';bridge.config.always_show_pill=True
     engine.rootContext().setContextProperty('B', bridge)
     path = Path(__file__).resolve().parent / 'qml' / 'Island.qml'
     engine.load(QUrl.fromLocalFile(str(path)))
     if not engine.rootObjects():
         return 2
     bridge.bind(engine.rootObjects()[0])
-    if '--smoke-test' in sys.argv:
+    if smoke:
         def smoke_done():
-            (data_dir()/'qml-smoke.json').write_text(json.dumps({'loaded':True,'warnings':warnings}),encoding='utf-8')
+            (data_dir()/('camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested}),encoding='utf-8')
             bridge.shutdown()
         QTimer.singleShot(1200,smoke_done)
     return app.exec()

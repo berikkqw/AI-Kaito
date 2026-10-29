@@ -35,9 +35,9 @@ ScrollView {
             ActionButton { symbol:win.s.cloneBusy?"stop":"play";text:win.tr(win.s.cloneBusy?"stop":"voice_test");enabled:!win.s.voiceImporting;onClicked:win.act(win.s.cloneBusy?"voice_stop":"voice_preview") }
             ActionButton { symbol:"close";text:win.tr("voice_reset");enabled:win.s.voiceReference;onClicked:win.act("voice_reset") }
         }
-        Text { visible:root.section==="voice"&&win.s.voiceName.length>0;text:win.s.voiceName;color:win.ink;font.pixelSize:11;elide:Text.ElideRight;Layout.fillWidth:true }
-        Text { visible:root.section==="voice";text:win.tr("voice_clone_hint");color:win.muted;font.pixelSize:10;wrapMode:Text.Wrap;Layout.fillWidth:true }
-        Text { visible:root.section==="voice";text:win.s.voiceImporting?win.tr("working"):!win.s.cloneReady?win.tr("voice_clone_missing"):win.s.voiceStatus?win.tr(win.s.voiceStatus):"";color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
+        Text { visible:root.section==="voice"&&win.s.voiceName.length>0;text:win.s.voiceName;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true }
+        Text { visible:root.section==="voice";text:win.tr("voice_clone_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
+        Text { visible:root.section==="voice";text:win.s.voiceImporting?win.tr("working"):!win.s.cloneReady?win.tr("voice_clone_missing"):win.s.voiceStatus?win.tr(win.s.voiceStatus):"";color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:voice; text:win.tr("enable_voice");checked:root.initial.voiceEnabled }
         RoundedCheck { visible:root.section==="voice";id:wake; text:win.tr("wake_by_name")+" · "+root.initial.name;checked:root.initial.wakeEnabled;enabled:voice.checked }
         RoundedCheck { visible:root.section==="voice";id:dictation; text:win.tr("dictation");checked:root.initial.dictationEnabled;enabled:voice.checked }

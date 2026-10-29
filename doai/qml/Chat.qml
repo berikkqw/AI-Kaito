@@ -7,8 +7,10 @@ Rectangle {
     ColumnLayout { anchors.fill:parent;anchors.margins:12;spacing:7
         RowLayout { Layout.fillWidth:true
             ActionButton { iconOnly:false;symbol:win.agentSymbol(root.selected);text:root.selected.name;onClicked:win.act("agents") }
-            Text { visible:win.s.agentStatus.length>0;text:win.s.agentStatus;color:win.muted;font.pixelSize:10;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { visible:win.s.agentStatus.length>0;text:win.s.agentStatus;color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
             Item { Layout.fillWidth:true }
+            ActionButton { symbol:"camera";text:win.tr("tab_camera");onClicked:win.act("camera") }
+            ActionButton { symbol:"call";text:win.tr("call_start");onClicked:win.act("camera") }
             ActionButton { symbol:"trash";text:win.tr("clear_chat");onClicked:win.act("clear_chat") }
         }
         Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:20
@@ -24,7 +26,7 @@ Rectangle {
             }
         }
         RowLayout { visible:win.s.attachments.length>0;Layout.fillWidth:true
-            Text { text:win.s.attachments.join(" · ");color:win.muted;font.pixelSize:10;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { text:win.s.attachments.join(" · ");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
             ActionButton { width:22;height:22;symbol:"close";text:win.tr("cancel");onClicked:win.act("remove_attachments") }
         }
         Rectangle { Layout.fillWidth:true;implicitHeight:Math.max(40,Math.min(72,editor.contentHeight+16));radius:20;color:win.hoverFill

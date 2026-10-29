@@ -27,8 +27,8 @@ def transition():
     if index==8:
         ordered=sorted(frames)
         result=dict(frames=len(frames),median_ms=round(statistics.median(frames),2),p95_ms=round(ordered[int(len(ordered)*.95)],2),max_ms=round(max(frames),2),over_33ms=sum(v>33 for v in frames))
-        (ROOT/'artifacts/docked-012').mkdir(parents=True,exist_ok=True)
-        (ROOT/'artifacts/docked-012/motion.json').write_text(json.dumps(result,indent=2))
+        target=Path(os.environ.get('DOAI_BENCHMARK_DIR',str(ROOT/'artifacts/clear-014')));target.mkdir(parents=True,exist_ok=True)
+        (target/'motion.json').write_text(json.dumps(result,indent=2))
         print(json.dumps(result),flush=True);bridge.shutdown();return
     previous=0;until=time.perf_counter()+.35
     bridge.level=(3,1,3,0)[index%4];index+=1;bridge.changed.emit()

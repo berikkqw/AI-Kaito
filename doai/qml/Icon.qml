@@ -6,7 +6,7 @@ Item {
     property color color: "#FFFFFF"
     implicitWidth: 24; implicitHeight: 24
     readonly property var paths: ({
-        heart:"M12 21 C-7 9 5 -2 12 6 C19 -2 31 9 12 21 Z", radio:"M4 8 H20 Q22 8 22 10 V19 Q22 21 20 21 H4 Q2 21 2 19 V10 Q2 8 4 8 M4 8 L19 2 M7 12 A3 3 0 1 0 7 18 A3 3 0 1 0 7 12 M14 13 H19 M14 17 H19", shuffle:"M3 5 H6 Q9 5 12 12 Q15 19 18 19 H22 M18 15 L22 19 L18 23 M3 19 H6 Q9 19 12 12 Q15 5 18 5 H22 M18 1 L22 5 L18 9", repeat:"M20 7 H7 Q3 7 3 12 Q3 17 7 17 H20 M16 3 L20 7 L16 11 M16 13 L20 17 L16 21", search:"M10 3 A7 7 0 1 0 10 17 A7 7 0 1 0 10 3 M15 15 L22 22", folder:"M2 6 H9 L11 9 H22 V20 H2 Z", external:"M14 2 H22 V10 M22 2 L11 13 M10 4 H3 V21 H20 V14",
+        camera:"M3 7 H7 L9 4 H15 L17 7 H21 V21 H3 Z M12 10 A4 4 0 1 0 12 18 A4 4 0 1 0 12 10", call:"M5 3 H9 L11 8 L8 11 Q10 15 14 17 L17 14 L22 16 V20 Q22 23 18 22 Q4 19 2 6 Q2 3 5 3", heart:"M12 21 C-7 9 5 -2 12 6 C19 -2 31 9 12 21 Z", radio:"M4 8 H20 Q22 8 22 10 V19 Q22 21 20 21 H4 Q2 21 2 19 V10 Q2 8 4 8 M4 8 L19 2 M7 12 A3 3 0 1 0 7 18 A3 3 0 1 0 7 12 M14 13 H19 M14 17 H19", shuffle:"M3 5 H6 Q9 5 12 12 Q15 19 18 19 H22 M18 15 L22 19 L18 23 M3 19 H6 Q9 19 12 12 Q15 5 18 5 H22 M18 1 L22 5 L18 9", repeat:"M20 7 H7 Q3 7 3 12 Q3 17 7 17 H20 M16 3 L20 7 L16 11 M16 13 L20 17 L16 21", search:"M10 3 A7 7 0 1 0 10 17 A7 7 0 1 0 10 3 M15 15 L22 22", folder:"M2 6 H9 L11 9 H22 V20 H2 Z", external:"M14 2 H22 V10 M22 2 L11 13 M10 4 H3 V21 H20 V14",
         pin:"M8 3 H16 M9 3 V10 L5 15 H19 L15 10 V3 M12 15 V22", spark:"M12 2 Q13 10 22 12 Q13 14 12 22 Q10 14 2 12 Q10 10 12 2", send:"M12 20 V4 M5 11 L12 4 L19 11",
         settings:"M12 3 L15 5 L18 5 L20 9 L19 12 L20 15 L18 19 L15 19 L12 21 L9 19 L6 19 L4 15 L5 12 L4 9 L6 5 L9 5 Z M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8",
         language:"M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M2 12 H22 M12 2 C5 9 5 15 12 22 M12 2 C19 9 19 15 12 22",
@@ -39,7 +39,7 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         width: 24; height: 24
         scale: root.width / 24; transformOrigin: Item.TopLeft
-        ShapePath { strokeColor: root.color; strokeWidth: 1.5; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+        ShapePath { strokeColor: root.color; strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
             PathSvg { path: root.paths[root.name] || root.paths.notes }
         }
     }
