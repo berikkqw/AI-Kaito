@@ -86,7 +86,19 @@ def decode_local_audio(path,cancelled):
     return np.concatenate(chunks) if chunks else np.zeros(0,dtype=np.float32)
 
 
-def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=False):
+def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=False,personal=True):
+    """Apply user vocabulary to final dictation; raw wake verification opts out."""
+    from .services.personal_dictionary import correct_transcript, vocabulary_hint
+    if cancelled.is_set():return ''
+    result=_transcribe(audio,language,cancelled,hint=vocabulary_hint(hint) if personal else hint,fast=fast,speech_segment=speech_segment)
+    if cancelled.is_set():return ''
+    if not hasattr(result,'language') and language in ('kk','ru','en'):
+        from .services.voice_text import VoiceText
+        result=VoiceText(result,language)
+    return correct_transcript(result) if personal else result
+
+
+def _transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=False):
     global _model
     if cancelled.is_set():
         return ''
@@ -140,14 +152,14 @@ def multilingual(audio,cancelled,hint=None,speech_segment=True,wake_name=''):
         result=wake_phrase(value,wake_name)
         if result is None:result=confirmed_kazakh_command(value,wake_name)
         return result if result is not None else ''
-    automatic=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
+    automatic=transcribe(audio,'auto',cancelled,hint=hint,fast=True,personal=False)
     command=content(automatic)
     parsed=parse_command(command)
     if has_negation(command) or (parsed is not None and (parsed.kind=='website' or getattr(automatic,'language','') in ('en','ru'))):
         return VoiceText(command,language_of(command,getattr(automatic,'language','kk')))
     if command and getattr(automatic,'language','') in ('en','ru'):
         return VoiceText(command,automatic.language)
-    kazakh=transcribe(audio,'kk',cancelled,speech_segment=speech_segment) if kazakh_asr.available() else ''
+    kazakh=transcribe(audio,'kk',cancelled,speech_segment=speech_segment,personal=False) if kazakh_asr.available() else ''
     localized=content(kazakh)
     if cancelled.is_set():return VoiceText('')
     if has_negation(localized) or parse_command(localized) is not None:
@@ -158,7 +170,7 @@ def multilingual(audio,cancelled,hint=None,speech_segment=True,wake_name=''):
     # Separate language passes may recover a mixed-language exact command.
     for alternate_language in ('en','ru'):
         if cancelled.is_set():return VoiceText('')
-        alternate=transcribe(audio,alternate_language,cancelled,hint=hint,fast=True)
+        alternate=transcribe(audio,alternate_language,cancelled,hint=hint,fast=True,personal=False)
         recovered=content(alternate)
         if parse_command(recovered) is not None or has_negation(recovered):
             return VoiceText(recovered,language_of(recovered,alternate_language))
@@ -201,10 +213,10 @@ def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lam
     """Decode captured audio once per needed language; never reopen the microphone."""
     from .services.voice import wake_phrase
     decode='ru' if wake_name.strip().casefold() in ('kaito','кайто','қайто') else language
-    text=transcribe(audio,decode,cancelled,hint=hint,fast=True)
+    text=transcribe(audio,decode,cancelled,hint=hint,fast=True,personal=False)
     command=wake_phrase(text,wake_name)
     if command is None and language=='auto':
-        text=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
+        text=transcribe(audio,'auto',cancelled,hint=hint,fast=True,personal=False)
         command=wake_phrase(text,wake_name)
     if command is not None and not cancelled.is_set():
         on_detect()
@@ -222,7 +234,7 @@ def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lam
             question=re.search(r'(?i)\b(?:what|why|how|which|что|как|почему|зачем|какой|қалай|неге|қандай|кім|қашан|деген)\b',command)
             if language in ('kk','auto') and short_brand and not question:
                 from .services.voice import confirmed_kazakh_command
-                accurate=transcribe(audio,'kk',cancelled,fast=True)
+                accurate=transcribe(audio,'kk',cancelled,fast=True,personal=False)
                 if cancelled.is_set():return ''
                 refined=confirmed_kazakh_command(accurate,wake_name)
                 if refined is not None and (parse_command(refined) is not None or has_negation(refined)):
@@ -237,12 +249,12 @@ def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lam
             from .services import kazakh_asr
             if language=='kk' and kazakh_asr.available():
                 from .services.voice import confirmed_kazakh_command
-                accurate=transcribe(audio,language,cancelled,speech_segment=True)
+                accurate=transcribe(audio,language,cancelled,speech_segment=True,personal=False)
                 refined=confirmed_kazakh_command(accurate,wake_name)
                 if refined is not None:return wake_name+', '+refined
             if parse_command(command) is not None:return text
             if language=='kk' and kazakh_asr.available():return wake_name
-            accurate=transcribe(audio,language,cancelled,hint=hint,speech_segment=True)
+            accurate=transcribe(audio,language,cancelled,hint=hint,speech_segment=True,personal=False)
             refined=wake_phrase(accurate,wake_name)
             return wake_name+', '+refined if refined is not None else wake_name
     return text

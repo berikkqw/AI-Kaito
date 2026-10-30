@@ -4,13 +4,18 @@ import QtQuick.Layouts
 ScrollView {
     id:root;clip:true
     ColumnLayout { width:root.availableWidth;spacing:8
+        Flow { Layout.fillWidth:true;spacing:6
+            Repeater { model:["dictionary","action_history","study","work","phone"]
+                ActionButton { required property string modelData;iconOnly:false;symbol:modelData;text:win.tr("tab_"+modelData);onClicked:win.act(modelData) }
+            }
+        }
         RowLayout { Layout.fillWidth:true
             ActionButton { iconOnly:false;symbol:"personal";text:win.tr("tab_personal");onClicked:win.act("personal") }
             ActionButton { iconOnly:false;symbol:"routines";text:win.tr("tab_routines");onClicked:win.act("routines") }
             ActionButton { iconOnly:false;symbol:"screen";text:win.tr("tab_screen_help");onClicked:win.act("screen_help") }
         }
         Flow { Layout.fillWidth:true;spacing:5
-            Repeater { model:["personal","routines","screen_help","whatsapp","telegram","instagram","chat","camera","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
+            Repeater { model:["dictionary","action_history","study","work","phone","personal","routines","screen_help","whatsapp","telegram","instagram","chat","camera","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
                 ActionButton { required property string modelData;iconOnly:true;width:38;height:38;symbol:modelData==="messengers"?"chat":modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
             }
         }

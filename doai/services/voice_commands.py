@@ -116,6 +116,18 @@ class CommandService(QObject):
         super().__init__(bridge);self.bridge=bridge;self.requested.connect(self.on_request)
 
     def execute(self,command,cancelled,language=None):
+        if cancelled is not None and cancelled.is_set():raise InterruptedError()
+        from .action_history import record_action
+        language=language or self.bridge.config.language
+        names={'website':'open_website','application':'open_application','volume':'set_volume',
+               'mute':'mute','timer':'set_timer','timer_stop':'timer_stop','music':'media_control','track':'play_music'}
+        keys={'website':'url','application':'app_name','volume':'value'}
+        name=names.get(command.kind,command.kind)
+        args={keys.get(command.kind,'value'):command.value}
+        return record_action(name,args,lambda:self._execute(command,cancelled,language),
+                             lambda answer:answer not in (tr('command_failed',language),tr('command_no_music',language),tr('cancelled',language)))
+
+    def _execute(self,command,cancelled,language=None):
         cancelled=cancelled if cancelled is not None else Event()
         if cancelled.is_set():raise InterruptedError()
         language=language or self.bridge.config.language

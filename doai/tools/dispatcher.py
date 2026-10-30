@@ -26,8 +26,9 @@ class ToolDispatcher:
         execution_args = dict(args)
         if name in ("search_files","play_music"):
             execution_args["cancelled"] = self.manager.cancelled
+        from ..services.action_history import record_action
         result = self.manager.request(name, args, tool.tier, description,
-                                      lambda: tool.executor(**execution_args), force_confirm=force)
+                                      lambda: record_action(name,args,lambda:tool.executor(**execution_args)), force_confirm=force)
         self.calls.append(name)
         if name == "search_files" and isinstance(result, list):
             self.confirmed_paths.update(str(Path(p).resolve()) for p in result)

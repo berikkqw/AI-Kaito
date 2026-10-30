@@ -13,7 +13,9 @@ def recognition_hint(name=''):
     # Vocabulary only, never sample imperative sentences that could be echoed
     # by a recognizer over background noise.
     aliases=['Kaito','Кайто'] if name.strip().casefold() in ('kaito','кайто','қайто') else []
-    return ', '.join(dict.fromkeys(filter(None,[name.strip(),*aliases,'YouTube','Ютуб','Google','Spotify'])))
+    from .personal_dictionary import vocabulary_hint
+    base=', '.join(dict.fromkeys(filter(None,[name.strip(),*aliases,'YouTube','Ютуб','Google','Spotify'])))
+    return vocabulary_hint(base,wake_name=name or None)
 
 
 def wake_phrase(text,name):
@@ -48,7 +50,8 @@ def wait_for_phrase(name,language,cancelled,on_detect=lambda:None):
         command=wake_phrase(value,name)
         if command is not None:
             from .voice_text import VoiceText,language_of
-            return VoiceText(command,language_of(value))
+            from .personal_dictionary import correct_transcript
+            return correct_transcript(VoiceText(command,language_of(value)),wake_name=name)
     return None
 
 

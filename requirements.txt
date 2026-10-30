@@ -14,3 +14,7 @@ winrt-Windows.Storage.Streams>=4!10.0.28000.2705,<5!0; sys_platform == "win32"
 telethon==1.45.0
 instagrapi==3.2.2
 edge-tts==7.3.1
+
+pypdf==6.21.2
+qrcode[pil]==8.2
+cryptography==50.0.2

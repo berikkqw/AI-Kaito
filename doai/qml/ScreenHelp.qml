@@ -28,9 +28,10 @@ ColumnLayout {
         }
         Text { anchors.centerIn:parent;visible:!win.s.screenPreview;text:root.t("Экранды түсіру үшін жоғарғы белгішені басыңыз","Нажмите значок снимка сверху","Use the capture icon above");color:win.muted;font.pixelSize:12 }
     }
+    RoundedField { id:goal;Layout.fillWidth:true;placeholderText:root.t("Нені табу керек?","Что нужно найти?","What should I point out?");maximumLength:1500 }
     RowLayout { Layout.fillWidth:true
-        Repeater { model:[{id:"explain",label:root.t("Түсіндір","Объясни","Explain"),icon:"chat"},{id:"translate",label:root.t("Аудар","Переведи","Translate"),icon:"language"},{id:"help",label:root.t("Көмектес","Помоги","Help"),icon:"spark"}]
-            ActionButton { required property var modelData;Layout.fillWidth:true;iconOnly:false;symbol:modelData.icon;text:modelData.label;enabled:win.s.screenPreview.length>0&&!win.s.busy;onClicked:win.act("screen_analyze",{operation:modelData.id,x:canvas.selectionLeft,y:canvas.selectionTop,width:canvas.selectionRight-canvas.selectionLeft,height:canvas.selectionBottom-canvas.selectionTop}) }
+        Repeater { model:[{id:"guide",label:root.t("Көрсет","Покажи","Guide"),icon:"screen"},{id:"explain",label:root.t("Түсіндір","Объясни","Explain"),icon:"chat"},{id:"translate",label:root.t("Аудар","Переведи","Translate"),icon:"language"},{id:"help",label:root.t("Көмектес","Помоги","Help"),icon:"spark"}]
+            ActionButton { required property var modelData;Layout.fillWidth:true;iconOnly:false;symbol:modelData.icon;text:modelData.label;enabled:win.s.screenPreview.length>0&&!win.s.busy;onClicked:win.act("screen_analyze",{operation:modelData.id,goal:goal.text,x:canvas.selectionLeft,y:canvas.selectionTop,width:canvas.selectionRight-canvas.selectionLeft,height:canvas.selectionBottom-canvas.selectionTop}) }
         }
     }
 }

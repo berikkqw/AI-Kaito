@@ -15,6 +15,7 @@ build/doai/
 build/silver-07/
 build/island/
 build/island025/
+build/island026/
 models/
 
 .pytest-*/

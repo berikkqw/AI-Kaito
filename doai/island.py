@@ -114,6 +114,12 @@ class IslandController(QObject):
         self.attachment_size = 0
         self.attachment_preview=''
         self.screen_preview='';self.screen_picture=None
+        self.screen_geometry=None
+        self.guide=dict(steps=[],index=0,visible=False)
+        self.guide_timer=QTimer(self);self.guide_timer.setSingleShot(True)
+        self.guide_timer.timeout.connect(self.hide_guide)
+        self.study_document=None;self.study_generation=0
+        self.study_state=dict(name='',answer='',status='',loading=False,busy=False,exercise=False)
         self.key = ''
         self.timer_service=TimerService()
         self.clipboard_rows=[]
@@ -151,6 +157,21 @@ class IslandController(QObject):
         self.personal_status='';self.personal_revision=0
         self.scenario_store=ScenarioStore()
         self.agent_preference_store=AgentPreferenceStore()
+        from .services.personal_dictionary import DictionaryStore
+        from .services.action_history import ActionHistory
+        from .services.work_sessions import WorkSessions
+        from .services.phone_pairing import PhonePairing
+        self.dictionary_store=DictionaryStore();self.dictionary_rows=[];self.dictionary_status='';self.dictionary_revision=0
+        self.action_history=ActionHistory();self.history_rows=[];self.history_status=''
+        self.work_store=WorkSessions();self.checkpoints=[]
+        self.phone_service=PhonePairing(self)
+        self.phone_service.requested.connect(self.phone_requested)
+        self.phone_service.approved.connect(self.phone_approved)
+        self.phone_service.changed.connect(self.changed.emit)
+        try:self.dictionary_rows=self.dictionary_store.snapshot()
+        except (OSError,ValueError):pass
+        try:self.checkpoints=self.work_store.snapshot()
+        except (OSError,ValueError):pass
         self.routines=[];self.agent_preferences={}
         try:self.routines=self.scenario_store.snapshot()
         except (OSError,ValueError):pass
@@ -277,6 +298,9 @@ class IslandController(QObject):
                     attachmentPreview=self.attachment_preview,screenPreview=self.screen_preview,
                     personal=self.personal_store.snapshot,sharePersonalContext=self.config.share_personal_context,
                     personalStatus=self.personal_status,personalRevision=self.personal_revision,
+                    dictionary=self.dictionary_rows,dictionaryStatus=self.dictionary_status,dictionaryRevision=self.dictionary_revision,
+                    actionHistory=self.history_rows,historyStatus=self.history_status,checkpoints=self.checkpoints,
+                    study=self.study_state,guide=self.guide,
                     routines=self.routines,agentPreferences=self.agent_preferences,
                     bargeInEnabled=self.config.barge_in_enabled,bargeListening=self.barge_monitor.active,
                     screens=[s.name() for s in self.app.screens()], screen=self.config.screen_name,
@@ -298,6 +322,9 @@ class IslandController(QObject):
 
     @Property(QObject,constant=True)
     def camera(self):return self.camera_service
+
+    @Property(QObject,constant=True)
+    def phone(self):return self.phone_service
 
     @Property(QObject,constant=True)
     def conversation(self):return self.conversation_service
@@ -493,6 +520,26 @@ class IslandController(QObject):
             return
         self.last_active = time.monotonic()
         if name.startswith('messenger_'):self.messengers.action(name,data)
+        elif name=='dictionary_action':self.dictionary_action(data)
+        elif name=='history_action':self.history_action(data)
+        elif name in ('dictionary','action_history','study','work','phone','guidance'):
+            self.page=name;self.level=3;self.voice_only=False
+            if name=='action_history':self.refresh_history()
+        elif name=='checkpoint_save':self.checkpoint_save(data)
+        elif name=='checkpoint_delete':
+            def delete():self.work_store.delete(data.get('id'));return self.work_store.snapshot()
+            self.run_job(delete,lambda rows:setattr(self,'checkpoints',rows),'checkpoint_invalid')
+        elif name=='checkpoint_recap':self.show_card(self.work_store.recap(self.config.language,data.get('id')))
+        elif name=='study_import':self.import_study(data.get('url',''))
+        elif name=='study_clear':
+            self.study_generation+=1;self.study_cancel.set() if hasattr(self,'study_cancel') else None
+            self.study_document=None;self.study_state=dict(name='',answer='',status='',loading=False,busy=False,exercise=False)
+        elif name=='study_run':self.study_run(data)
+        elif name=='guide_show':
+            if self.guide['steps']:self.guide['visible']=True;self.guide_timer.start(8000)
+        elif name=='guide_step':
+            self.hide_guide();self.guide['index']=max(0,min(len(self.guide['steps'])-1,self.guide['index']+int(data.get('delta',1))))
+        elif name=='guide_close':self.hide_guide();self.page='screen_help'
         elif name=='personal_action':self.personal_action(data)
         elif name=='personal_share':
             self.config.share_personal_context=bool(data.get('enabled'));self.rebuild_provider()
@@ -567,12 +614,12 @@ class IslandController(QObject):
                 self.rebuild_provider()
             self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='set_language' and data.get('language') in ('kk','en','ru'):
-            self.wake_cancel.set();self.config.language=data['language'];self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
+            self.wake_cancel.set();self.config.language=data['language'];self.rebuild_provider();self.refresh_history();self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name in ('addons','agents','mail'):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help','dictionary','action_history','study','work','phone'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
                 elif len(self.config.dock_tabs)<12:self.config.dock_tabs.append(tab)
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
@@ -668,6 +715,7 @@ class IslandController(QObject):
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
+            self.hide_guide()
             self.companion_turn=False;self.followup_capture=False
             self.voice_only=False;self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
             self.conversation_service.stop()
@@ -925,6 +973,154 @@ class IslandController(QObject):
         def failed(_):self.personal_status=self.text('personal_error');self.changed.emit()
         self.run_job(work,done,'personal_error',failed)
 
+    def dictionary_action(self,data):
+        self.dictionary_status=''
+        def work():
+            if data.get('action')=='delete':self.dictionary_store.delete(data.get('id'))
+            elif data.get('action')=='save':self.dictionary_store.save(data)
+            else:raise ValueError('dictionary_invalid')
+            return self.dictionary_store.snapshot()
+        def done(rows):self.dictionary_rows=rows;self.dictionary_revision+=1;self.wake_cancel.set()
+        def failed(_):self.dictionary_status=self.text('dictionary_invalid');self.changed.emit()
+        self.run_job(work,done,'dictionary_invalid',failed)
+
+    def refresh_history(self):
+        self.run_job(lambda:self.action_history.snapshot(self.config.language),lambda rows:setattr(self,'history_rows',rows),'history_unavailable')
+
+    def execute_undo(self,identifier,cancelled,language):
+        try:
+            identifier=identifier or self.action_history.latest_undoable()
+            if not identifier:return tr('history_unavailable',language)
+            preview=self.action_history.preview_undo(identifier,language)
+            allow,_=self.ask(preview,{},False,cancelled)
+            if not allow or cancelled.is_set():return tr('cancelled',language)
+            self.action_history.undo(identifier)
+            return tr('history_undone',language)
+        except ValueError as error:
+            key=str(error)
+            return tr(key if key in catalog(language) else 'history_unavailable',language)
+
+    def history_action(self,data):
+        if data.get('action')=='refresh':self.refresh_history();return
+        if data.get('action')!='undo' or self.busy:return
+        self.busy=True;self.cancelled=Event();cancelled=self.cancelled
+        def done(answer):self.busy=False;self.history_status=answer;self.refresh_history();self.page='action_history';self.level=3
+        def failed(_):self.busy=False;self.history_status=self.text('history_unavailable');self.changed.emit()
+        self.run_job(lambda:self.execute_undo(data.get('id'),cancelled,self.config.language),done,'history_unavailable',failed)
+
+    def checkpoint_save(self,data):
+        def work():self.work_store.save(data);return self.work_store.snapshot()
+        self.run_job(work,lambda rows:setattr(self,'checkpoints',rows),'checkpoint_invalid')
+
+    def phone_requested(self,_request):
+        if not self.busy and not self.approval:
+            self.voice_only=False;self.page='phone';self.level=3;self.changed.emit()
+
+    def phone_approved(self,request):
+        identifier=request.get('id','')
+        if not self.phone_service.is_current(identifier):return
+        if self._closing or self.busy or self.approval:
+            self.phone_service.complete(identifier,False,self.text('working'));return
+        kind=request.get('kind')
+        if kind=='text':
+            self.voice_only=False;self.page='';self.tab='chat';self.level=3
+            self.reviewText.emit(str(request.get('text','')))
+            self.phone_service.complete(identifier,True,self.text('phone_draft_ready'))
+        elif kind=='command':
+            self.send(str(request.get('text','')))
+            self.phone_service.complete(identifier,True,self.text('phone_command_accepted'))
+        elif kind=='file':
+            self.show_card(self.text('phone_file_saved')+'\n'+str(request.get('path','')))
+            self.phone_service.complete(identifier,True,self.text('phone_file_saved'))
+        else:self.phone_service.complete(identifier,False,self.text('service_error'))
+        self.changed.emit()
+
+    def readonly_provider(self,vision=False,config=None):
+        base=config or self.config
+        identifier=base.active_agent or base.provider
+        if vision and identifier!='anthropic':identifier='ollama'
+        from .services.agent_preferences import effective_config
+        cfg=effective_config(base,identifier,self.agent_preferences);cfg.share_personal_context=False
+        if identifier=='anthropic' and self.key:
+            from .ai.anthropic_provider import AnthropicProvider
+            provider=AnthropicProvider(self.key,cfg)
+        elif identifier=='claude_cli':
+            from .services.agent_chat import ClaudeCLI
+            provider=ClaudeCLI(cfg)
+        elif identifier=='ollama':provider=OllamaProvider(cfg)
+        else:
+            from .services.agent_chat import CompatibleChat
+            profile=next((p for p in cfg.agent_profiles if p.get('id')==identifier and p.get('kind')=='compatible'),None)
+            if not profile:raise ValueError('agents_unavailable')
+            provider=CompatibleChat(profile,cfg)
+        provider.tools={};provider.tool_names=set()
+        return provider
+
+    def import_study(self,url):
+        path=QUrl(str(url))
+        if not path.isLocalFile() or path.host():return
+        self.study_generation+=1;generation=self.study_generation
+        if hasattr(self,'study_cancel'):self.study_cancel.set()
+        self.study_state=dict(name='',answer='',status=self.text('working'),loading=True,busy=False,exercise=False)
+        self.study_document=None
+        from .services.study import read_document
+        def done(document):
+            if generation!=self.study_generation:return
+            self.study_document=document
+            self.study_state.update(name=document['name'],loading=False,status=self.text('study_excerpt_hint') if document['truncated'] else '')
+        def failed(key):
+            if generation!=self.study_generation:return
+            self.study_state.update(loading=False,status=self.text(key));self.changed.emit()
+        self.run_job(lambda:read_document(path.toLocalFile()),done,'study_invalid',failed)
+
+    def study_run(self,data):
+        if not self.study_document or self.study_state['busy'] or self.busy:return
+        generation=self.study_generation;operation=data.get('operation','ask');config=copy.deepcopy(self.config)
+        def start():
+            if generation!=self.study_generation:return
+            self.page='study';self.level=3;self.study_state.update(busy=True,status=self.text('working'))
+            self.study_cancel=Event();cancelled=self.study_cancel
+            document=copy.deepcopy(self.study_document);previous=self.study_state['answer']
+            def work():
+                from .services.study import learning_prompt
+                from .services.agent_router import checked
+                provider=self.readonly_provider(config=config)
+                prompt=learning_prompt(document,operation,str(data.get('question','')),config.language,previous)
+                return checked(provider,lambda:provider.reply(prompt,[],lambda *_:{'error':'study_read_only'},cancelled))
+            def done(answer):
+                if generation!=self.study_generation or cancelled.is_set():return
+                self.study_state.update(busy=False,status='',answer=str(answer),exercise=operation=='quiz')
+            def failed(key):
+                if generation!=self.study_generation:return
+                self.study_state.update(busy=False,status=self.text(key));self.changed.emit()
+            self.run_job(work,done,'service_error',failed)
+        identifier=self.config.active_agent or self.config.provider
+        if identifier=='ollama':start()
+        else:
+            name=next((r['name'] for r in self.agent_cards() if r['id']==identifier),identifier)
+            self.confirm(self.text('study_send_confirm')+'\n'+self.study_document['name']+' → '+name,start)
+
+    def hide_guide(self):
+        self.guide['visible']=False;self.guide_timer.stop();self.changed.emit()
+
+    def run_guidance(self,attachments,region,goal):
+        if self.busy:return
+        self.busy=True;self.cancelled=Event();cancelled=self.cancelled;self.hide_guide();config=copy.deepcopy(self.config)
+        def work():
+            from .services.screen_guidance import guide_prompt,parse_guidance
+            from .services.agent_router import checked
+            provider=self.readonly_provider(vision=True,config=config)
+            try:
+                answer=checked(provider,lambda:provider.reply(guide_prompt(goal,config.language),attachments,lambda *_:{'error':'guidance_read_only'},cancelled))
+                return parse_guidance(answer,region)
+            finally:attachments.clear()
+        def done(steps):
+            self.busy=False
+            if cancelled.is_set():return
+            self.guide=dict(steps=steps,index=0,visible=False);self.page='guidance';self.level=3
+        def failed(_):self.busy=False;self.show_card(self.text('guide_invalid'))
+        self.run_job(work,done,'guide_invalid',failed)
+
     def routine_save(self,data):
         self.settings_error=''
         def work():self.scenario_store.save(data);return self.scenario_store.snapshot()
@@ -957,7 +1153,7 @@ class IslandController(QObject):
         routine=next((r for r in self.routines if r['id']==data.get('id')),None)
         if not routine:return
         self.busy=True;self.cancelled=Event();cancelled=self.cancelled
-        def done(answer):self.busy=False;self.show_card(answer)
+        def done(answer):self.busy=False;self.refresh_history();self.show_card(answer)
         def failed(_):self.busy=False;self.show_card(self.text('routine_stopped'))
         self.run_job(lambda:self.execute_routine(copy.deepcopy(routine),cancelled,self.config.language),done,'routine_stopped',failed)
 
@@ -1568,6 +1764,9 @@ class IslandController(QObject):
             picture=self.window.screen().grabWindow(0)
             if picture.isNull():raise ValueError('capture_failed')
             self.screen_picture=picture
+            geometry=self.window.screen().geometry()
+            self.screen_geometry=dict(x=geometry.x(),y=geometry.y(),width=geometry.width(),height=geometry.height())
+            self.screen_destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'ollama'
             picture=picture.scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
             raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
             self.screen_preview='data:image/png;base64,'+base64.b64encode(bytes(raw)).decode()
@@ -1577,16 +1776,29 @@ class IslandController(QObject):
 
     def analyze_screen(self,data):
         if self.screen_picture is None or self.busy:return
+        destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'ollama'
+        if destination!=getattr(self,'screen_destination',destination):
+            picture=self.screen_picture
+            def approved():
+                if picture is self.screen_picture:
+                    self.screen_destination=destination;self.analyze_screen(data)
+            self.confirm(self.text('screen_consent' if destination=='anthropic' else 'screen_consent_local'),approved);return
         from .services.screen_selection import selection_rect,screen_prompt
         from PySide6.QtCore import QByteArray,QBuffer,QIODevice
         import base64
         try:
             rect=selection_rect(self.screen_picture.width(),self.screen_picture.height(),data)
+            geometry=self.screen_geometry or dict(x=0,y=0,width=self.screen_picture.width(),height=self.screen_picture.height())
+            region=dict(x=geometry['x']+rect[0]/self.screen_picture.width()*geometry['width'],y=geometry['y']+rect[1]/self.screen_picture.height()*geometry['height'],
+                        width=rect[2]/self.screen_picture.width()*geometry['width'],height=rect[3]/self.screen_picture.height()*geometry['height'])
             picture=self.screen_picture.copy(*rect).scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
             raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
             self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode()))]
             self.screen_picture=None;self.screen_preview=''
-            self.send(screen_prompt(data.get('operation'),self.config.language))
+            if data.get('operation')=='guide':
+                attachments,self.attachments=self.attachments,[]
+                self.run_guidance(attachments,region,data.get('goal') or self.text('guide_default_goal'))
+            else:self.send(screen_prompt(data.get('operation'),self.config.language))
         except (ValueError,TypeError):self.show_card(self.text('invalid_selection'))
 
     def append_token(self,token):
@@ -1606,6 +1818,9 @@ class IslandController(QObject):
         command=parse_command(text) if not self.attachments else None
         intent=companion_intent(text) if not self.attachments else None
         personal_command=not self.attachments and self.personal_store.matches(text)
+        from .services.action_history import history_intent
+        history_command=history_intent(text) if not self.attachments else None
+        checkpoint_command=not self.attachments and self.work_store.matches(text)
         from .services.scenarios import match_routine
         routine=match_routine(text,self.routines) if not self.attachments else None
         if spoken:self.companion_turn=bool(self.config.companion_enabled and command is None and routine is None and intent!='stop')
@@ -1623,7 +1838,7 @@ class IslandController(QObject):
         self.attachment_names=[];self.attachment_size=0
         self.attachment_preview=''
         self.messages.extend([dict(role='user',text=text),dict(role='assistant',text='')])
-        local_request=local_answer is not None or personal_command or routine is not None
+        local_request=local_answer is not None or personal_command or routine is not None or bool(history_command) or checkpoint_command
         if local_request:
             for row in self.messages[-2:]:row['local_only']=True
         self.messages=self.messages[-100:]
@@ -1658,6 +1873,11 @@ class IslandController(QObject):
         def reply():
             if local_answer is not None:return local_answer
             if personal_command:return self.personal_store.command(text,reply_language)
+            if history_command=='undo':return self.execute_undo(None,cancelled,reply_language)
+            if history_command=='show':
+                rows=self.action_history.snapshot(reply_language)
+                return '\n'.join(row['time']+' · '+row['title'] for row in rows[:8]) or tr('history_empty',reply_language)
+            if checkpoint_command:return self.work_store.recap(reply_language)
             if routine is not None:return self.execute_routine(routine,cancelled,reply_language)
             from .services.agent_chat import QuotaReached
             from .services.agent_router import checked,candidates,Unavailable,RETRYABLE
@@ -1714,6 +1934,7 @@ class IslandController(QObject):
                 provider.history.extend([dict(role='user',content=text),dict(role='assistant',content=str(answer))])
             if self.config.save_history and not local_request:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
             self.refresh_notes()
+            if command is not None or routine is not None or executed or history_command:self.refresh_history()
             if personal_command or any(name in executed for name in ('remember_fact','forget_fact','create_task','update_task','delete_task','create_reminder','delete_reminder')):self.refresh_personal()
             if self.save_answer_note:
                 self.save_answer_note=False
@@ -1730,6 +1951,9 @@ class IslandController(QObject):
 
     def shutdown(self):
         self._closing=True;self.companion_turn=False;self.reaction_timer.stop()
+        self.hide_guide();self.phone_service.stop()
+        if hasattr(self,'study_cancel'):self.study_cancel.set()
+        self.study_generation+=1
         self.stop_barge();self.barge_monitor.release()
         if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
@@ -1752,6 +1976,9 @@ class IslandController(QObject):
 
 
 def main():
+    if '--phone-smoke-test' in sys.argv:
+        from .services.phone_pairing import smoke_test
+        return smoke_test()
     if '--natural-voice-smoke-test' in sys.argv:
         from .services.natural_voice import smoke_test
         return smoke_test()
@@ -1816,7 +2043,7 @@ def main():
         return 2
     bridge.bind(engine.rootObjects()[0])
     if features_smoke:
-        pages=['personal','routines','agent_style','screen_help'];loaded=[]
+        pages=['personal','routines','agent_style','screen_help','dictionary','action_history','study','work','phone','guidance'];loaded=[]
         def next_feature():
             loader=bridge.window.findChild(QObject,'islandPageLoader')
             loaded.append(dict(page=bridge.page,loaded=bool(loader and loader.property('item'))))
