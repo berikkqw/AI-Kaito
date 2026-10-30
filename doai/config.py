@@ -37,6 +37,9 @@ class Config:
     notifications: bool = True
     speak_answers: bool = False
     tts_voice: str = 'system'
+    natural_voice_consent: bool = False
+    companion_enabled: bool = True
+    startup_briefing: bool = True
     voice_reference: str = ''
     voice_name: str = ''
     wake_word_enabled: bool = False
@@ -92,10 +95,11 @@ def load_config(path: Path | None = None) -> Config:
             if key in Config.__dataclass_fields__ and type(value) is type(getattr(defaults, key)):
                 setattr(defaults, key, value)
         defaults.name = defaults.name.strip()[:24]
-        defaults.tts_voice=defaults.tts_voice if defaults.tts_voice in ('system','clone') else 'system'
+        defaults.tts_voice=defaults.tts_voice if defaults.tts_voice in ('system','clone','natural') else 'system'
+        if defaults.tts_voice=='natural' and not defaults.natural_voice_consent:defaults.tts_voice='system'
         if not re.fullmatch(r'[a-f0-9]{24}\.wav',defaults.voice_reference):defaults.voice_reference=''
         defaults.voice_name=defaults.voice_name[:48]
-        if not defaults.voice_reference:defaults.tts_voice='system'
+        if not defaults.voice_reference and defaults.tts_voice=='clone':defaults.tts_voice='system'
         defaults.provider = defaults.provider if defaults.provider in {'ollama', 'anthropic', 'demo'} else 'ollama'
         if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_model):
             defaults.local_model = 'qwen3:4b-local'

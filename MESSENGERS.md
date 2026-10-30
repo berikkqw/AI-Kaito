@@ -1,6 +1,6 @@
-# Do AI 0.23 — native compact messaging
+# Do AI 0.24 — native compact messaging
 
-Run `dist/voice-icons-023/DoAI/DoAI.exe`; keep its entire folder. WhatsApp, Telegram and Instagram have separate vector dock icons (also available under +). The native Qt panel is 520×300 logical pixels, with a mascot, conversation list, incoming/outgoing bubbles and a text composer. Enter or the arrow sends to the currently displayed recipient. No browser page is embedded or opened. All messages remain outside AI prompts.
+Run `dist/companion-024/DoAI/DoAI.exe`; keep its entire folder. WhatsApp, Telegram and Instagram have separate vector dock icons (also available under +). The native Qt panel is 520×300 logical pixels, with a mascot, conversation list, incoming/outgoing bubbles and a text composer. Enter or the arrow sends to the currently displayed recipient. No browser page is embedded or opened. All messages remain outside AI prompts.
 
 ## Connect
 

@@ -59,6 +59,7 @@ class IslandController(QObject):
     voiceProgress = Signal(int)
     wakeHeard = Signal()
     voiceAgentChosen = Signal(object)
+    characterChanged = Signal()
 
     def __init__(self, app, integration=True):
         super().__init__()
@@ -73,6 +74,10 @@ class IslandController(QObject):
         self.tab = 'home'
         self.page = 'onboarding' if not self.config.name else ''
         self.mood = 'idle'
+        self.expression='';self.reaction_serial=0;self.speech_level=0.0
+        self.companion_turn=False;self.followup_capture=False;self._closing=False
+        self.reaction_timer=QTimer(self);self.reaction_timer.setSingleShot(True)
+        self.reaction_timer.timeout.connect(self.clear_expression)
         self.busy = False
         self.last_active = time.monotonic()
         self.away_since = None
@@ -139,8 +144,15 @@ class IslandController(QObject):
         self.clone_speech=CloneSpeech(data_dir(),self);self.clone_ready=self.clone_speech.available
         self.voice_importing=False;self.voice_status='';self.voice_import_request=0
         self.clone_speech.phaseChanged.connect(self.clone_phase)
+        self.clone_speech.levelChanged.connect(self.set_speech_level)
         self.clone_speech.done.connect(self.clone_finished)
         self.clone_speech.failed.connect(self.clone_failed)
+        from .services.natural_voice import NaturalSpeech
+        self.natural_speech=NaturalSpeech(data_dir(),self)
+        self.natural_speech.phaseChanged.connect(self.natural_phase)
+        self.natural_speech.levelChanged.connect(self.set_speech_level)
+        self.natural_speech.done.connect(self.clone_finished)
+        self.natural_speech.failed.connect(self.clone_failed)
         self.gaze=(0.0,0.0)
         self.dictation_pressed=False
         self.download_percent=0
@@ -175,7 +187,7 @@ class IslandController(QObject):
             self.run_job(storage.get_api_key, self.key_loaded)
             self.run_job(self.start_relay,self.relay_ready)
         self.clock = QTimer(self)
-        self.clock.setInterval(50 if self.config.voice_enabled and self.config.dictation_enabled else 200)
+        self.clock.setInterval(50)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
         self.hotkey=platform_win.Hotkey()
@@ -183,6 +195,38 @@ class IslandController(QObject):
         if integration:
             app.installNativeEventFilter(self.native_filter)
             if not self.hotkey.register(self.config.hotkey):self.add_inbox('error',self.text('hotkey_failed'))
+            self.startup_deadline=time.monotonic()+60
+            QTimer.singleShot(12000,self.startup_companion)
+
+    @Property('QVariantMap', notify=characterChanged)
+    def character(self):
+        return dict(gazeX=self.gaze[0],gazeY=self.gaze[1],expression=self.expression,
+                    reactionSerial=self.reaction_serial,speechLevel=self.speech_level)
+
+    def set_speech_level(self,value):
+        self.speech_level=max(0.,min(1.,float(value)));self.characterChanged.emit()
+
+    def clear_expression(self):
+        self.expression='';self.characterChanged.emit()
+
+    def react(self,expression,duration=1800):
+        if not self.config.companion_enabled:return
+        self.expression=expression;self.reaction_serial+=1
+        self.reaction_timer.start(duration);self.characterChanged.emit()
+
+    def startup_companion(self):
+        if self._closing or not self.config.startup_briefing or not self.config.name:return
+        if self.busy or self.recording or self.voice_only or self.approval or self.conversation_service.active:
+            if time.monotonic()<self.startup_deadline:QTimer.singleShot(3000,self.startup_companion)
+            return
+        from .services.companion import startup_briefing
+        answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)
+        self.add_inbox('companion',answer)
+        if self.config.voice_enabled:
+            self.voice_language=self.config.language;self.voice_cancel=Event()
+            self.voice_only=True;self.level=1;self.page='';self.companion_turn=False
+            self.react('wave',2200);self.speak_voice_answer(answer)
+        self.changed.emit()
 
     @Property('QVariantMap', notify=changed)
     def state(self):
@@ -218,8 +262,8 @@ class IslandController(QObject):
                     voiceEnabled=self.config.voice_enabled, dictationEnabled=self.config.dictation_enabled,
                     dictationKey=self.config.dictation_key,wakeEnabled=self.config.wake_word_enabled,wakePaused=self.wake_paused,
                     speakAnswers=self.config.speak_answers,
-                    ttsVoice=self.config.tts_voice,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
-                    cloneReady=self.clone_ready,cloneBusy=self.clone_speech.active,voiceImporting=self.voice_importing,voiceStatus=self.voice_status,
+                    ttsVoice=self.config.tts_voice,naturalConsent=self.config.natural_voice_consent,companionEnabled=self.config.companion_enabled,startupBriefing=self.config.startup_briefing,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
+                    cloneReady=self.clone_ready,cloneBusy=self.clone_speech.active or self.natural_speech.active,voiceImporting=self.voice_importing,voiceStatus=self.voice_status,
                     recording=self.recording,wakeListening=self.wake_active,voiceText=self.voice_text,voiceMode=self.voice_mode,
                     voiceTarget=self.voice_target.get('title',''),downloadPercent=self.download_percent,
                     usage=selected.get('usage',-1), activeLine=next((s.get('action','') for s in self.session_rows.values() if s.get('active')),''),
@@ -352,7 +396,7 @@ class IslandController(QObject):
         if self.integration and self.config.voice_enabled and self.config.dictation_enabled:
             down=platform_win.hotkey_down(self.config.dictation_key)
             if down and not self.dictation_pressed and not self.busy:
-                self.voice_target=platform_win.foreground_identity();self.start_capture('dictation')
+                self.voice_cancel=Event();self.voice_target=platform_win.foreground_identity();self.start_capture('dictation')
             if not down and self.dictation_pressed and self.voice_mode=='dictation':self.voice_stop.set()
             self.dictation_pressed=down
         if not self.window:
@@ -363,7 +407,9 @@ class IslandController(QObject):
         local = self.window.mapFromGlobal(point)
         inside = self.window.mask().contains(local)
         now = time.monotonic()
-        self.gaze=(max(-1,min(1,(local.x()-self.window.width()/2)/180)),max(-1,min(1,(local.y()-28)/180))) if self.level else (0,0)
+        gaze=(round(max(-1,min(1,(local.x()-self.window.width()/2)/220)),2),round(max(-1,min(1,(local.y()-28)/220)),2))
+        if gaze!=self.gaze:
+            self.gaze=gaze;self.characterChanged.emit()
         if now-self.last_active>300 and self.mood=='idle':self.mood='sleepy'
         if hot and self.level == 0 and not self.voice_only:
             self.wake(False)
@@ -390,7 +436,7 @@ class IslandController(QObject):
                 self.run_job(database.due_reminders,reminders)
             if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
-            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.clone_speech.active and not self.wake_active and not self.busy and not self.recording:self.start_wake()
+            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.clone_speech.active and not self.natural_speech.active and not self.wake_active and not self.busy and not self.recording:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -423,6 +469,13 @@ class IslandController(QObject):
             return
         self.last_active = time.monotonic()
         if name.startswith('messenger_'):self.messengers.action(name,data)
+        elif name=='poke':self.react('offended',1700)
+        elif name=='pet':self.react('happy',2400)
+        elif name=='companion_briefing':
+            from .services.companion import startup_briefing
+            answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)
+            self.show_card(answer)
+            if self.config.voice_enabled:self.speak(answer,language=self.config.language)
         elif name == 'wake':
             self.wake()
         elif name=='plan':
@@ -537,11 +590,18 @@ class IslandController(QObject):
         elif name=='voice_reference':self.import_voice(data.get('url',''))
         elif name=='voice_preview':self.speak(self.text('voice_clone_preview'))
         elif name=='voice_stop':
+            self.voice_cancel.set()
+            if self.followup_capture:
+                self.voice_cancel.set();self.voice_stop.set();self.voice_only=False;self.level=0
+            self.companion_turn=False;self.followup_capture=False
             if self.conversation_service.active:self.conversation_service.stop()
             elif self.recording:self.voice_stop.set()
             else:self.stop_speech()
         elif name=='tts_voice':
-            if data.get('mode') in ('system','clone') and (data['mode']=='system' or self.config.voice_reference):
+            if data.get('mode') in ('system','clone','natural') and (data['mode']!='clone' or self.config.voice_reference):
+                if data['mode']=='natural' and not self.config.natural_voice_consent:
+                    if data.get('consent') is not True:return
+                    self.config.natural_voice_consent=True
                 self.stop_speech();self.config.tts_voice=data['mode'];self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='voice_reset':
             self.stop_speech();self.voice_import_request+=1;self.voice_importing=False
@@ -550,6 +610,7 @@ class IslandController(QObject):
         elif name == 'expand':
             self.level, self.page = 3, ''
         elif name == 'collapse':
+            self.companion_turn=False;self.followup_capture=False
             self.voice_only=False;self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
             self.conversation_service.stop()
             self.level, self.page = 1, '';self.pinned=False
@@ -661,7 +722,8 @@ class IslandController(QObject):
             if row:self.show_card(row['text'])
         elif name == 'voice':
             if self.recording:self.voice_stop.set()
-            else:self.start_capture('wake_chat')
+            else:
+                self.voice_cancel=Event();self.wake_paused=False;self.start_capture('wake_chat')
         elif name == 'notetaker':
             self.page,self.level='notetaker',3
         elif name == 'record_meeting':
@@ -711,13 +773,15 @@ class IslandController(QObject):
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
+        for field in ('companion_enabled','startup_briefing','open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
         if not self.config.voice_enabled:
+            self.companion_turn=False;self.followup_capture=False
             self.conversation_service.stop()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+            self.stop_speech()
         elif not self.config.wake_word_enabled:self.wake_cancel.set()
         if data.get('screen_name') in [s.name() for s in self.app.screens()]:
             self.config.screen_name = data['screen_name']
@@ -729,7 +793,7 @@ class IslandController(QObject):
         if type(data.get('hook_timeout')) is int:self.config.hook_timeout=max(10,min(60,data['hook_timeout']))
         if self.relay:self.relay.timeout=self.config.hook_timeout
         self.wake_cancel.set();self.wake_paused=False
-        self.clock.setInterval(50 if self.config.voice_enabled and self.config.dictation_enabled else 200)
+        self.clock.setInterval(50)
         if self.integration:
             if self.config.hotkey!=old_hotkey and not self.hotkey.register(self.config.hotkey):
                 self.config.hotkey=old_hotkey;self.hotkey.register(old_hotkey);self.add_inbox('error',self.text('hotkey_failed'))
@@ -977,37 +1041,51 @@ class IslandController(QObject):
             self.page,self.level='settings',3;self.changed.emit();return
         if not local_voice.available():
             self.page,self.level='voice_download',2;self.changed.emit();return
+        if self.natural_speech.active or self.clone_speech.active or self.mood=='speaking':self.stop_speech()
         if self.wake_active:
             self.wake_cancel.set()
+            pending_cancel=self.voice_cancel
             if mode!='dictation' or platform_win.hotkey_down(self.config.dictation_key):
-                QTimer.singleShot(150,lambda:self.start_capture(mode,system))
+                def retry_capture():
+                    if not self._closing and pending_cancel is self.voice_cancel and not pending_cancel.is_set():self.start_capture(mode,system)
+                QTimer.singleShot(150,retry_capture)
             return
         if self.recording or self.busy:return
         from .services.voice import record_and_transcribe
         self.voice_mode=mode;self.recording=True;self.busy=True;self.voice_text=''
         self.voice_stop=Event();self.voice_cancel=Event()
+        capture_cancel=self.voice_cancel;capture_stop=self.voice_stop
         self.mood='listening';self.level=1 if mode=='wake_chat' else 2;self.page='' if mode=='wake_chat' else 'voice'
         if mode=='wake_chat':self.voice_only=True
         def finished(text):
+            if capture_cancel is not self.voice_cancel:return
             self.recording=False;self.busy=False;self.mood='idle';self.voice_text=text
-            if self.voice_cancel.is_set():self.page='';self.level=1
+            if capture_cancel.is_set():
+                self.page='';self.level=0;self.voice_only=False;self.companion_turn=False;self.followup_capture=False
             elif mode=='meeting':self.page='notetaker';self.level=3
             elif mode=='dictation':self.page='voice_review';self.level=3
             elif mode=='wake_chat':
                 self.page='';self.level=1
                 from .services.voice_text import language_of
                 self.voice_language=language_of(text,self.voice_language)
-                if text:self.send(text,spoken=True)
+                if text:
+                    self.followup_capture=False;self.send(text,spoken=True)
+                elif self.followup_capture:
+                    self.followup_capture=False;self.companion_turn=False;self.voice_only=False;self.level=0
                 else:self.speak_voice_answer(tr('voice_empty',self.voice_language))
             else:
                 self.page='';self.level=3;self.tab='chat';self.reviewText.emit(text)
             self.changed.emit()
         def failed(key):
+            if capture_cancel is not self.voice_cancel:return
+            self.companion_turn=False;self.followup_capture=False
             self.recording=False;self.busy=False;self.mood='error';self.page=''
+            if capture_cancel.is_set() or self._closing:
+                self.voice_only=False;self.level=0;self.mood='idle';self.changed.emit();return
             if mode=='wake_chat':self.speak_voice_answer(tr(key,self.voice_language))
             else:self.show_card(self.text(key))
         language=self.recognition_language()
-        self.run_job(lambda:record_and_transcribe(language,self.voice_stop,self.voice_cancel,mode=='meeting',system,mode=='wake_chat'),finished,'voice_error',failed)
+        self.run_job(lambda:record_and_transcribe(language,capture_stop,capture_cancel,mode=='meeting',system,mode=='wake_chat'),finished,'voice_error',failed)
         self.changed.emit()
 
     def recognition_language(self):
@@ -1024,7 +1102,7 @@ class IslandController(QObject):
 
     def start_wake(self):
         from . import local_voice
-        if self.wake_active or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active:return
+        if self.wake_active or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
         if self.conversation_service.active or self.conversation_service.pending:return
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
@@ -1088,10 +1166,27 @@ class IslandController(QObject):
         if self.voice_ack_pending:
             self.voice_answer=str(answer);return
         cancelled=self.voice_cancel
-        def done(_):
+        def done(success):
             if cancelled.is_set() or cancelled is not self.voice_cancel:return
+            if success and self.companion_turn and self.config.companion_enabled and self.config.voice_enabled and not self.wake_paused:
+                self.wake_followup=True;self.mood='listening';self.changed.emit()
+                def listen_again():
+                    if self._closing or cancelled.is_set() or cancelled is not self.voice_cancel:return
+                    self.wake_followup=False
+                    if self.companion_turn and self.config.companion_enabled and self.config.voice_enabled and not self.wake_paused and not self.busy and not self.recording:
+                        self.followup_capture=True;self.start_capture('wake_chat')
+                QTimer.singleShot(350,listen_again)
+                return
+            self.companion_turn=False;self.followup_capture=False
             self.voice_only=False;self.level=0;self.page='';self.mood='idle';self.changed.emit()
         self.speak(str(answer),done,language=self.voice_language)
+
+    def natural_phase(self,phase):
+        self.mood={'loading':'thinking','speaking':'speaking'}.get(phase,'idle')
+        if phase=='speaking':self.voice_status='voice_natural_playing'
+        elif phase=='loading':self.voice_status='voice_natural_preparing'
+        elif self.voice_status in ('voice_natural_playing','voice_natural_preparing'):self.voice_status=''
+        self.changed.emit()
 
     def clone_phase(self,phase):
         self.mood={'loading':'thinking','speaking':'speaking'}.get(phase,'idle')
@@ -1111,6 +1206,7 @@ class IslandController(QObject):
         self.speech_callback=None
         if hasattr(self,'speech'):self.speech.stop()
         self.clone_speech.stop()
+        self.natural_speech.stop();self.set_speech_level(0)
 
     def import_voice(self,url):
         from .services.clone_voice import import_reference
@@ -1125,9 +1221,20 @@ class IslandController(QObject):
             if request==self.voice_import_request:self.voice_importing=False;self.voice_status=key;self.changed.emit()
         self.run_job(lambda:import_reference(url,data_dir()/'voices'),imported,'voice_clone_sample_error',failed)
 
-    def speak(self,text,finished=None,fast=False,language=None):
+    def speak(self,text,finished=None,fast=False,language=None,local_fallback=False):
         self.stop_speech()
         if not (fast and self.voice_wake_pending):self.wake_cancel.set()
+        if self.config.tts_voice=='natural' and self.config.natural_voice_consent and not local_fallback:
+            def completed(success):
+                if success:
+                    if finished:finished(True)
+                elif self.natural_speech.last_error and not self.natural_speech.has_spoken and not self._closing:
+                    self.voice_status='voice_natural_fallback'
+                    self.speak(text,finished,fast,language,local_fallback=True)
+                elif finished:finished(False)
+            self.speech_callback=completed
+            self.natural_speech.speak(text,language or self.config.language)
+            return
         if self.config.tts_voice=='clone' and not fast:
             self.speech_callback=finished
             self.clone_speech.speak(text,language or self.config.language,data_dir()/'voices'/self.config.voice_reference)
@@ -1137,12 +1244,17 @@ class IslandController(QObject):
         if not hasattr(self,'speech'):
             self.speech=QTextToSpeech(self)
             def state_changed(state):
-                if self.clone_speech.active:return
+                if self.clone_speech.active or self.natural_speech.active:return
                 self.mood='speaking' if state==QTextToSpeech.Speaking else 'idle';self.changed.emit()
                 if state in (QTextToSpeech.Ready,QTextToSpeech.Error):
                     callback,self.speech_callback=self.speech_callback,None
                     if callback:callback(state==QTextToSpeech.Ready)
             self.speech.stateChanged.connect(state_changed)
+            def word_spoken(*_):
+                if self.natural_speech.active or self.clone_speech.active:return
+                self.set_speech_level(.45)
+                QTimer.singleShot(100,lambda:self.set_speech_level(0) if not self.natural_speech.active and not self.clone_speech.active else None)
+            self.speech.sayingWord.connect(word_spoken)
         if not (fast and self.voice_wake_pending):self.wake_cancel.set()
         self.speech_callback=None
         locales=self.speech.availableLocales()
@@ -1272,7 +1384,14 @@ class IslandController(QObject):
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
         from .services.voice_commands import parse_command
+        from .services.companion import companion_intent,messenger_briefing,startup_briefing,expression_for_reply,conversation_reply
         command=parse_command(text) if not self.attachments else None
+        intent=companion_intent(text) if not self.attachments else None
+        if spoken:self.companion_turn=bool(self.config.companion_enabled and command is None and intent!='stop')
+        local_answer=None
+        if intent=='messages':local_answer=messenger_briefing(self.messengers.states,self.voice_language if spoken else self.config.language,self.config.messenger_services)
+        elif intent=='briefing':local_answer=startup_briefing(self.messengers.states,self.voice_language if spoken else self.config.language,self.config.messenger_services)
+        elif intent in ('stop','talk'):local_answer=conversation_reply(self.voice_language if spoken else self.config.language,ending=intent=='stop')
         self.busy=True
         self.cancelled=Event();cancelled=self.cancelled;self.wake_cancel.set()
         self.mood='thinking'
@@ -1281,6 +1400,8 @@ class IslandController(QObject):
         self.attachment_names=[];self.attachment_size=0
         self.attachment_preview=''
         self.messages.extend([dict(role='user',text=text),dict(role='assistant',text='')])
+        if local_answer is not None:
+            for row in self.messages[-2:]:row['local_only']=True
         self.messages=self.messages[-100:]
         provider=self.provider
         blocked=self.blocked_voice_agents() if spoken else set()
@@ -1306,6 +1427,7 @@ class IslandController(QObject):
             return provider.reply(text,attachments,dispatch,self.cancelled)
         def reply_text(key):return tr(key,reply_language)
         def reply():
+            if local_answer is not None:return local_answer
             from .services.agent_chat import QuotaReached
             from .services.agent_router import checked,candidates,Unavailable,RETRYABLE
             active=self.config.active_agent or self.config.provider
@@ -1324,7 +1446,7 @@ class IslandController(QObject):
             if cancelled.is_set():return reply_text('cancelled')
             if (not spoken and not self.config.auto_fallback) or executed:
                 return result(reply_text('quota_no_replay') if executed else reply_text(reason) if reason in catalog(reply_language) else reply_text('service_error'))
-            history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2]][-12:]
+            history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2] if not m.get('local_only')][-12:]
             for identifier,factory,config in candidates(routing_config,self.key,attachments):
                 if identifier==active or identifier in blocked or cancelled.is_set():continue
                 try:
@@ -1354,9 +1476,11 @@ class IslandController(QObject):
             self.messages[-1]['text']=str(answer)
             self.busy=False;self.mood='happy'
             if cancelled.is_set():self.mood='idle';return
+            expression=expression_for_reply(str(answer))
+            if expression!='idle':self.react(expression,2200)
             if command is not None and isinstance(getattr(provider,'history',None),list):
                 provider.history.extend([dict(role='user',content=text),dict(role='assistant',content=str(answer))])
-            if self.config.save_history:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
+            if self.config.save_history and local_answer is None:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
             self.refresh_notes()
             if self.save_answer_note:
                 self.save_answer_note=False
@@ -1372,11 +1496,12 @@ class IslandController(QObject):
         self.run_job(reply,finished,'service_error',failed)
 
     def shutdown(self):
+        self._closing=True;self.companion_turn=False;self.reaction_timer.stop()
         if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
         if self.window:self.window.hide()
         self.music_request+=1;self.music_player.close();self.stream_update.stop()
-        self.speech_callback=None;self.clone_speech.release()
+        self.speech_callback=None;self.clone_speech.release();self.natural_speech.release()
         self.cancelled.set()
         self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
         if hasattr(self,'speech'):self.speech.stop()
@@ -1393,6 +1518,9 @@ class IslandController(QObject):
 
 
 def main():
+    if '--natural-voice-smoke-test' in sys.argv:
+        from .services.natural_voice import smoke_test
+        return smoke_test()
     if '--messenger-clients-smoke-test' in sys.argv:
         from telethon import TelegramClient
         from instagrapi import Client

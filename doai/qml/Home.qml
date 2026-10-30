@@ -10,7 +10,9 @@ RowLayout {
     readonly property var shortcuts:win.agentItems.filter(function(a){return a.id==="claude_cli"||a.id==="ollama"||a.id==="grok_web"||a.catalogId}).concat(win.agentItems.filter(function(a){return a.id!=="claude_cli"&&a.id!=="ollama"&&a.id!=="grok_web"&&!a.catalogId})).slice(0,4)
     Rectangle {
         Layout.fillWidth:true;Layout.preferredWidth:240;Layout.fillHeight:true;radius:20;color:win.raised;border.color:win.line
-        Mascot { x:10;anchors.verticalCenter:parent.verticalCenter;width:46;height:46;skin:win.s.skin;mood:win.s.mood;animate:!win.s.reduceMotion }
+        Mascot { x:10;anchors.verticalCenter:parent.verticalCenter;width:46;height:46;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+            TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
+        }
         ColumnLayout {
             x:66;y:12;width:parent.width-78;spacing:6
             RowLayout { Layout.fillWidth:true;spacing:4

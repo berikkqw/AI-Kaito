@@ -468,5 +468,17 @@
   "messenger_reply_hint": "Ответ… Enter — отправить",
   "tab_whatsapp": "WhatsApp",
   "tab_telegram": "Telegram",
-  "tab_instagram": "Instagram"
+  "tab_instagram": "Instagram",
+  "companion_enabled": "Живой персонаж и продолжение разговора",
+  "startup_briefing": "Краткий обзор при запуске",
+  "companion_briefing": "Что нового?",
+  "voice_natural": "Естественный · Microsoft",
+  "voice_natural_consent": "Произносимый текст отправляется сервису Microsoft. Нужен интернет.",
+  "voice_natural_preparing": "Готовлю голос…",
+  "voice_natural_playing": "Говорит",
+  "voice_natural_fallback": "Интернет-голос недоступен. Использован локальный голос.",
+  "voice_natural_error": "Интернет-голос недоступен.",
+  "voice_natural_missing": "Интернет-голос недоступен.",
+  "voice_natural_timeout": "Интернет-голос недоступен.",
+  "voice_natural_playback_error": "Интернет-голос недоступен."
 }

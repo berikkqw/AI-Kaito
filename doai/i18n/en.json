@@ -468,5 +468,17 @@
   "messenger_reply_hint": "Reply… Enter sends",
   "tab_whatsapp": "WhatsApp",
   "tab_telegram": "Telegram",
-  "tab_instagram": "Instagram"
+  "tab_instagram": "Instagram",
+  "companion_enabled": "Live character and follow-up conversation",
+  "startup_briefing": "Brief overview on startup",
+  "companion_briefing": "What’s new?",
+  "voice_natural": "Natural · Microsoft",
+  "voice_natural_consent": "Spoken text is sent to Microsoft. An internet connection is required.",
+  "voice_natural_preparing": "Preparing voice…",
+  "voice_natural_playing": "Speaking",
+  "voice_natural_fallback": "Online voice unavailable. Using the local voice.",
+  "voice_natural_error": "Online voice unavailable.",
+  "voice_natural_missing": "Online voice unavailable.",
+  "voice_natural_timeout": "Online voice unavailable.",
+  "voice_natural_playback_error": "Online voice unavailable."
 }

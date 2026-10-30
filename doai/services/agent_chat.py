@@ -28,14 +28,17 @@ def launch(value):
 
 
 class ClaudeCLI:
-    def __init__(self,config):self.config=config;self.history=[]
+    def __init__(self,config):
+        from ..config import Config
+        self.config=config or Config();self.history=[]
     def clear(self):self.history.clear()
     def reply(self,message,attachments,dispatch,cancelled):
         if cancelled.is_set():raise InterruptedError()
         if attachments:raise ValueError('agent_text_only')
         from ..config import data_dir
         workspace=data_dir()/'agent-chat';workspace.mkdir(exist_ok=True)
-        prompt='Answer in the user’s language. Conversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
+        from .companion import companion_prompt
+        prompt=(companion_prompt() if self.config.companion_enabled else '')+'\nYour name is '+self.config.name+'. You have no computer tools in this chat; never claim to have performed an action. Answer in the user’s language. Conversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
         # Safe mode preserves subscription authentication; bare mode does not.
         args=[executable('claude'),'-p','--output-format','json','--tools','','--disallowedTools','*','--safe-mode','--settings','{"disableAllHooks":true}','--strict-mcp-config','--mcp-config','{}','--no-session-persistence']
         process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=workspace,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -67,7 +70,8 @@ class CompatibleChat:
         import keyring
         key=keyring.get_password('DoAI.Agents',self.profile['id']) or ''
         rows=self.history[-12:]+[{'role':'user','content':message}]
-        messages=[{'role':'system','content':'Answer in the language of the latest user message: Kazakh, Russian or English. Preserve proper names such as YouTube.'}]+rows
+        from .companion import companion_prompt
+        messages=[{'role':'system','content':companion_prompt()+' You have no computer tools in this chat; never claim to have performed an action. Answer in the language of the latest user message: Kazakh, Russian or English. Preserve proper names such as YouTube.'}]+rows
         req=urllib.request.Request(endpoint(self.profile['endpoint'])+'/chat/completions',data=json.dumps({'model':self.profile['model'],'messages':messages,'max_tokens':2048}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})})
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None

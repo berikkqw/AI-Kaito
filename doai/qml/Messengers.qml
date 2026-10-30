@@ -7,7 +7,9 @@ RowLayout {
     readonly property string service:m.service
     readonly property string brand:({whatsapp:"WhatsApp",telegram:"Telegram",instagram:"Instagram"})[service]
     function send(){if(!m.busy&&reply.text.trim().length)win.act("messenger_send",{service:service,chat:m.chat,text:reply.text})}
-    Mascot { Layout.preferredWidth:60;Layout.preferredHeight:60;Layout.alignment:Qt.AlignVCenter;skin:win.s.skin;mood:m.busy?"thinking":"idle";animate:!win.s.reduceMotion }
+    Mascot { Layout.preferredWidth:60;Layout.preferredHeight:60;Layout.alignment:Qt.AlignVCenter;skin:win.s.skin;mood:win.character.expression||(m.busy?"thinking":win.s.mood);animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+        TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
+    }
     ColumnLayout { Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
         RowLayout { Layout.fillWidth:true
             ActionButton { visible:!!m.chat;symbol:"back";text:win.tr("messenger_list");enabled:!m.busy;onClicked:win.act("messenger_list",{service:service}) }

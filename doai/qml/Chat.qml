@@ -16,7 +16,9 @@ Rectangle {
         Text { visible:win.s.wakeEnabled;text:win.tr(win.s.wakePaused?"wake_paused_label":"wake_ready_label").replace("{name}",win.s.name);color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
         Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:20
             Column { anchors.centerIn:parent;visible:chat.count===0;spacing:10
-                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:55;height:55;skin:win.s.skin;mood:win.s.mood;animate:!win.s.reduceMotion }
+                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:55;height:55;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+                    TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
+                }
                 Text { text:win.tr("chat_greeting");color:win.muted;font.pixelSize:12 }
             }
             ListView { id:chat;anchors.fill:parent;clip:true;spacing:6;model:B.chatModel;onCountChanged:positionViewAtEnd()

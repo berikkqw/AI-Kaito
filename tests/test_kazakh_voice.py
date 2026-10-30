@@ -17,7 +17,8 @@ def test_kazakh_capture_and_ack_do_not_follow_russian_ui(qt_app):
     b=IslandController(qt_app,integration=False);b.clock.stop();b.pool.waitForDone(5000);qt_app.processEvents()
     b.config.voice_enabled=True;b.config.language='ru';b.config.speech_language='kk'
     b.speak=Mock();b.wake_detected('')
-    b.speak.assert_not_called()
+    b.speak.assert_called_once()
+    assert b.speak.call_args.args[0]=='Тыңдап тұрмын.' and b.speak.call_args.kwargs['language']=='kk'
     jobs=[];b.run_job=lambda *args:jobs.append(args)
     with patch('doai.local_voice.available',return_value=True),patch('doai.services.voice.record_and_transcribe',return_value='музыка қос') as capture:
         b.speak.call_args.args[1](True)

@@ -9,6 +9,8 @@ ApplicationWindow {
     onWidthChanged:Qt.callLater(function(){B.placeWindow()});visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
+    readonly property var character:B.character
+    readonly property string characterMood:character.expression||s.mood
     readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
     readonly property bool sensorsOn:B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening
     font.family:"Segoe UI";font.pixelSize:13
@@ -84,17 +86,18 @@ ApplicationWindow {
         Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
 
 
-        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0&&!voiceSurface;skin:s.skin;animate:win.sensorsOn&&!s.reduceMotion;mood:s.mood }
+        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0&&!voiceSurface;skin:s.skin;animate:!s.reduceMotion;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial }
         TapHandler { enabled:s.level===0&&!voiceSurface;onTapped:act("expand") }
         Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
-        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;width:58;height:58;visible:voiceSurface;skin:s.skin;mood:s.mood;animate:!s.reduceMotion
-            TapHandler { onTapped:act("collapse") }
+        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;width:58;height:58;visible:voiceSurface;skin:s.skin;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
+            TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
         }
+        ActionButton { visible:voiceSurface;anchors.right:parent.right;anchors.top:parent.top;width:20;height:20;symbol:"close";text:tr("stop");onClicked:act("collapse") }
         DropArea { enabled:!voiceSurface; anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
             id:pill;visible:s.level===1&&!voiceSurface;x:10;width:parent.width-20;height:44
-            Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:s.mood;gazeX:s.gazeX;gazeY:s.gazeY;animate:!s.reduceMotion
-                TapHandler { onTapped:act("expand") }
+            Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial;animate:!s.reduceMotion
+                TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
                 DragHandler { target:null;onActiveChanged:if(!active&&translation.y< -8)act("hide") }
             }
             TextField { id:input;x:38;y:6;width:parent.width-68;height:32;text:win.draftText;onTextChanged:win.draftText=text;color:ink;placeholderText:activeFocus?tr("ask_short"):"Do AI";placeholderTextColor:muted;background:null;font.pixelSize:12;readOnly:s.busy;onAccepted:win.sendDraft();onActiveFocusChanged:act("input_active",{active:activeFocus&&text.length>0}) }

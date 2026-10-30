@@ -468,5 +468,17 @@
   "messenger_reply_hint": "Жауап… Enter — жіберу",
   "tab_whatsapp": "WhatsApp",
   "tab_telegram": "Telegram",
-  "tab_instagram": "Instagram"
+  "tab_instagram": "Instagram",
+  "companion_enabled": "Тірі персонаж және үздіксіз әңгіме",
+  "startup_briefing": "Іске қосылғанда қысқа шолу",
+  "companion_briefing": "Қазір не жаңалық бар?",
+  "voice_natural": "Табиғи · Microsoft",
+  "voice_natural_consent": "Айтылатын мәтін Microsoft сервисіне жіберіледі. Интернет қажет.",
+  "voice_natural_preparing": "Дауыс дайындалуда…",
+  "voice_natural_playing": "Сөйлеп жатыр",
+  "voice_natural_fallback": "Интернет дауысы қолжетімсіз. Жергілікті дауыс қолданылды.",
+  "voice_natural_error": "Интернет дауысы қолжетімсіз.",
+  "voice_natural_missing": "Интернет дауысы қолжетімсіз.",
+  "voice_natural_timeout": "Интернет дауысы қолжетімсіз.",
+  "voice_natural_playback_error": "Интернет дауысы қолжетімсіз."
 }

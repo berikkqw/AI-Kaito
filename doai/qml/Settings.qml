@@ -5,13 +5,18 @@ import QtQuick.Dialogs
 ScrollView {
     id:root; clip:true; property string section:"general";property var initial: win.s; Component.onCompleted: initial=win.s
     FileDialog { id:referenceFile;fileMode:FileDialog.OpenFile;nameFilters:["Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aac)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:win.act("voice_reference",{url:selectedFile.toString()}) }
+    Dialog { id:onlineConsent;modal:true;title:win.tr("voice_natural");width:Math.min(420,win.width-30);standardButtons:Dialog.Ok|Dialog.Cancel
+        onVisibleChanged:win.dialogOpen=visible
+        contentItem:Text { text:win.tr("voice_natural_consent");wrapMode:Text.Wrap;color:win.ink }
+        onAccepted:win.act("tts_voice",{mode:"natural",consent:true})
+    }
     ColumnLayout { width:root.availableWidth; spacing:6
         Row { spacing:6
             ActionButton { symbol:"settings";iconOnly:false;text:win.tr("general_short");primary:root.section==="general";onClicked:root.section="general" }
             ActionButton { symbol:"mic";iconOnly:false;text:win.tr("voice_short");primary:root.section==="voice";onClicked:root.section="voice" }
             ActionButton { symbol:"agents";iconOnly:false;text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
             ActionButton { symbol:"more";text:win.tr("advanced_short");primary:root.section==="advanced";onClicked:root.section="advanced" }
-        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,speech_language:speechLanguage.codes[speechLanguage.currentIndex],wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
+        ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,companion_enabled:companion.checked,startup_briefing:briefing.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,speech_language:speechLanguage.codes[speechLanguage.currentIndex],wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
         }
         RoundedField { visible:root.section==="general"||root.section==="voice";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
         RowLayout { visible:root.section==="general"
@@ -23,6 +28,9 @@ ScrollView {
         RoundedField { visible:false;id:mascotColor;text:root.initial.mascotColor;placeholderText:win.tr("mascot_color");maximumLength:7;Layout.fillWidth:true }
         RoundedCombo { visible:root.section==="advanced";id:hotkey;model:["Ctrl+Alt+Space","Ctrl+Shift+Space","Alt+Space"];currentIndex:model.indexOf(root.initial.hotkey) }
         RoundedCheck { visible:root.section==="general";id:startup;text:win.tr("startup");checked:root.initial.startup }
+        RoundedCheck { visible:root.section==="general";id:companion;text:win.tr("companion_enabled");checked:root.initial.companionEnabled }
+        RoundedCheck { visible:root.section==="general";id:briefing;text:win.tr("startup_briefing");checked:root.initial.startupBriefing }
+        ActionButton { visible:root.section==="general";symbol:"info";iconOnly:false;text:win.tr("companion_briefing");onClicked:win.act("companion_briefing") }
         RoundedCheck { visible:root.section==="general";id:history;text:win.tr("save_history");checked:root.initial.saveHistory }
         RoundedCheck { visible:root.section==="general";id:hoverOpen;text:win.tr("open_on_hover");checked:root.initial.openOnHover }
         RoundedCheck { visible:root.section==="general";id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
@@ -33,13 +41,13 @@ ScrollView {
         }
         RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true
-            RoundedCombo { model:[win.tr("voice_system"),win.tr("voice_cloned")];currentIndex:win.s.ttsVoice==="clone"?1:0;enabled:!win.s.cloneBusy;onActivated:win.act("tts_voice",{mode:currentIndex===1?"clone":"system"});Layout.fillWidth:true }
+            RoundedCombo { property var modes:["system","clone","natural"];model:[win.tr("voice_system"),win.tr("voice_cloned"),win.tr("voice_natural")];currentIndex:modes.indexOf(win.s.ttsVoice);enabled:!win.s.cloneBusy;onActivated:{if(currentIndex===2&&!win.s.naturalConsent){currentIndex=modes.indexOf(win.s.ttsVoice);onlineConsent.open()}else win.act("tts_voice",{mode:modes[currentIndex]})} Layout.fillWidth:true }
             ActionButton { symbol:"folder";text:win.tr("voice_choose_sample");enabled:!win.s.voiceImporting;onClicked:referenceFile.open() }
             ActionButton { symbol:win.s.cloneBusy?"stop":"play";text:win.tr(win.s.cloneBusy?"stop":"voice_test");enabled:!win.s.voiceImporting;onClicked:win.act(win.s.cloneBusy?"voice_stop":"voice_preview") }
             ActionButton { symbol:"close";text:win.tr("voice_reset");enabled:win.s.voiceReference;onClicked:win.act("voice_reset") }
         }
         Text { visible:root.section==="voice"&&win.s.voiceName.length>0;text:win.s.voiceName;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true }
-        Text { visible:root.section==="voice";text:win.tr("voice_clone_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
+        Text { visible:root.section==="voice";text:win.tr(win.s.ttsVoice==="natural"?"voice_natural_consent":"voice_clone_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         Text { visible:root.section==="voice";text:win.s.voiceImporting?win.tr("working"):!win.s.cloneReady?win.tr("voice_clone_missing"):win.s.voiceStatus?win.tr(win.s.voiceStatus):"";color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:voice; text:win.tr("enable_voice");checked:root.initial.voiceEnabled }
         Text { visible:root.section==="voice";text:win.tr("wake_commands_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
