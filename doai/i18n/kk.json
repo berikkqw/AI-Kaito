@@ -480,5 +480,16 @@
   "voice_natural_error": "Интернет дауысы қолжетімсіз.",
   "voice_natural_missing": "Интернет дауысы қолжетімсіз.",
   "voice_natural_timeout": "Интернет дауысы қолжетімсіз.",
-  "voice_natural_playback_error": "Интернет дауысы қолжетімсіз."
+  "voice_natural_playback_error": "Интернет дауысы қолжетімсіз.",
+  "tab_personal": "Жад және жоспар",
+  "tab_routines": "Сценарийлер",
+  "tab_screen_help": "Экран",
+  "agent_style": "Агент мінезі мен дауысы",
+  "voice_barge_enabled": "Мен сөйлесем, Кайто тоқтап тыңдасын",
+  "voice_barge_unavailable": "Сөзді бөлу қолжетімсіз. Дыбыс құрылғысын тексеріңіз.",
+  "personal_error": "Мәліметті тексеріңіз: атауы мен күні дұрыс болуы керек.",
+  "routine_invalid": "Сценарий атауын, сайт пен қадамдарды тексеріңіз.",
+  "routine_stopped": "Сценарий тоқтатылды. Қалған қадамдар орындалмады.",
+  "agent_style_invalid": "Агент баптауларын тексеріңіз.",
+  "invalid_selection": "Үлкенірек аймақты белгілеңіз."
 }

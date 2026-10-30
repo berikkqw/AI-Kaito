@@ -8,6 +8,14 @@ import urllib.request,urllib.error
 class QuotaReached(Exception):pass
 
 
+def chat_prompt(config):
+    """Text adapters share the same explicit-memory and personality boundary."""
+    from ..ai.prompts import system_prompt
+    return system_prompt(config) + ('\nThis adapter has no computer tools. '
+        'Never claim to have performed an action or saved memory. '
+        'The app handles explicit memory commands locally. Preserve proper names such as YouTube.')
+
+
 def endpoint(value):
     parsed=urlparse(value)
     if not parsed.hostname or parsed.username or parsed.password or (parsed.scheme!='https' and not (parsed.scheme=='http' and parsed.hostname in ('127.0.0.1','localhost','::1'))):
@@ -37,8 +45,7 @@ class ClaudeCLI:
         if attachments:raise ValueError('agent_text_only')
         from ..config import data_dir
         workspace=data_dir()/'agent-chat';workspace.mkdir(exist_ok=True)
-        from .companion import companion_prompt
-        prompt=(companion_prompt() if self.config.companion_enabled else '')+'\nYour name is '+self.config.name+'. You have no computer tools in this chat; never claim to have performed an action. Answer in the user’s language. Conversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
+        prompt=chat_prompt(self.config)+'\nConversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
         # Safe mode preserves subscription authentication; bare mode does not.
         args=[executable('claude'),'-p','--output-format','json','--tools','','--disallowedTools','*','--safe-mode','--settings','{"disableAllHooks":true}','--strict-mcp-config','--mcp-config','{}','--no-session-persistence']
         process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=workspace,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -62,7 +69,9 @@ class ClaudeCLI:
 
 class CompatibleChat:
     """Text-only /chat/completions. Keys stay in the OS credential store."""
-    def __init__(self,profile):self.profile=dict(profile);self.history=[]
+    def __init__(self,profile,config=None):
+        from ..config import Config
+        self.profile=dict(profile);self.history=[];self.config=config or Config(share_personal_context=False)
     def clear(self):self.history.clear()
     def reply(self,message,attachments,dispatch,cancelled):
         if attachments:raise ValueError('agent_text_only')
@@ -70,8 +79,7 @@ class CompatibleChat:
         import keyring
         key=keyring.get_password('DoAI.Agents',self.profile['id']) or ''
         rows=self.history[-12:]+[{'role':'user','content':message}]
-        from .companion import companion_prompt
-        messages=[{'role':'system','content':companion_prompt()+' You have no computer tools in this chat; never claim to have performed an action. Answer in the language of the latest user message: Kazakh, Russian or English. Preserve proper names such as YouTube.'}]+rows
+        messages=[{'role':'system','content':chat_prompt(self.config)}]+rows
         req=urllib.request.Request(endpoint(self.profile['endpoint'])+'/chat/completions',data=json.dumps({'model':self.profile['model'],'messages':messages,'max_tokens':2048}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})})
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None

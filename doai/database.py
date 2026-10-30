@@ -121,12 +121,31 @@ def list_memory() -> list[dict]:
         return [dict(row) for row in db.execute("SELECT * FROM memory ORDER BY created_at DESC")]
 
 
+def update_memory(id: str, title: str, text: str) -> dict:
+    """Edit the selected fact in place; a duplicate label must not erase another fact."""
+    title, text = title.strip(), text.strip()
+    if not title or not text or len(title) > 200 or len(text) > 10000:
+        raise ValueError("invalid_memory")
+    with connect() as db:
+        if not db.execute("SELECT 1 FROM memory WHERE id=?", (id,)).fetchone():
+            raise ValueError("memory_not_found")
+        try:
+            db.execute("UPDATE memory SET title=?,text=?,created_at=? WHERE id=?",
+                       (title, text, now().isoformat(), id))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("memory_title_exists") from error
+    return {"saved": True, "id": id, "title": title}
+
+
 def forget_fact(id: str) -> dict:
     with connect() as db:
         return {"deleted": bool(db.execute("DELETE FROM memory WHERE id=?", (id,)).rowcount)}
 
 
 def create_reminder(text: str, due_at: str) -> dict:
+    if not text.strip() or len(text) > 2000:
+        raise ValueError("invalid_reminder")
+    text = text.strip()
     due = timestamp(due_at)
     identifier = str(uuid4())
     with connect() as db:

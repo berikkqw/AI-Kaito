@@ -61,7 +61,7 @@ class Conversation(QObject):
     def listen(self, generation):
         if not self.active or generation != self.generation:return
         b = self.bridge
-        if b.wake_active:
+        if b.wake_active or getattr(getattr(b,'barge_monitor',None),'mic_busy',False):
             QTimer.singleShot(150, lambda:self.listen(generation)); return
         from .voice import record_and_transcribe
         self.finish_phrase = Event(); stop, cancel = self.finish_phrase, self.cancel
@@ -108,7 +108,8 @@ class Conversation(QObject):
         except ValueError as error:
             self.fail(str(error), generation); return
         # This provider is always local, regardless of the main chat's agent.
-        config=copy.deepcopy(b.config);config.provider='ollama'
+        config=b.effective_config('ollama') if hasattr(b,'effective_config') else copy.deepcopy(b.config)
+        config.provider='ollama'
         provider = OllamaProvider(config); provider.tools = {} if attachments else b.tools
         provider.history = copy.deepcopy(self.history[-8:])
         provider.keep_alive = '2m'

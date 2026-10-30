@@ -113,6 +113,7 @@ class IslandController(QObject):
         self.attachment_names = []
         self.attachment_size = 0
         self.attachment_preview=''
+        self.screen_preview='';self.screen_picture=None
         self.key = ''
         self.timer_service=TimerService()
         self.clipboard_rows=[]
@@ -136,6 +137,25 @@ class IslandController(QObject):
         self.wake_paused=False
         self.wake_followup=False
         self.speech_callback=None
+        self.barge_generation=None;self.barge_interrupted=False;self.barge_armed=False
+        from .services.barge_in import BargeInMonitor
+        self.barge_monitor=BargeInMonitor(self)
+        self.barge_monitor.interrupted.connect(self.on_barge_interrupted)
+        self.barge_monitor.recognized.connect(self.on_barge_recognized)
+        self.barge_monitor.failed.connect(self.on_barge_failed)
+        self.barge_monitor.finished.connect(self.on_barge_finished)
+        from .services.personal import PersonalStore
+        from .services.scenarios import ScenarioStore
+        from .services.agent_preferences import AgentPreferenceStore
+        self.personal_store=PersonalStore()
+        self.personal_status='';self.personal_revision=0
+        self.scenario_store=ScenarioStore()
+        self.agent_preference_store=AgentPreferenceStore()
+        self.routines=[];self.agent_preferences={}
+        try:self.routines=self.scenario_store.snapshot()
+        except (OSError,ValueError):pass
+        try:self.agent_preferences=self.agent_preference_store.snapshot()
+        except (OSError,ValueError):pass
         from .services.camera import CameraService
         from .services.conversation import Conversation
         self.camera_service=CameraService(self)
@@ -220,7 +240,7 @@ class IslandController(QObject):
             if time.monotonic()<self.startup_deadline:QTimer.singleShot(3000,self.startup_companion)
             return
         from .services.companion import startup_briefing
-        answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)
+        answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)+'\n'+self.daily_brief(self.config.language)
         self.add_inbox('companion',answer)
         if self.config.voice_enabled:
             self.voice_language=self.config.language;self.voice_cancel=Event()
@@ -254,7 +274,11 @@ class IslandController(QObject):
                     card=self.card_text, error=self.settings_error, messageCount=len(self.messages),
                     sessions=self.sessions, inbox=self.inbox, notes=self.notes, approval=self.approval,
                     attachments=self.attachment_names, allowedTools=self.config.allowed_tools,
-                    attachmentPreview=self.attachment_preview,
+                    attachmentPreview=self.attachment_preview,screenPreview=self.screen_preview,
+                    personal=self.personal_store.snapshot,sharePersonalContext=self.config.share_personal_context,
+                    personalStatus=self.personal_status,personalRevision=self.personal_revision,
+                    routines=self.routines,agentPreferences=self.agent_preferences,
+                    bargeInEnabled=self.config.barge_in_enabled,bargeListening=self.barge_monitor.active,
                     screens=[s.name() for s in self.app.screens()], screen=self.config.screen_name,
                     provider=self.config.provider, model=self.config.model, endpoint=self.config.api_endpoint,
                     personality=self.config.personality, hotkey=self.config.hotkey,
@@ -432,7 +456,7 @@ class IslandController(QObject):
             if int(now)%30==0:
                 def reminders(rows):
                     for row in rows:self.add_inbox('reminder',row['text'])
-                    if rows:self.run_job(lambda:database.mark_delivered([r['id'] for r in rows]),lambda _:None)
+                    if rows:self.run_job(lambda:database.mark_delivered([r['id'] for r in rows]),lambda _:self.refresh_personal())
                 self.run_job(database.due_reminders,reminders)
             if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
@@ -469,11 +493,37 @@ class IslandController(QObject):
             return
         self.last_active = time.monotonic()
         if name.startswith('messenger_'):self.messengers.action(name,data)
+        elif name=='personal_action':self.personal_action(data)
+        elif name=='personal_share':
+            self.config.share_personal_context=bool(data.get('enabled'));self.rebuild_provider()
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name in ('personal','routines','agent_style','screen_help'):
+            self.page=name;self.level=3;self.voice_only=False
+            if name=='personal':self.refresh_personal()
+        elif name=='routine_save':self.routine_save(data)
+        elif name=='routine_delete':self.routine_delete(data)
+        elif name=='routine_run':self.routine_run(data)
+        elif name=='agent_style_save':self.agent_style_save(data)
+        elif name=='agent_style_reset':
+            identifier=data.get('id')
+            def reset():self.agent_preference_store.delete(identifier);return self.agent_preference_store.snapshot()
+            def reset_done(rows):
+                self.agent_preferences=rows;self.config.agent_skins.pop(identifier,None);self.rebuild_provider()
+                self.run_job(lambda:save_config(self.config),lambda _:None)
+            self.run_job(reset,reset_done,'agent_style_invalid')
+        elif name=='barge_toggle':
+            self.config.barge_in_enabled=bool(data.get('enabled'))
+            if not self.config.barge_in_enabled:
+                interrupted=self.barge_interrupted;self.stop_barge()
+                if interrupted:
+                    self.voice_only=False;self.level=0;self.mood='idle';self.companion_turn=False
+                    if self.conversation_service.active:self.conversation_service.stop()
+            self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='poke':self.react('offended',1700)
         elif name=='pet':self.react('happy',2400)
         elif name=='companion_briefing':
             from .services.companion import startup_briefing
-            answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)
+            answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)+'\n'+self.daily_brief(self.config.language)
             self.show_card(answer)
             if self.config.voice_enabled:self.speak(answer,language=self.config.language)
         elif name == 'wake':
@@ -522,7 +572,7 @@ class IslandController(QObject):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
                 elif len(self.config.dock_tabs)<12:self.config.dock_tabs.append(tab)
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
@@ -530,7 +580,10 @@ class IslandController(QObject):
         elif name=='skin':
             if data.get('skin') in ('orbit','seed','ribbon','cat','ghost','moth','nova'):
                 identifier=data.get('id') or self.config.active_agent or self.config.provider
-                self.config.agent_skins[identifier]=data['skin'];self.run_job(lambda:save_config(self.config),lambda _:None)
+                self.config.agent_skins[identifier]=data['skin']
+                if identifier in self.agent_preferences:
+                    self.agent_style_save(dict(id=identifier,**dict(self.agent_preferences[identifier],skin=data['skin'])))
+                self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='select_agent' and not self.busy:
             if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
                 self.config.active_agent=data['id'];self.agent_status='';self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
@@ -591,6 +644,11 @@ class IslandController(QObject):
         elif name=='voice_preview':self.speak(self.text('voice_clone_preview'))
         elif name=='voice_stop':
             self.voice_cancel.set()
+            if self.barge_interrupted:
+                self.stop_speech();self.voice_only=False;self.level=0;self.mood='idle'
+                self.companion_turn=False;self.followup_capture=False
+                if self.conversation_service.active:self.conversation_service.stop()
+                self.changed.emit();return
             if self.followup_capture:
                 self.voice_cancel.set();self.voice_stop.set();self.voice_only=False;self.level=0
             self.companion_turn=False;self.followup_capture=False
@@ -664,7 +722,10 @@ class IslandController(QObject):
         elif name == 'about':
             self.show_card(self.text('about_island'))
         elif name == 'screen_vision':
-            self.confirm(self.text('screen_consent_local') if self.config.provider=='ollama' else self.text('screen_consent'),self.prepare_screen)
+            self.confirm(self.text('screen_consent') if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else self.text('screen_consent_local'),self.prepare_screen)
+        elif name=='screen_analyze':self.analyze_screen(data)
+        elif name=='screen_discard':
+            self.screen_preview='';self.screen_picture=None;self.page='';self.tab='chat';self.level=3
         elif name == 'open_data':
             self.run_job(lambda:platform_win.open_project(str(data_dir())),lambda _:None)
         elif name == 'check_updates':
@@ -844,8 +905,75 @@ class IslandController(QObject):
         self.key=key
         self.rebuild_provider()
 
+    def effective_config(self,identifier=None):
+        from .services.agent_preferences import effective_config
+        return effective_config(self.config,identifier or self.config.active_agent or self.config.provider,self.agent_preferences)
+
+    def refresh_personal(self):
+        self.run_job(self.personal_store.refresh,lambda _:None)
+
+    def daily_brief(self,language):
+        from .services.personal import daily_summary
+        snapshot=self.personal_store.snapshot
+        return daily_summary(language,snapshot['tasks'],snapshot['reminders'])
+
+    def personal_action(self,data):
+        operation=data.get('action','')
+        self.personal_status=''
+        def work():return self.personal_store.action(operation,data)
+        def done(_):self.personal_revision+=1;self.personal_status='';self.changed.emit()
+        def failed(_):self.personal_status=self.text('personal_error');self.changed.emit()
+        self.run_job(work,done,'personal_error',failed)
+
+    def routine_save(self,data):
+        self.settings_error=''
+        def work():self.scenario_store.save(data);return self.scenario_store.snapshot()
+        def done(rows):self.routines=rows;self.changed.emit()
+        def failed(_):self.settings_error=self.text('routine_invalid');self.changed.emit()
+        self.run_job(work,done,'routine_invalid',failed)
+
+    def routine_delete(self,data):
+        def work():self.scenario_store.delete(data.get('id'));return self.scenario_store.snapshot()
+        def done(rows):self.routines=rows;self.changed.emit()
+        self.run_job(work,done,'routine_invalid')
+
+    def execute_routine(self,routine,cancelled,language):
+        from .services.scenarios import commands_for,preview_steps
+        commands=commands_for(routine);descriptions=preview_steps(routine,language)
+        completed=[]
+        for index,(command,description) in enumerate(zip(commands,descriptions)):
+            if cancelled.is_set():raise InterruptedError()
+            detail=f"{routine['name']} · {index+1}/{len(commands)}\n{description}"
+            allow,_=self.ask(detail,{},False,cancelled)
+            if not allow:
+                return '\n'.join(completed+[tr('routine_stopped',language)])
+            answer=self.command_service.execute(command,cancelled,language)
+            completed.append(answer)
+            if answer==tr('command_failed',language):break
+        return '\n'.join(completed)
+
+    def routine_run(self,data):
+        if self.busy:return
+        routine=next((r for r in self.routines if r['id']==data.get('id')),None)
+        if not routine:return
+        self.busy=True;self.cancelled=Event();cancelled=self.cancelled
+        def done(answer):self.busy=False;self.show_card(answer)
+        def failed(_):self.busy=False;self.show_card(self.text('routine_stopped'))
+        self.run_job(lambda:self.execute_routine(copy.deepcopy(routine),cancelled,self.config.language),done,'routine_stopped',failed)
+
+    def agent_style_save(self,data):
+        identifier=data.get('id')
+        if identifier not in {row['id'] for row in self.agent_cards()}:return
+        def work():return self.agent_preference_store.save(identifier,data)
+        def done(style):
+            self.settings_error=''
+            self.agent_preferences[identifier]=style;self.config.agent_skins[identifier]=style['skin']
+            self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
+        def failed(_):self.settings_error=self.text('agent_style_invalid');self.changed.emit()
+        self.run_job(work,done,'agent_style_invalid',failed)
+
     def rebuild_provider(self):
-        cfg=copy.deepcopy(self.config)
+        cfg=self.effective_config()
         previous=self.provider
         active=cfg.active_agent or cfg.provider
         profile=next((p for p in cfg.agent_profiles if p['id']==active and p['kind']=='compatible'),None)
@@ -854,7 +982,7 @@ class IslandController(QObject):
             self.provider=ClaudeCLI(cfg)
         elif profile:
             from .services.agent_chat import CompatibleChat
-            self.provider=CompatibleChat(profile)
+            self.provider=CompatibleChat(profile,cfg)
         elif active=='anthropic' and self.key:
             from .ai.anthropic_provider import AnthropicProvider
             self.provider=AnthropicProvider(self.key,cfg)
@@ -1041,7 +1169,13 @@ class IslandController(QObject):
             self.page,self.level='settings',3;self.changed.emit();return
         if not local_voice.available():
             self.page,self.level='voice_download',2;self.changed.emit();return
+        if self.barge_monitor.active:self.stop_barge()
         if self.natural_speech.active or self.clone_speech.active or self.mood=='speaking':self.stop_speech()
+        if self.barge_monitor.mic_busy:
+            pending_cancel=self.voice_cancel
+            def retry_after_barge():
+                if not self._closing and pending_cancel is self.voice_cancel and not pending_cancel.is_set():self.start_capture(mode,system)
+            QTimer.singleShot(60,retry_after_barge);return
         if self.wake_active:
             self.wake_cancel.set()
             pending_cancel=self.voice_cancel
@@ -1102,7 +1236,7 @@ class IslandController(QObject):
 
     def start_wake(self):
         from . import local_voice
-        if self.wake_active or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
+        if self.wake_active or self.barge_monitor.active or self.barge_monitor.mic_busy or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
         if self.conversation_service.active or self.conversation_service.pending:return
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
@@ -1186,6 +1320,7 @@ class IslandController(QObject):
         if phase=='speaking':self.voice_status='voice_natural_playing'
         elif phase=='loading':self.voice_status='voice_natural_preparing'
         elif self.voice_status in ('voice_natural_playing','voice_natural_preparing'):self.voice_status=''
+        if phase=='speaking':self.start_barge()
         self.changed.emit()
 
     def clone_phase(self,phase):
@@ -1193,20 +1328,85 @@ class IslandController(QObject):
         if phase=='loading':self.voice_status='voice_clone_preparing'
         elif phase=='speaking':self.voice_status='voice_clone_playing'
         elif self.voice_status in ('voice_clone_preparing','voice_clone_playing'):self.voice_status='voice_clone_ready'
+        if phase=='speaking':self.start_barge()
         self.changed.emit()
 
     def clone_finished(self,success):
+        if self.barge_generation is not None and self.barge_monitor.capturing:
+            self.on_barge_interrupted(self.barge_generation);return
+        self.stop_barge()
         callback,self.speech_callback=self.speech_callback,None
         if callback:callback(success)
 
     def clone_failed(self,key):
         self.voice_status=key;self.changed.emit()
 
-    def stop_speech(self):
+    def stop_speech(self,stop_monitor=True):
         self.speech_callback=None
+        if stop_monitor:self.stop_barge()
         if hasattr(self,'speech'):self.speech.stop()
         self.clone_speech.stop()
         self.natural_speech.stop();self.set_speech_level(0)
+
+    def stop_barge(self):
+        self.barge_armed=False;self.barge_generation=None
+        self.barge_monitor.stop()
+        if self.barge_interrupted:
+            self.barge_interrupted=False;self.recording=False
+            if not self.conversation_service.active:self.busy=False
+
+    def start_barge(self):
+        if not self.barge_armed or self._closing or not self.config.voice_enabled or not self.config.barge_in_enabled:return
+        if self.wake_active:
+            QTimer.singleShot(80,self.start_barge);return
+        if self.recording or self.approval:return
+        self.barge_armed=False
+        self.barge_generation=self.barge_monitor.start(self.recognition_language())
+        self.changed.emit()
+
+    def on_barge_interrupted(self,generation):
+        if generation!=self.barge_generation or self.barge_interrupted or self._closing:return
+        if not self.config.voice_enabled or not self.config.barge_in_enabled:
+            self.stop_barge();return
+        self.barge_interrupted=True
+        self.voice_cancel.set();self.voice_cancel=Event()
+        self.voice_ack_pending=False;self.voice_wake_pending=False;self.wake_followup=False
+        self.followup_capture=False;self.stop_speech(stop_monitor=False)
+        call=self.conversation_service
+        if call.active:
+            call.generation+=1;call.cancel.set();call.cancel=Event();call.update('call_listening')
+        self.recording=True;self.busy=True;self.voice_only=True;self.page='';self.level=1;self.mood='listening'
+        self.changed.emit()
+
+    def on_barge_recognized(self,generation,text):
+        if generation!=self.barge_generation or not self.barge_interrupted or self._closing:return
+        self.barge_generation=None;self.barge_interrupted=False;self.recording=False
+        call=self.conversation_service
+        if not self.config.voice_enabled:
+            self.busy=False;self.voice_only=False;self.level=0;self.mood='idle';self.companion_turn=False
+            if call.active:call.stop()
+            self.changed.emit();return
+        if call.active:
+            if str(text).strip():call.ask(text,call.generation)
+            else:call.listen(call.generation)
+            return
+        self.busy=False
+        if str(text).strip():self.send(text,spoken=True)
+        else:
+            self.voice_only=False;self.companion_turn=False;self.level=0;self.mood='idle';self.changed.emit()
+
+    def on_barge_failed(self,generation,key):
+        if generation!=self.barge_generation:return
+        interrupted=self.barge_interrupted
+        self.stop_barge();self.voice_status=key
+        if interrupted:
+            self.voice_only=False;self.level=0;self.mood='idle';self.companion_turn=False
+            if self.conversation_service.active:self.conversation_service.fail(key,self.conversation_service.generation)
+        self.changed.emit()
+
+    def on_barge_finished(self,generation):
+        if generation!=self.barge_generation:return
+        self.barge_generation=None;self.changed.emit()
 
     def import_voice(self,url):
         from .services.clone_voice import import_reference
@@ -1223,8 +1423,10 @@ class IslandController(QObject):
 
     def speak(self,text,finished=None,fast=False,language=None,local_fallback=False):
         self.stop_speech()
+        self.barge_armed=bool(self.integration and self.config.voice_enabled and self.config.barge_in_enabled)
+        effective=self.effective_config()
         if not (fast and self.voice_wake_pending):self.wake_cancel.set()
-        if self.config.tts_voice=='natural' and self.config.natural_voice_consent and not local_fallback:
+        if effective.tts_voice=='natural' and self.config.natural_voice_consent and not local_fallback:
             def completed(success):
                 if success:
                     if finished:finished(True)
@@ -1233,9 +1435,9 @@ class IslandController(QObject):
                     self.speak(text,finished,fast,language,local_fallback=True)
                 elif finished:finished(False)
             self.speech_callback=completed
-            self.natural_speech.speak(text,language or self.config.language)
+            self.natural_speech.speak(text,language or self.config.language,gender=effective.natural_voice_gender)
             return
-        if self.config.tts_voice=='clone' and not fast:
+        if effective.tts_voice=='clone' and not fast:
             self.speech_callback=finished
             self.clone_speech.speak(text,language or self.config.language,data_dir()/'voices'/self.config.voice_reference)
             return
@@ -1246,7 +1448,11 @@ class IslandController(QObject):
             def state_changed(state):
                 if self.clone_speech.active or self.natural_speech.active:return
                 self.mood='speaking' if state==QTextToSpeech.Speaking else 'idle';self.changed.emit()
+                if state==QTextToSpeech.Speaking:self.start_barge()
                 if state in (QTextToSpeech.Ready,QTextToSpeech.Error):
+                    if self.barge_generation is not None and self.barge_monitor.capturing:
+                        self.on_barge_interrupted(self.barge_generation);return
+                    self.stop_barge()
                     callback,self.speech_callback=self.speech_callback,None
                     if callback:callback(state==QTextToSpeech.Ready)
             self.speech.stateChanged.connect(state_changed)
@@ -1361,15 +1567,27 @@ class IslandController(QObject):
         try:
             picture=self.window.screen().grabWindow(0)
             if picture.isNull():raise ValueError('capture_failed')
+            self.screen_picture=picture
             picture=picture.scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
             raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
-            self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode()))]
-            self.attachment_names=[self.text('screen_vision')];self.attachment_size=len(raw)
-            self.attachment_preview='data:image/png;base64,'+self.attachments[0]['source']['data']
-            self.tab,self.page,self.level='chat','',3
-            self.reviewText.emit(self.text('screen_question'))
+            self.screen_preview='data:image/png;base64,'+base64.b64encode(bytes(raw)).decode()
+            self.page,self.level='screen_help',3
         except Exception:self.show_card(self.text('service_error'))
         finally:self.window.show();self.changed.emit()
+
+    def analyze_screen(self,data):
+        if self.screen_picture is None or self.busy:return
+        from .services.screen_selection import selection_rect,screen_prompt
+        from PySide6.QtCore import QByteArray,QBuffer,QIODevice
+        import base64
+        try:
+            rect=selection_rect(self.screen_picture.width(),self.screen_picture.height(),data)
+            picture=self.screen_picture.copy(*rect).scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+            raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
+            self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode()))]
+            self.screen_picture=None;self.screen_preview=''
+            self.send(screen_prompt(data.get('operation'),self.config.language))
+        except (ValueError,TypeError):self.show_card(self.text('invalid_selection'))
 
     def append_token(self,token):
         if self.messages and self.messages[-1]['role']=='assistant':
@@ -1387,10 +1605,15 @@ class IslandController(QObject):
         from .services.companion import companion_intent,messenger_briefing,startup_briefing,expression_for_reply,conversation_reply
         command=parse_command(text) if not self.attachments else None
         intent=companion_intent(text) if not self.attachments else None
-        if spoken:self.companion_turn=bool(self.config.companion_enabled and command is None and intent!='stop')
+        personal_command=not self.attachments and self.personal_store.matches(text)
+        from .services.scenarios import match_routine
+        routine=match_routine(text,self.routines) if not self.attachments else None
+        if spoken:self.companion_turn=bool(self.config.companion_enabled and command is None and routine is None and intent!='stop')
         local_answer=None
         if intent=='messages':local_answer=messenger_briefing(self.messengers.states,self.voice_language if spoken else self.config.language,self.config.messenger_services)
-        elif intent=='briefing':local_answer=startup_briefing(self.messengers.states,self.voice_language if spoken else self.config.language,self.config.messenger_services)
+        elif intent=='briefing':
+            language=self.voice_language if spoken else self.config.language
+            local_answer=startup_briefing(self.messengers.states,language,self.config.messenger_services)+'\n'+self.daily_brief(language)
         elif intent in ('stop','talk'):local_answer=conversation_reply(self.voice_language if spoken else self.config.language,ending=intent=='stop')
         self.busy=True
         self.cancelled=Event();cancelled=self.cancelled;self.wake_cancel.set()
@@ -1400,10 +1623,16 @@ class IslandController(QObject):
         self.attachment_names=[];self.attachment_size=0
         self.attachment_preview=''
         self.messages.extend([dict(role='user',text=text),dict(role='assistant',text='')])
-        if local_answer is not None:
+        local_request=local_answer is not None or personal_command or routine is not None
+        if local_request:
             for row in self.messages[-2:]:row['local_only']=True
         self.messages=self.messages[-100:]
         provider=self.provider
+        routing_active=self.config.active_agent or self.config.provider
+        if attachments and routing_active not in ('ollama','anthropic'):
+            vision_config=self.effective_config('ollama');vision_config.provider='ollama'
+            provider=OllamaProvider(vision_config);provider.tools=self.tools;provider.tool_names=set(self.tools)
+            routing_active='ollama'
         blocked=self.blocked_voice_agents() if spoken else set()
         reply_language=self.voice_language if spoken else self.config.language
         routing_config=copy.deepcopy(self.config);routing_config.language=reply_language
@@ -1428,9 +1657,11 @@ class IslandController(QObject):
         def reply_text(key):return tr(key,reply_language)
         def reply():
             if local_answer is not None:return local_answer
+            if personal_command:return self.personal_store.command(text,reply_language)
+            if routine is not None:return self.execute_routine(routine,cancelled,reply_language)
             from .services.agent_chat import QuotaReached
             from .services.agent_router import checked,candidates,Unavailable,RETRYABLE
-            active=self.config.active_agent or self.config.provider
+            active=routing_active
             reason=''
             def result(answer):return {'answer':answer,'limited':active if reason=='rate_error' else ''}
             try:
@@ -1451,6 +1682,7 @@ class IslandController(QObject):
                 if identifier==active or identifier in blocked or cancelled.is_set():continue
                 try:
                     alternative=factory();alternative.history=copy.deepcopy(history)
+                    if hasattr(alternative,'config'):alternative.config=self.effective_config(identifier);alternative.config.language=reply_language
                     alternative.tools=self.tools;alternative.tool_names=set(self.tools)
                     alternate_dispatcher=ToolDispatcher(PermissionManager(config,self.ask,cancelled),lambda _:None,self.tools)
                     def alternate_dispatch(name,args):
@@ -1480,8 +1712,9 @@ class IslandController(QObject):
             if expression!='idle':self.react(expression,2200)
             if command is not None and isinstance(getattr(provider,'history',None),list):
                 provider.history.extend([dict(role='user',content=text),dict(role='assistant',content=str(answer))])
-            if self.config.save_history and local_answer is None:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
+            if self.config.save_history and not local_request:self.run_job(lambda:database.save_exchange(text,str(answer)),lambda _:None)
             self.refresh_notes()
+            if personal_command or any(name in executed for name in ('remember_fact','forget_fact','create_task','update_task','delete_task','create_reminder','delete_reminder')):self.refresh_personal()
             if self.save_answer_note:
                 self.save_answer_note=False
                 self.run_job(lambda:storage.create_note(self.text('notetaker')+' '+datetime.now().strftime('%Y-%m-%d %H:%M'),self.voice_text+'\n\n'+str(answer)),lambda _:self.refresh_notes())
@@ -1497,6 +1730,7 @@ class IslandController(QObject):
 
     def shutdown(self):
         self._closing=True;self.companion_turn=False;self.reaction_timer.stop()
+        self.stop_barge();self.barge_monitor.release()
         if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
         if self.window:self.window.hide()
@@ -1543,7 +1777,8 @@ def main():
         return smoke_test()
     camera_smoke='--camera-smoke-test' in sys.argv
     messenger_smoke='--messenger-smoke-test' in sys.argv
-    smoke=camera_smoke or messenger_smoke or '--smoke-test' in sys.argv
+    features_smoke='--features-smoke-test' in sys.argv
+    smoke=camera_smoke or messenger_smoke or features_smoke or '--smoke-test' in sys.argv
     if '--clone-smoke-test' in sys.argv:
         from .services.clone_voice import smoke_test
         return smoke_test()
@@ -1566,6 +1801,9 @@ def main():
     warnings=[]
     if smoke:engine.warnings.connect(lambda errors:warnings.extend(error.toString() for error in errors))
     bridge = IslandController(app, integration=not smoke)
+    if features_smoke:
+        bridge.config.name='Preview';bridge.config.voice_enabled=False;bridge.config.wake_word_enabled=False
+        bridge.clock.stop();bridge.pinned=True;bridge.level=3;bridge.page='personal'
     if camera_smoke:
         bridge.config.name='Preview';bridge.tab='camera';bridge.level=3;bridge.page='';bridge.config.always_show_pill=True
     if messenger_smoke:
@@ -1577,7 +1815,19 @@ def main():
     if not engine.rootObjects():
         return 2
     bridge.bind(engine.rootObjects()[0])
-    if smoke:
+    if features_smoke:
+        pages=['personal','routines','agent_style','screen_help'];loaded=[]
+        def next_feature():
+            loader=bridge.window.findChild(QObject,'islandPageLoader')
+            loaded.append(dict(page=bridge.page,loaded=bool(loader and loader.property('item'))))
+            if len(loaded)<len(pages):
+                bridge.page=pages[len(loaded)];bridge.changed.emit();QTimer.singleShot(900,next_feature)
+            else:
+                result=dict(pages=loaded,warnings=warnings,mic_off=not bridge.barge_monitor.active and not bridge.wake_active,camera_off=not bridge.camera_service.requested)
+                (data_dir()/'features-smoke.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
+                bridge.shutdown()
+        QTimer.singleShot(900,next_feature)
+    elif smoke:
         def smoke_done():
             (data_dir()/('messenger-smoke.json' if messenger_smoke else 'camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested,'inline':engine.rootObjects()[0].property('messengerExpanded')}),encoding='utf-8')
             bridge.shutdown()

@@ -39,6 +39,7 @@ class Config:
     tts_voice: str = 'system'
     natural_voice_consent: bool = False
     companion_enabled: bool = True
+    barge_in_enabled: bool = True
     startup_briefing: bool = True
     voice_reference: str = ''
     voice_name: str = ''
@@ -114,7 +115,7 @@ def load_config(path: Path | None = None) -> Config:
         defaults.hook_timeout=max(10,min(60,defaults.hook_timeout))
         defaults.agent_profiles=[p for p in defaults.agent_profiles if isinstance(p,dict) and isinstance(p.get('id'),str) and p.get('kind') in ('compatible','launcher')][:20]
         defaults.messenger_services=list(dict.fromkeys(x for x in defaults.messenger_services if x in ('whatsapp','telegram','instagram'))) if isinstance(defaults.messenger_services,list) else []
-        defaults.dock_tabs=list(dict.fromkeys(t for t in defaults.dock_tabs if t in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram')))[:12] or ['chat','agents']
+        defaults.dock_tabs=list(dict.fromkeys(t for t in defaults.dock_tabs if t in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help')))[:12] or ['chat','agents']
         from .services.agent_catalog import CATALOG
         valid_catalog={r[0] for r in CATALOG}
         defaults.catalog_agents=list(dict.fromkeys(v for v in defaults.catalog_agents if isinstance(v,str) and v in valid_catalog))

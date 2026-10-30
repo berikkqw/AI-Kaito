@@ -480,5 +480,16 @@
   "voice_natural_error": "Online voice unavailable.",
   "voice_natural_missing": "Online voice unavailable.",
   "voice_natural_timeout": "Online voice unavailable.",
-  "voice_natural_playback_error": "Online voice unavailable."
+  "voice_natural_playback_error": "Online voice unavailable.",
+  "tab_personal": "Memory & plan",
+  "tab_routines": "Routines",
+  "tab_screen_help": "Screen",
+  "agent_style": "Agent personality & voice",
+  "voice_barge_enabled": "Stop and listen when I speak",
+  "voice_barge_unavailable": "Speech interruption is unavailable. Check your audio device.",
+  "personal_error": "Check the entry title and date.",
+  "routine_invalid": "Check the routine name, website and steps.",
+  "routine_stopped": "Routine stopped. Remaining steps were not run.",
+  "agent_style_invalid": "Check the agent settings.",
+  "invalid_selection": "Select a larger area."
 }

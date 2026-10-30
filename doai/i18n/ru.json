@@ -480,5 +480,16 @@
   "voice_natural_error": "Интернет-голос недоступен.",
   "voice_natural_missing": "Интернет-голос недоступен.",
   "voice_natural_timeout": "Интернет-голос недоступен.",
-  "voice_natural_playback_error": "Интернет-голос недоступен."
+  "voice_natural_playback_error": "Интернет-голос недоступен.",
+  "tab_personal": "Память и план",
+  "tab_routines": "Сценарии",
+  "tab_screen_help": "Экран",
+  "agent_style": "Характер и голос агента",
+  "voice_barge_enabled": "Прерывать Кайто, когда я говорю",
+  "voice_barge_unavailable": "Прерывание речи недоступно. Проверьте аудиоустройство.",
+  "personal_error": "Проверьте название и дату записи.",
+  "routine_invalid": "Проверьте название, адрес сайта и шаги сценария.",
+  "routine_stopped": "Сценарий остановлен. Остальные шаги не выполнены.",
+  "agent_style_invalid": "Проверьте настройки агента.",
+  "invalid_selection": "Выделите область побольше."
 }

@@ -18,7 +18,8 @@ ScrollView {
                     BrandLogo { agent:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18 }
                     Mascot { Layout.preferredWidth:24;Layout.preferredHeight:24;skin:win.s.agentSkins[modelData.id]||"orbit";animate:false;mood:"idle" }
                     Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;font.weight:Font.Medium;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
-                    RoundedCombo { Layout.preferredWidth:92;model:["orbit","seed","ribbon","cat","ghost","moth","nova"];currentIndex:Math.max(0,model.indexOf(win.s.agentSkins[modelData.id]||"orbit"));onActivated:win.act("skin",{id:modelData.id,skin:currentText}) }
+                    ActionButton { symbol:"settings";text:win.tr("agent_style");onClicked:{win.focusedAgentId=modelData.id;win.act("agent_style")} }
+                    RoundedCombo { Layout.preferredWidth:80;model:["orbit","seed","ribbon","cat","ghost","moth","nova"];currentIndex:Math.max(0,model.indexOf(win.s.agentSkins[modelData.id]||"orbit"));onActivated:win.act("skin",{id:modelData.id,skin:currentText}) }
                     Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:12
                         HoverHandler { id:quotaHover }
                         CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }

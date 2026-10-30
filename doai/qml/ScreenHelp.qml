@@ -1,0 +1,36 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+ColumnLayout {
+    id:root;spacing:7
+    function t(kk,ru,en){return win.s.language==="kk"?kk:win.s.language==="ru"?ru:en}
+    RowLayout { Layout.fillWidth:true
+        Text { text:root.t("Экран көмекшісі","Помощь по экрану","Screen help");color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;Layout.fillWidth:true }
+        ActionButton { symbol:"screen";text:root.t("Жаңа сурет","Новый снимок","New capture");onClicked:win.act("screen_vision") }
+        ActionButton { symbol:"close";text:win.tr("cancel");onClicked:win.act("screen_discard") }
+    }
+    Text { text:root.t("Қажетті бөлікті тышқанмен белгілеңіз","Выделите нужную область мышью","Drag to select an area");color:win.muted;font.pixelSize:12;visible:win.s.screenPreview.length>0 }
+    Rectangle { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;radius:14;color:win.raised;clip:true
+        Image { id:preview;anchors.fill:parent;anchors.margins:3;source:win.s.screenPreview;fillMode:Image.PreserveAspectFit;cache:false
+            Item { id:canvas;x:(preview.width-preview.paintedWidth)/2;y:(preview.height-preview.paintedHeight)/2;width:preview.paintedWidth;height:preview.paintedHeight
+                property real selectionLeft:0;property real selectionTop:0;property real selectionRight:1;property real selectionBottom:1
+                Rectangle { x:canvas.selectionLeft*canvas.width;y:canvas.selectionTop*canvas.height;width:(canvas.selectionRight-canvas.selectionLeft)*canvas.width;height:(canvas.selectionBottom-canvas.selectionTop)*canvas.height;color:"#18000000";border.color:"white";border.width:2
+                    Rectangle { anchors.fill:parent;anchors.margins:2;color:"transparent";border.color:"black";border.width:1 }
+                }
+                MouseArea { anchors.fill:parent;enabled:width>0&&height>0;cursorShape:Qt.CrossCursor;property real startX:0;property real startY:0
+                    function select(mouse){var ex=Math.max(0,Math.min(1,mouse.x/width));var ey=Math.max(0,Math.min(1,mouse.y/height));canvas.selectionLeft=Math.min(startX,ex);canvas.selectionRight=Math.max(startX,ex);canvas.selectionTop=Math.min(startY,ey);canvas.selectionBottom=Math.max(startY,ey)}
+                    onPressed:function(mouse){startX=mouse.x/width;startY=mouse.y/height;select(mouse)}
+                    onPositionChanged:function(mouse){if(pressed)select(mouse)}
+                    onReleased:function(mouse){select(mouse);if(canvas.selectionRight-canvas.selectionLeft<0.02||canvas.selectionBottom-canvas.selectionTop<0.02){canvas.selectionLeft=0;canvas.selectionTop=0;canvas.selectionRight=1;canvas.selectionBottom=1}}
+                }
+            }
+            onSourceChanged:{canvas.selectionLeft=0;canvas.selectionTop=0;canvas.selectionRight=1;canvas.selectionBottom=1}
+        }
+        Text { anchors.centerIn:parent;visible:!win.s.screenPreview;text:root.t("Экранды түсіру үшін жоғарғы белгішені басыңыз","Нажмите значок снимка сверху","Use the capture icon above");color:win.muted;font.pixelSize:12 }
+    }
+    RowLayout { Layout.fillWidth:true
+        Repeater { model:[{id:"explain",label:root.t("Түсіндір","Объясни","Explain"),icon:"chat"},{id:"translate",label:root.t("Аудар","Переведи","Translate"),icon:"language"},{id:"help",label:root.t("Көмектес","Помоги","Help"),icon:"spark"}]
+            ActionButton { required property var modelData;Layout.fillWidth:true;iconOnly:false;symbol:modelData.icon;text:modelData.label;enabled:win.s.screenPreview.length>0&&!win.s.busy;onClicked:win.act("screen_analyze",{operation:modelData.id,x:canvas.selectionLeft,y:canvas.selectionTop,width:canvas.selectionRight-canvas.selectionLeft,height:canvas.selectionBottom-canvas.selectionTop}) }
+        }
+    }
+}
