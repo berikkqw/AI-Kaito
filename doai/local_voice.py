@@ -27,24 +27,41 @@ def available():
 
 def _whisper_model(fast=False):
     from faster_whisper import WhisperModel
-    path=str(model_directory(fast))
-    if path not in _models:
-        _models[path]=WhisperModel(path,device='cpu',compute_type='int8',cpu_threads=4,local_files_only=True)
-    return _models[path]
+    from .services import speech_acceleration
+    device=speech_acceleration.device()
+    path=str(model_directory(False if device=='cuda' else fast))
+    key=(path,device)
+    if key not in _models:
+        try:_models[key]=WhisperModel(path,device=device,compute_type='int8_float16' if device=='cuda' else 'int8',cpu_threads=4,local_files_only=True)
+        except (RuntimeError,OSError):
+            if device!='cuda':raise
+            speech_acceleration.disable()
+            return _whisper_model(fast)
+    return _models[key]
 
 
 def prepare(language,cancelled):
     """Load recognition weights before listening, never on the UI thread."""
     with _lock:
         if cancelled.is_set():return
-        model=_whisper_model(True)
-        key=str(model_directory(True))
-        if key not in _prepared:
-            import numpy as np
-            segments,_=model.transcribe(np.zeros(8000,dtype=np.float32),language='ru',beam_size=1,vad_filter=False,temperature=0,max_new_tokens=1)
-            for _ in segments:
-                if cancelled.is_set():return
-            _prepared.add(key)
+        for attempt in range(2):
+            try:
+                model=_whisper_model(True)
+                key=id(model)
+                if key not in _prepared:
+                    import numpy as np
+                    segments,_=model.transcribe(np.zeros(8000,dtype=np.float32),language='ru',beam_size=1,vad_filter=False,temperature=0,max_new_tokens=1)
+                    for _ in segments:
+                        if cancelled.is_set():return
+                    _prepared.add(key)
+                break
+            except (RuntimeError,OSError):
+                from .services import speech_acceleration
+                if attempt or speech_acceleration.device()!='cuda':raise
+                speech_acceleration.disable()
+                _prepared.clear()
+                for key in list(_models):
+                    if key[1]=='cuda':del _models[key]
     if not cancelled.is_set():
         from .services.speech_activity import SpeechActivity
         SpeechActivity()
@@ -84,23 +101,33 @@ def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=F
     with _lock:
         if cancelled.is_set():
             return ''
-        _model=_whisper_model(fast)
-        import numpy as np
-        audio=np.asarray(audio,dtype=np.float32)
-        audio=audio-float(audio.mean()) if len(audio) else audio
-        peak=float(np.max(np.abs(audio))) if len(audio) else 0
-        if peak>.001:audio=audio*min(8.,.9/peak)
-        segments, info = _model.transcribe(audio, language=None if language=='auto' else language, beam_size=1 if fast or speech_segment else 3, vad_filter=not (fast or speech_segment), condition_on_previous_text=False,initial_prompt=hint,temperature=0.0,max_new_tokens=96 if fast or speech_segment else None)
-        text = []
-        for segment in segments:
-            if cancelled.is_set():
-                return ''
-            if getattr(segment,'avg_logprob',0)<-1.2 or getattr(segment,'compression_ratio',0)>2.4:continue
-            text.append(segment.text.strip())
-        from .services.voice_text import VoiceText,language_of
-        value=' '.join(text)
-        detected=getattr(info,'language',language)
-        return VoiceText(value,language_of(value,detected))
+        for attempt in range(2):
+            try:
+                _model=_whisper_model(fast)
+                import numpy as np
+                audio=np.asarray(audio,dtype=np.float32)
+                audio=audio-float(audio.mean()) if len(audio) else audio
+                peak=float(np.max(np.abs(audio))) if len(audio) else 0
+                if peak>.001:audio=audio*min(8.,.9/peak)
+                segments, info = _model.transcribe(audio, language=None if language=='auto' else language, beam_size=1 if fast or speech_segment else 3, vad_filter=not (fast or speech_segment), condition_on_previous_text=False,initial_prompt=hint,temperature=0.0,max_new_tokens=96 if fast or speech_segment else None)
+                text = []
+                for segment in segments:
+                    if cancelled.is_set():
+                        return ''
+                    if getattr(segment,'avg_logprob',0)<-1.2 or getattr(segment,'compression_ratio',0)>2.4:continue
+                    text.append(segment.text.strip())
+                from .services.voice_text import VoiceText,language_of
+                value=' '.join(text)
+                detected=getattr(info,'language',language)
+                return VoiceText(value,language_of(value,detected))
+            except (RuntimeError,OSError):
+                from .services import speech_acceleration
+                if attempt or speech_acceleration.device()!='cuda':raise
+                speech_acceleration.disable()
+                _prepared.clear()
+                for key in list(_models):
+                    if key[1]=='cuda':del _models[key]
+
 
 
 def multilingual(audio,cancelled,hint=None,speech_segment=True,wake_name=''):
@@ -166,34 +193,56 @@ def recognize(language, cancelled, hint=None,wake_name='',on_detect=lambda:None)
     if cancelled.is_set() or not samples or last_voice is None:
         return ''
     audio=np.concatenate(samples)
-    if wake_name:
-        from .services.voice import wake_phrase
-        decode='ru' if wake_name.strip().casefold() in ('kaito','кайто','қайто') else language
-        text=transcribe(audio,decode,cancelled,hint=hint,fast=True)
-        command=wake_phrase(text,wake_name)
-        if command is None and language=='auto':
-            text=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
-            command=wake_phrase(text,wake_name)
-        if command is not None and not cancelled.is_set():
-            on_detect()
-            if command:
-                from .services.voice_commands import parse_command
-                # Preserve a valid mixed-language command before any Kazakh pass.
-                if parse_command(command) is not None:return text
-                if language=='auto':
-                    from .services.voice_text import VoiceText
-                    refined=multilingual(audio,cancelled,hint,True,wake_name)
-                    return VoiceText(wake_name+', '+refined,refined.language)
-                from .services import kazakh_asr
-                if language=='kk' and kazakh_asr.available():
-                    from .services.voice import confirmed_kazakh_command
-                    accurate=transcribe(audio,language,cancelled,speech_segment=True)
-                    refined=confirmed_kazakh_command(accurate,wake_name)
-                    if refined is not None:return wake_name+', '+refined
-                if parse_command(command) is not None:return text
-                if language=='kk' and kazakh_asr.available():return wake_name
-                accurate=transcribe(audio,language,cancelled,hint=hint,speech_segment=True)
-                refined=wake_phrase(accurate,wake_name)
-                return wake_name+', '+refined if refined is not None else wake_name
-        return text
+    if wake_name:return decode_wake_audio(audio,language,cancelled,wake_name,hint,on_detect)
     return transcribe(audio,language,cancelled,hint=hint)
+
+
+def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lambda:None):
+    """Decode captured audio once per needed language; never reopen the microphone."""
+    from .services.voice import wake_phrase
+    decode='ru' if wake_name.strip().casefold() in ('kaito','кайто','қайто') else language
+    text=transcribe(audio,decode,cancelled,hint=hint,fast=True)
+    command=wake_phrase(text,wake_name)
+    if command is None and language=='auto':
+        text=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
+        command=wake_phrase(text,wake_name)
+    if command is not None and not cancelled.is_set():
+        on_detect()
+        if command:
+            from .services.voice_commands import parse_command
+            from .services.voice_text import VoiceText,has_negation
+            if has_negation(command):return text
+            # Preserve a valid mixed-language command before any Kazakh pass.
+            if parse_command(command) is not None:return text
+            # A Russian decode often attaches the final consonant of a brand
+            # to the Kazakh verb. Re-decode the AUDIO in Kazakh, without prompt
+            # words which could be echoed; never rewrite "ваш" into "аш".
+            import re
+            short_brand=len(command.split())<=4 and re.search(r'(?i)\b(?:you\s*tube|ютуб|ютюб|ютьюб|google|гугл|spotify|спотифай)',command)
+            question=re.search(r'(?i)\b(?:what|why|how|which|что|как|почему|зачем|какой|қалай|неге|қандай|кім|қашан|деген)\b',command)
+            if language in ('kk','auto') and short_brand and not question:
+                from .services.voice import confirmed_kazakh_command
+                accurate=transcribe(audio,'kk',cancelled,fast=True)
+                if cancelled.is_set():return ''
+                refined=confirmed_kazakh_command(accurate,wake_name)
+                if refined is not None and (parse_command(refined) is not None or has_negation(refined)):
+                    return VoiceText(wake_name+', '+refined,'kk')
+                # Do not run four more decodes of this same short command or
+                # send a corrupted imperative to an agent for guessing.
+                return VoiceText(wake_name,'kk')
+            if language=='auto':
+                from .services.voice_text import VoiceText
+                refined=multilingual(audio,cancelled,hint,True,wake_name)
+                return VoiceText(wake_name+', '+refined,refined.language)
+            from .services import kazakh_asr
+            if language=='kk' and kazakh_asr.available():
+                from .services.voice import confirmed_kazakh_command
+                accurate=transcribe(audio,language,cancelled,speech_segment=True)
+                refined=confirmed_kazakh_command(accurate,wake_name)
+                if refined is not None:return wake_name+', '+refined
+            if parse_command(command) is not None:return text
+            if language=='kk' and kazakh_asr.available():return wake_name
+            accurate=transcribe(audio,language,cancelled,hint=hint,speech_segment=True)
+            refined=wake_phrase(accurate,wake_name)
+            return wake_name+', '+refined if refined is not None else wake_name
+    return text

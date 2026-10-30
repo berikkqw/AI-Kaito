@@ -63,11 +63,15 @@ def web_url(value):
 
 def parse_command(text):
     text=re.sub(r'\s+',' ',str(text)).strip().strip(' .!?').strip()
+    from .voice_text import has_negation
+    if has_negation(text):return None
+    # ASR inserts commas between a site name and its verb. Retain all words.
+    text=re.sub(r',\s*',' ',text).strip()
     text=re.sub(r'^(?:please|пожалуйста|өтінемін)[, ]+','',text,flags=re.I)
     text=re.sub(r'[, ]+(?:please|пожалуйста|өтінемін)$','',text,flags=re.I)
     text=re.sub(r'\b(youtube|you tube|ютуб)(?:-?(?:ты|та))?\s+(?:ash|аш)\b',r'YouTube аш',text,flags=re.I)
     lower=text.casefold()
-    fused=re.fullmatch(r'(ютуб|youtube|гугл|google)аш',lower)
+    fused=re.fullmatch(r'(ютуб|youtube|гугл|google)(?:-?(?:ты|т)-?)?аш',lower)
     if fused:return Command('website',SITES[fused[1]])
     # Match the whole utterance; questions, negation and chained instructions
     # are never partially executed by this deterministic path.

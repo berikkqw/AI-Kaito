@@ -1,6 +1,6 @@
-# Do AI Island 0.19.0
+# Do AI Island 0.20.0
 
-Run `dist/voice-019/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
+Run `dist/voice-020/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
 
 Recognition language is independent of UI language (Settings → Voice). Kazakh uses the bundled, unmodified Apache-2.0 Vosk small Kazakh 0.42 model. Kaito wake verification still uses Whisper-base; common Kazakh words are not added to wake aliases. A confirmed wake allows removing dictionary substitutions in the second pass. Model/decoder instances are warmed and reused; speech stays local. Silero VAD replaces the fixed RMS-only endpoint detector. Complete wake+command requests skip the acknowledgement delay; name-only requests acknowledge before capture. Capture stops after 600 ms of silence. Critical action confirmations and no-replay agent fallback remain intact.
 
@@ -261,3 +261,16 @@ Auto speech language uses multilingual Whisper and a Kazakh Vosk pass; exact bra
 Read-only readiness selection skips known exhausted limits and missing local models. Remote keys only indicate configuration, not a verified balance. The actual request checks availability and voice retries configured alternatives even when the typed-chat fallback switch is off. No retry occurs after tool dispatch. No API limit is bypassed, and existing action confirmations remain required.
 
 Validation: 218 regression checks passed, followed by the final targeted voice/language checks. Native QML pages, skin-only mode and critical approvals render without warnings. The 0.19 executable passed GUI, camera-page, voice, muted music and command-routing smoke checks. Packaged compiled modules match the final source; model hashes, relay, native DLLs and clone runtime were verified. A local Kazakh weather WAV decoded correctly in 0.422 seconds warm (excluding listening and wake detection). Short mixed-language ASR is still imperfect; the synthetic YouTube sample was not recognized reliably.
+
+
+## 0.20 Kazakh commands and GPU speech
+
+The wake decoder is independently testable with saved WAVs. Short mixed-language brand commands receive one unprompted Kazakh audio decode after independent name verification. This preserves the verb instead of replacing a Russian word with a guessed action, and removes the former chain of repeated auto/English/Russian passes. Negations, including fused and Latin `ashpa`, stop refinement. Questions about YouTube remain questions. Failed brand refinement starts fresh listening rather than submitting a corrupted imperative to an agent.
+
+Whisper-small uses NVIDIA INT8/FP16 when existing local CUDA 12 libraries can be loaded. The libraries are loaded only in the process; drivers and system PATH are unchanged. Models warm on the voice worker. GPU creation or inference failure switches to CPU; fast CPU capture uses Whisper-base. Keep both models. Known local CUDA locations include the application's optional gpu folder, the existing Ollama cuda_v12 directory and CUDA_PATH/bin. CUDA DLLs are not redistributed by this release.
+
+Pinned model: https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120 . Model hashes and upstream MIT notices are in third_party/whisper-small. GPU support follows https://github.com/SYSTRAN/faster-whisper . Experimental Kazakh-tuned models were evaluated but are not included in this release because they did not improve the target command samples.
+
+Local synthetic Windows-voice diagnostic: the exact Kazakh YouTube command was decoded and routed correctly in 0.641 seconds after warm-up; name detection was 0.346 seconds. This excludes utterance recording, the 0.35-second speech endpoint, TTS and browser startup, and is not a guarantee for the user's microphone. The negative command did not open a site. Tests never launch a real website from test audio.
+
+Final 0.20 validation: 235 regression tests passed. The packaged executable passed all five native UI/voice/music/command checks without QML warnings. Saved-WAV wake checks passed on the real NVIDIA backend (YouTube command 0.545 s, negative command 0.313 s) and forced CPU fallback (YouTube command 1.675 s). These are warm decode timings, not microphone-to-browser latency. Final compiled modules match source; all three speech-model hashes and the copied voice runtime match. No actual website was launched by test audio.

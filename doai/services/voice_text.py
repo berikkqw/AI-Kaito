@@ -17,4 +17,5 @@ def language_of(text,fallback='kk'):
     return fallback if fallback in ('kk','ru','en') else 'kk'
 
 def has_negation(text):
-    return bool(re.search(r"\b(?:не|not|don't|dont|ашпа|ашпашы|қоспа|қоспашы|қойма)\b",str(text).casefold()))
+    value=str(text).casefold()
+    return bool(re.search(r"\b(?:не|not|don.t|dont)\b|(?:ашпа|ашба|ашпашы|қоспа|коспа|қоспашы|қойма|ashpa)\b",value))

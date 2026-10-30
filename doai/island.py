@@ -1382,6 +1382,9 @@ class IslandController(QObject):
 
 
 def main():
+    if '--wake-smoke-test' in sys.argv:
+        from .services.voice import smoke_test
+        return smoke_test()
     if '--kazakh-smoke-test' in sys.argv:
         from .services.kazakh_asr import smoke_test
         return smoke_test()

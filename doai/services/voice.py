@@ -34,7 +34,7 @@ def confirmed_kazakh_command(text,name):
     exact=wake_phrase(text,name)
     if exact is not None:return exact
     if name.strip().casefold() in ('kaito','кайто','қайто'):
-        match=re.match(r'^(?:қайта|қайда|қайту|қайты|кайта)[ ,]+(.+)$',text,re.I)
+        match=re.match(r'^(?:қайта|қайда|қайту|қайты|кайта|кайдо|қайдо)[ ,]+(.+)$',text,re.I)
         if match:return match[1].strip()
     return None
 
@@ -50,6 +50,23 @@ def wait_for_phrase(name,language,cancelled,on_detect=lambda:None):
             from .voice_text import VoiceText,language_of
             return VoiceText(command,language_of(value))
     return None
+
+
+def smoke_test():
+    """Exercise the packaged wake decoder on a supplied WAV, never a microphone."""
+    import os,json
+    from .voice_commands import parse_command
+    from .speech_acceleration import device
+    path=os.environ.get('DOAI_ASR_TEST_AUDIO','')
+    if not Path(path).is_file():return 2
+    cancelled=Event();local_voice.prepare('auto',cancelled)
+    audio=local_voice.decode_local_audio(Path(path),cancelled)
+    heard=[];started=time.perf_counter()
+    text=local_voice.decode_wake_audio(audio,'auto',cancelled,'Kaito',recognition_hint('Kaito'),lambda:heard.append(time.perf_counter()-started))
+    command=wake_phrase(text,'Kaito');parsed=parse_command(command) if command is not None else None
+    result=dict(device=device(),text=str(text),seconds=round(time.perf_counter()-started,3),wake_seconds=heard,command=parsed.__dict__ if parsed else None,sensors=False)
+    (data_dir()/'wake-smoke.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
+    return 0
 
 
 def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,system=False,auto_stop=False):

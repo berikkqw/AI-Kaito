@@ -21,3 +21,5 @@ The optional internet radio entries link to public SomaFM playlists for external
 ## Offline Kazakh recognition (0.18)
 
 Vosk API 0.3.45 and the unmodified vosk-model-small-kz-0.42 model are used under Apache-2.0. The license, upstream corpus acknowledgements, download URL and archive SHA-256 are preserved in third_party/vosk-kazakh and the packaged licenses/vosk-kazakh folder. Official model listing: https://alphacephei.com/vosk/models . Speech activity detection uses the Silero model already distributed by faster-whisper; its existing dependency notices remain included. Public evaluation samples are not part of the application distribution.
+
+Whisper-small multilingual weights, converted by Systran, are distributed under the upstream Whisper MIT license. See third_party/whisper-small (packaged licenses/whisper-small) for model provenance and pinned hashes. The optional GPU path reuses an existing CUDA installation; no NVIDIA binaries or drivers are redistributed.

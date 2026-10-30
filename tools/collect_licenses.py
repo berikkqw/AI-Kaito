@@ -4,7 +4,7 @@ import json,sys,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT/'.builddeps')]
-target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/voice-019/DoAI/licenses'
+target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/voice-020/DoAI/licenses'
 target.mkdir(parents=True,exist_ok=True)
 rows=[]
 for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):
@@ -30,3 +30,5 @@ if reference.exists():
 
 kazakh=ROOT/'third_party/vosk-kazakh'
 if kazakh.exists():shutil.copytree(kazakh,target/'vosk-kazakh',dirs_exist_ok=True)
+multilingual=ROOT/'third_party/whisper-small'
+if multilingual.exists():shutil.copytree(multilingual,target/'whisper-small',dirs_exist_ok=True)
