@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ApplicationWindow {
     id:win
-    width:Math.min(messengerExpanded?800:560,Screen.width);height:Math.min(messengerExpanded?640:360,Screen.height);
-    readonly property bool messengerExpanded:s.level===3&&s.tab==="messengers"&&!s.page&&!s.voiceOnly
+    width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);
+    readonly property bool messengerExpanded:s.level===3&&["messengers","whatsapp","telegram","instagram"].indexOf(s.tab)>=0&&!s.page&&!s.voiceOnly
     onWidthChanged:Qt.callLater(function(){B.placeWindow()});visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
@@ -63,7 +63,7 @@ ApplicationWindow {
     Timer { id:maskFrame;interval:16;running:true;onTriggered:B.mask(island.x,island.y,island.width,island.height,island.radius) }
     onClosing:function(close){close.accepted=false;act("hide")}
     Shortcut { sequence:"Escape";onActivated:act("collapse") }
-    Shortcut { sequence:"Ctrl+Return";onActivated:win.sendDraft() }
+    Shortcut { sequence:"Ctrl+Return";enabled:!win.messengerExpanded;onActivated:win.sendDraft() }
     Shortcut { sequence:"Ctrl+Right";onActivated:act("cycle_tab",{direction:1}) }
     Shortcut { sequence:"Ctrl+Left";onActivated:act("cycle_tab",{direction:-1}) }
     Shortcut { sequence:"Ctrl+,";onActivated:act("settings") }
@@ -74,8 +74,8 @@ ApplicationWindow {
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
         y:0
-        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(messengerExpanded?780:520,win.width-12)
-        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,messengerExpanded?620:s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
+        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
         radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:voiceSurface?"transparent":surface;antialiasing:true
         clip:true
         Rectangle { visible:!voiceSurface;anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
@@ -130,6 +130,7 @@ ApplicationWindow {
                     Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
                             ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                                Rectangle { visible:(s.messengerUnread[modelData]||0)>0;width:4;height:4;radius:2;color:win.ink;anchors.right:parent.right;anchors.top:parent.top }
                                 Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
                             }
                         }

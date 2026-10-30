@@ -1,15 +1,25 @@
-# Do AI 0.21 — in-island messaging
+# Do AI 0.22 — native compact messaging
 
-Run `dist/messengers-021/DoAI/DoAI.exe` after fully quitting older builds. Keep the whole folder. Messages is available through + and the dock.
+Run `dist/native-022/DoAI/DoAI.exe`; keep its entire folder. WhatsApp, Telegram and Instagram have separate vector dock icons (also available under +). The native Qt panel is 520×300 logical pixels, with a mascot, conversation list, incoming/outgoing bubbles and a text composer. Enter or the arrow sends to the currently displayed recipient. No browser page is embedded or opened. All messages remain outside AI prompts.
 
-WhatsApp, Telegram and Instagram open directly inside the floating panel. Select a service, sign in yourself, choose the recipient and type into the service's own composer. Send using its Send button or its configured Enter behavior. The recipient and conversation remain visible. No separate service window is opened and no AI sends messages automatically.
+## Connect
 
-The panel expands for readable chats and QR login. Hiding or switching tabs preserves live web pages and drafts. Enabled services restore at startup; each uses separate persistent cookies/storage under DoAI/messengers. The close button stops that service's background page; it does not log the account out. Use the service's own logout to unlink the account.
+- WhatsApp: Connect → scan QR from Linked devices on your phone. Bundled GOWA v9.8.0 is an unofficial native gateway, checked against its published SHA-256. It runs only on loopback with random Basic Auth, without its web UI or automatic media downloads. No external gateway is required.
+- Telegram: create your own API ID/hash at https://my.telegram.org (Telegram's developer registration), enter those and your phone in Do AI, then the Telegram verification code and optional 2FA password. Telethon uses Telegram's API, not a bot or a web page.
+- Instagram personal account: enter username/password inside Do AI. The instagrapi connection is unofficial/experimental: Instagram can reject it or require verification in its own app. For 2FA, re-enter the password with the code. Security challenges are not solved or bypassed by Do AI. Official professional-account API support is not used for personal accounts.
 
-Web notifications become title/body cards in the panel. Select a card to invoke that exact notification's chat handler within its service. Contents and callback references stay in memory, capped at 100, and are never sent to an AI model. The service controls whether web notifications are produced; muted chats, browser restrictions or an expired login can prevent delivery. Do AI must stay running. Camera, microphone and downloads inside these chat pages are not enabled by this release; text replies are supported. No security or authentication restriction is bypassed.
+Telegram and Instagram sessions/API credentials are protected with Windows DPAPI and a current-user file ACL. Login passwords and codes are not written to configuration. GOWA maintains its own session and synchronized message database under the current user's DoAI/messenger-native/whatsapp folder. Disconnect stops the local connection; use the service's Devices/security settings to revoke the server-side session. WhatsApp's local session remains available for reconnection. The unused older WebEngine profiles are not migrated or opened.
 
-This is the service's actual web chat embedded in the panel, not a reimplementation of its private messaging API. Site layouts differ from the reference picture. Native compact conversation bubbles, group-mention filtering and unified full conversation history are not implemented.
+## Behavior and limits
 
-Validation: three profile/session routes and bounded notification state tested without real accounts; local HTML fixture verified typing/sending and hiding/reopening with the same web view; all QML pages checked. Real authenticated delivery requires the user's login and remains unverified. No test messages were sent to anyone.
+Network work runs on a separate serial worker for each service. Telegram/WhatsApp refresh approximately every 6 seconds, Instagram every 45 seconds, plus request time. This is polling, not guaranteed instant push. Dock dots indicate unread activity. WhatsApp unread activity is counted locally from chat changes after connection, not an exact server-side unread count; its list preview currently shows latest activity time. Opening a chat does not claim to mark it read on every remote service.
 
-Qt profile API: https://doc.qt.io/qt-6/qml-qtwebengine-webengineprofile.html
+Up to 30 recent chats (25 Instagram) and 40 recent messages per opened chat are loaded; Telegram uses its normal dialogs cache for recipient resolution. Text replies only, up to 4000 characters. Attachments, media playback, full pagination, group mention filtering and OS notification toasts are not implemented. Instagram's filters and service limits still apply.
+
+A send is never automatically retried by Do AI. If delivery is uncertain the draft remains and an error asks you to refresh before retrying; this prevents blindly duplicating a message. Switching services cannot redirect an already submitted reply. Hiding the panel preserves the selected chat and draft; choosing another chat clears that chat's draft. Do AI in-memory conversation contents clear at exit; the GOWA synchronized history database persists locally.
+
+## Validation
+
+Native QML pages/rendering, actual keyboard Enter against a fake local adapter, exact-recipient and duplicate-send protection, failure/draft preservation and the bundled gateway's authenticated device/status endpoints were tested. No real account was logged in and no real message was sent. Real authentication and delivery remain unverified until the owner connects each account. Unofficial WhatsApp/Instagram compatibility can change independently of Do AI.
+
+Primary references: https://github.com/aldinokemal/go-whatsapp-web-multidevice ; https://docs.telethon.dev/en/stable/basic/signing-in.html ; https://github.com/subzeroid/instagrapi . License notices and pinned gateway hashes are included under licenses/.

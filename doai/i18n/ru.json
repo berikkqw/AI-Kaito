@@ -454,5 +454,19 @@
   "messenger_list": "Уведомления",
   "messenger_loading": "Загрузка…",
   "messenger_back": "Назад",
-  "messenger_load_error": "Не удалось загрузить страницу. Попробуйте обновить."
+  "messenger_load_error": "Не удалось загрузить страницу. Попробуйте обновить.",
+  "messenger_wa_login": "Подключение по QR · «Связанные устройства» на телефоне.",
+  "messenger_tg_login": "Введите API ID/hash с my.telegram.org и номер телефона. Затем код из Telegram.",
+  "messenger_ig_login": "Личный аккаунт · экспериментальное неофициальное подключение.",
+  "messenger_username": "Логин",
+  "messenger_password": "Пароль",
+  "messenger_code": "Код подтверждения",
+  "messenger_challenge": "Подтвердите вход в приложении Instagram и повторите. Для 2FA введите пароль повторно вместе с кодом.",
+  "messenger_connection_error": "Нет соединения. Проверьте данные или подтвердите вход в приложении сервиса.",
+  "messenger_send_unknown": "Доставка не подтверждена. Обновите чат перед повтором, чтобы не отправить дважды.",
+  "messenger_no_chats": "Пока нет чатов",
+  "messenger_reply_hint": "Ответ… Enter — отправить",
+  "tab_whatsapp": "WhatsApp",
+  "tab_telegram": "Telegram",
+  "tab_instagram": "Instagram"
 }

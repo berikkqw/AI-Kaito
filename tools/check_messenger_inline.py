@@ -1,43 +1,41 @@
-import sys,os,json
+"""Render native chat and exercise Enter against a fake local adapter only."""
+import os,sys,time
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path[:0]=[str(root/'.deps'),str(root)]
-os.environ['DOAI_DATA_DIR']=str(root/'.test-data/inline-check');os.environ['QT_QPA_PLATFORM']='windows';os.environ['QT_QUICK_CONTROLS_STYLE']='Basic'
-from PySide6.QtCore import Qt,QUrl,QObject,QTimer
-from PySide6.QtWebEngineQuick import QtWebEngineQuick
+os.environ['DOAI_DATA_DIR']=str(root/'.test-data/native-ui-check');os.environ['QT_QPA_PLATFORM']='windows';os.environ['QT_QUICK_CONTROLS_STYLE']='Basic'
+from PySide6.QtCore import Qt,QUrl
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
-QApplication.setAttribute(Qt.AA_ShareOpenGLContexts);QtWebEngineQuick.initialize();app=QApplication([])
 from doai.island import IslandController
-b=IslandController(app,integration=False);b.clock.stop();b.config.name='Kaito';b.messengers.enabled=['whatsapp'];b.messengers.selected='whatsapp';b.tab='messengers';b.page='';b.level=3
-fixture=root/'.test-data/inline-fixture.html';fixture.write_text('<html><body style="background:black;color:white"><h2>Local test · Alice</h2><p>Hello</p><textarea id="reply" placeholder="Reply"></textarea><button onclick="document.getElementById(\'out\').textContent=document.getElementById(\'reply\').value">Send</button><p id="out"></p></body></html>',encoding='utf-8')
-b.messenger_test_url=QUrl.fromLocalFile(str(fixture)).toString()
+app=QApplication([]);b=IslandController(app,integration=False);b.clock.stop();b.config.name='Kaito';b.config.mascot_skin='cat';b.config.dock_tabs=['chat','music','whatsapp','telegram','instagram'];b.tab='whatsapp';b.page='';b.level=3
+s=b.messengers.states['whatsapp'];s.update(status='connected',chats=[dict(id='alice',name='Alice',preview='Are you free tonight?',unread=2),dict(id='family',name='Family',preview='See you soon',unread=1)])
+class Fake:
+ def __init__(self):self.sent=[]
+ def send(self,chat,text):self.sent.append((chat,text));return dict(id='2',text=text,mine=True)
+ def close(self):pass
+fake=Fake();b.messengers.clients['whatsapp']=fake
 e=QQmlApplicationEngine();warnings=[];e.warnings.connect(lambda rows:warnings.extend(x.toString() for x in rows));e.rootContext().setContextProperty('B',b);e.load(QUrl.fromLocalFile(str(root/'doai/qml/Island.qml')))
 assert e.rootObjects(),warnings
-w=e.rootObjects()[0];b.bind(w);QTest.qWait(3000)
+w=e.rootObjects()[0];b.bind(w);QTest.qWait(700)
+out=root/'artifacts/messengers';out.mkdir(parents=True,exist_ok=True);w.grabWindow().save(str(out/'native-list.png'))
+s.update(chat='alice',title='Alice',messages=[dict(id='1',text='Are you free tonight?',mine=False)]);b.changed.emit();QTest.qWait(200)
 def find(item,name):
  if item.objectName()==name:return item
- for child in item.childItems():
-  found=find(child,name)
-  if found is not None:return found
- return None
-web=find(w.contentItem(),'messengerWeb_whatsapp');assert web is not None,warnings
-assert w.property('messengerExpanded') and w.width()>=700
-assert web.property('visible')
-from PySide6.QtQml import QQmlExpression
-# Exercise only our local fixture's composer; never execute JavaScript in a real account.
-script="document.getElementById('reply').value='Local test reply';document.querySelector('button').click();document.getElementById('out').textContent"
-import json
-expr=QQmlExpression(e.rootContext(),web,"runJavaScript("+json.dumps(script)+",function(value){objectName='verified_'+value})")
-expr.evaluate();QTest.qWait(400)
-assert not expr.hasError() and web.objectName()=='verified_Local test reply'
-web.setObjectName('messengerWeb_whatsapp')
-
-b.action('hide');QTest.qWait(350);assert find(w.contentItem(),'messengerWeb_whatsapp') is web
-b.action('tab','{"tab":"messengers"}');QTest.qWait(350)
-out=root/'artifacts/messengers';out.mkdir(parents=True,exist_ok=True);w.grabWindow().save(str(out/'inline.png'))
+ for c in item.childItems():
+  hit=find(c,name)
+  if hit is not None:return hit
+reply=find(w.contentItem(),'nativeMessengerReply');assert reply is not None,warnings
+reply.forceActiveFocus();QTest.keyClick(w,Qt.Key_H);QTest.keyClick(w,Qt.Key_I);QTest.keyClick(w,Qt.Key_Return)
+QTest.qWait(400)
+assert fake.sent==[('alice','hi')],fake.sent
+assert len(s['messages'])==2 and not s['draft']
+assert w.width()==560 and w.height()==360
+w.grabWindow().save(str(out/'native-chat.png'))
+b.action('hide');QTest.qWait(100);b.action('tab','{"tab":"whatsapp"}');QTest.qWait(150)
+assert s['chat']=='alice' and len(s['messages'])==2
 assert not warnings,warnings
-print('Persistent in-island web composer rendered; hide/reopen preserves the session',flush=True)
-b.cancelled.set();b.pool.waitForDone(3000);w.hide()
+b.messengers.shutdown();b.cancelled.set();b.pool.waitForDone(5000);w.hide()
 from shiboken6 import delete
 delete(e)
+print('Compact native list/chat rendered; keyboard Enter sends once to selected fake recipient; hide preserves chat')

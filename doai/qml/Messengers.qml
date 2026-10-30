@@ -1,32 +1,63 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-ColumnLayout {
-    id:root
-    property bool showing:win.s.level===3&&win.s.tab==="messengers"&&!win.s.page&&!win.s.voiceOnly
-    visible:showing
-    RowLayout { Layout.fillWidth:true
-        ActionButton { symbol:"back";text:win.tr("messenger_list")+" ("+win.s.messengerRows.length+")";onClicked:win.act("messenger_list") }
-        Repeater { model:["whatsapp","telegram","instagram"]
-            ActionButton { required property string modelData;iconOnly:false;symbol:"chat";text:({whatsapp:"WhatsApp",telegram:"Telegram",instagram:"Instagram"})[modelData];Layout.fillWidth:true;primary:win.s.messengerSelected===modelData;onClicked:win.act("messenger_open",{service:modelData}) }
+RowLayout {
+    id:root;spacing:12
+    readonly property var m:win.s.messenger
+    readonly property string service:m.service
+    readonly property string brand:({whatsapp:"WhatsApp",telegram:"Telegram",instagram:"Instagram"})[service]
+    function send(){if(!m.busy&&reply.text.trim().length)win.act("messenger_send",{service:service,chat:m.chat,text:reply.text})}
+    Mascot { Layout.preferredWidth:60;Layout.preferredHeight:60;Layout.alignment:Qt.AlignVCenter;skin:win.s.skin;mood:m.busy?"thinking":"idle";animate:!win.s.reduceMotion }
+    ColumnLayout { Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
+        RowLayout { Layout.fillWidth:true
+            ActionButton { visible:!!m.chat;symbol:"back";text:win.tr("messenger_list");enabled:!m.busy;onClicked:win.act("messenger_list",{service:service}) }
+            Icon { name:service;Layout.preferredWidth:16;Layout.preferredHeight:16;color:win.ink }
+            Text { text:m.chat?m.title:root.brand;Layout.fillWidth:true;elide:Text.ElideRight;color:win.ink;font.bold:true;font.pixelSize:13;textFormat:Text.PlainText }
+            Text { text:m.busy?"…":m.status==="connected"?"●":"○";color:win.muted;font.pixelSize:10 }
+            ActionButton { symbol:"refresh";text:win.tr("refresh");enabled:!m.busy;onClicked:win.act("messenger_refresh",{service:service}) }
+            ActionButton { visible:m.status==="connected";symbol:"close";text:win.tr("disconnect");enabled:!m.busy;onClicked:win.act("messenger_disconnect",{service:service}) }
         }
-    }
-    Item { Layout.fillWidth:true;Layout.fillHeight:true
-        ColumnLayout { anchors.fill:parent;visible:!win.s.messengerSelected
-            Label { visible:win.s.messengerRows.length===0;text:win.tr("messenger_empty");color:win.muted;wrapMode:Text.WordWrap;Layout.fillWidth:true }
-            ListView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:win.s.messengerRows
-                delegate:Rectangle { required property var modelData;width:ListView.view.width;height:65;radius:16;color:win.raised
-                    Column { anchors.fill:parent;anchors.margins:10;spacing:3
-                        Text { width:parent.width;text:modelData.service+" · "+modelData.title;color:win.ink;elide:Text.ElideRight;font.bold:true;textFormat:Text.PlainText }
-                        Text { width:parent.width;text:modelData.body;color:win.muted;elide:Text.ElideRight;textFormat:Text.PlainText }
-                    }
-                    TapHandler { onTapped:win.act("messenger_reply",{id:modelData.id}) }
+        Text { visible:!!m.error;Layout.fillWidth:true;text:win.tr(m.error);color:win.ink;wrapMode:Text.Wrap;font.pixelSize:11 }
+        ColumnLayout { visible:m.status!=="connected";Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
+            Text { Layout.fillWidth:true;text:win.tr(service==="whatsapp"?"messenger_wa_login":service==="telegram"?"messenger_tg_login":"messenger_ig_login");color:win.muted;wrapMode:Text.Wrap;font.pixelSize:11 }
+            Image { visible:service==="whatsapp"&&!!m.qr;source:service==="whatsapp"?m.qr:"";Layout.preferredWidth:138;Layout.preferredHeight:138;Layout.alignment:Qt.AlignHCenter;fillMode:Image.PreserveAspectFit }
+            GridLayout { visible:service!=="whatsapp";Layout.fillWidth:true;columns:2;columnSpacing:5;rowSpacing:3
+                TextField { id:api;visible:service==="telegram"&&m.stage==="login";Layout.fillWidth:true;implicitHeight:28;placeholderText:"API ID";inputMethodHints:Qt.ImhDigitsOnly;selectByMouse:true }
+                TextField { id:hash;visible:api.visible;Layout.fillWidth:true;implicitHeight:28;placeholderText:"API hash";echoMode:TextInput.Password;selectByMouse:true }
+                TextField { id:user;visible:service==="instagram"||m.stage==="login";Layout.fillWidth:true;implicitHeight:28;placeholderText:service==="telegram"?"+7…":win.tr("messenger_username");selectByMouse:true }
+                TextField { id:password;visible:service==="instagram"||m.stage==="password";Layout.fillWidth:true;implicitHeight:28;placeholderText:win.tr("messenger_password");echoMode:TextInput.Password;selectByMouse:true }
+                TextField { id:code;visible:m.stage==="code"||m.stage==="twofactor";Layout.fillWidth:true;implicitHeight:28;placeholderText:win.tr("messenger_code");selectByMouse:true }
+            }
+            Text { visible:m.stage==="challenge"||m.stage==="twofactor";Layout.fillWidth:true;text:win.tr("messenger_challenge");wrapMode:Text.Wrap;color:win.muted;font.pixelSize:11 }
+            ActionButton { iconOnly:false;symbol:"link";text:win.tr("connect");enabled:!m.busy;onClicked:{win.act("messenger_connect",{service:service,api_id:api.text,api_hash:hash.text,phone:service==="telegram"?user.text:"",username:service==="instagram"?user.text:"",password:password.text,code:code.text});password.clear();code.clear()} }
+            Item { Layout.fillHeight:true }
+        }
+        ListView { id:chats;objectName:"nativeChatList";visible:m.status==="connected"&&!m.chat;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:m.chats
+            delegate:Rectangle { required property var modelData;width:chats.width;height:35;radius:12;color:win.raised
+                RowLayout { anchors.fill:parent;anchors.margins:6;spacing:8
+                    Text { text:modelData.name.slice(0,2).toUpperCase();color:win.muted;font.pixelSize:10;Layout.preferredWidth:22;textFormat:Text.PlainText }
+                    Text { text:modelData.name;color:win.ink;font.pixelSize:12;Layout.maximumWidth:130;elide:Text.ElideRight;textFormat:Text.PlainText }
+                    Text { text:modelData.preview;color:win.muted;Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:11;textFormat:Text.PlainText }
+                    Text { visible:modelData.unread>0;text:modelData.unread;color:win.ink;font.pixelSize:10 }
+                }
+                TapHandler { onTapped:win.act("messenger_chat",{service:service,id:modelData.id}) }
+            }
+            Text { anchors.centerIn:parent;visible:chats.count===0;text:win.tr("messenger_no_chats");color:win.muted;font.pixelSize:11 }
+            ScrollBar.vertical:ScrollBar {}
+        }
+        ListView { id:messages;objectName:"nativeMessages";visible:m.status==="connected"&&!!m.chat;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:m.messages
+            onCountChanged:Qt.callLater(function(){messages.positionViewAtEnd()})
+            delegate:Item { required property var modelData;width:messages.width;height:bubble.height
+                Rectangle { id:bubble;x:modelData.mine?parent.width-width:0;width:Math.min(parent.width-12,content.implicitWidth+18);height:content.implicitHeight+12;radius:12;color:modelData.mine?win.hoverFill:win.raised
+                    Text { id:content;x:9;y:6;width:Math.min(implicitWidth,messages.width-30);text:modelData.text;color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;textFormat:Text.PlainText }
                 }
             }
+            ScrollBar.vertical:ScrollBar {}
         }
-        Repeater { model:["whatsapp","telegram","instagram"]
-            Loader { required property string modelData;anchors.fill:parent;active:win.s.messengerEnabled.indexOf(modelData)>=0;visible:win.s.messengerSelected===modelData
-                sourceComponent:Component { MessengerWeb { service:parent.modelData;displayed:root.showing&&win.s.messengerSelected===service } }
+        Rectangle { visible:m.status==="connected"&&!!m.chat;Layout.fillWidth:true;implicitHeight:34;radius:16;color:win.raised
+            RowLayout { anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:4;spacing:2
+                TextField { id:reply;objectName:"nativeMessengerReply";Layout.fillWidth:true;implicitHeight:30;background:null;color:win.ink;placeholderText:win.tr("messenger_reply_hint");placeholderTextColor:win.muted;font.pixelSize:12;selectByMouse:true;maximumLength:4000;enabled:!m.busy||m.operation==="poll";text:m.draft;onTextEdited:win.act("messenger_draft",{service:service,text:text});onAccepted:root.send() }
+                ActionButton { symbol:"send";text:win.tr("send");enabled:!m.busy&&reply.text.trim().length>0;onClicked:root.send() }
             }
         }
     }

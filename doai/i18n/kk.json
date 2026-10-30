@@ -454,5 +454,19 @@
   "messenger_list": "Хабарламалар",
   "messenger_loading": "Жүктелуде…",
   "messenger_back": "Артқа",
-  "messenger_load_error": "Бетті ашу мүмкін болмады. Қайта жүктеп көріңіз."
+  "messenger_load_error": "Бетті ашу мүмкін болмады. Қайта жүктеп көріңіз.",
+  "messenger_wa_login": "QR арқылы қосылу · Телефондағы «Байланысқан құрылғылар».",
+  "messenger_tg_login": "my.telegram.org сайтындағы API ID/hash пен телефон нөмірін енгізіңіз. Кейін Telegram жіберген кодты енгізіңіз.",
+  "messenger_ig_login": "Жеке аккаунт · эксперименттік бейресми байланыс.",
+  "messenger_username": "Логин",
+  "messenger_password": "Құпиясөз",
+  "messenger_code": "Растау коды",
+  "messenger_challenge": "Instagram қолданбасында кіруді растап, қайталаңыз. 2FA үшін құпиясөзді кодпен бірге қайта енгізіңіз.",
+  "messenger_connection_error": "Байланыс жоқ. Деректерді тексеріңіз немесе қолданбада кіруді растаңыз.",
+  "messenger_send_unknown": "Жеткізілу расталмады. Қайта жібермес бұрын чатты жаңартыңыз.",
+  "messenger_no_chats": "Әзірге чат жоқ",
+  "messenger_reply_hint": "Жауап… Enter — жіберу",
+  "tab_whatsapp": "WhatsApp",
+  "tab_telegram": "Telegram",
+  "tab_instagram": "Instagram"
 }

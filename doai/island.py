@@ -190,7 +190,7 @@ class IslandController(QObject):
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
-        return dict(messengerSelected=self.messengers.selected,messengerEnabled=self.messengers.enabled,messengerStorage=str(data_dir()/'messengers').replace('\\','/'),messengerTestUrl=getattr(self,'messenger_test_url',''),messengerRows=self.messengers.rows if self.messengers else [],level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
+        return dict(messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
                     skin=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.config.mascot_skin),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
@@ -416,20 +416,13 @@ class IslandController(QObject):
             self.mood = 'idle'
             self.changed.emit()
 
-    @Slot(str,QObject)
-    def messengerNotification(self,service,item):
-        self.messengers.notify(service,item)
-
     @Slot(str, str)
     def action(self, name, raw=''):
         data = json.loads(raw) if raw else {}
         if self.approval and name not in ('decision','question_answer','collapse','quit'):
             return
         self.last_active = time.monotonic()
-        if name=='messenger_open':self.messengers.open(data.get('service'))
-        elif name=='messenger_reply':self.messengers.activate(data.get('id'))
-        elif name=='messenger_list':self.messengers.selected=''
-        elif name=='messenger_disconnect':self.messengers.disconnect(data.get('service'))
+        if name.startswith('messenger_'):self.messengers.action(name,data)
         elif name == 'wake':
             self.wake()
         elif name=='plan':
@@ -476,9 +469,9 @@ class IslandController(QObject):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
-                elif len(self.config.dock_tabs)<8:self.config.dock_tabs.append(tab)
+                elif len(self.config.dock_tabs)<12:self.config.dock_tabs.append(tab)
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
                 self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='skin':
@@ -1396,6 +1389,17 @@ class IslandController(QObject):
 
 
 def main():
+    if '--messenger-clients-smoke-test' in sys.argv:
+        from telethon import TelegramClient
+        from instagrapi import Client
+        from .services.messenger_clients import CLIENTS
+        instagram=Client(session_retry_total=0)
+        instagram.private.close();instagram.public.close()
+        assert len(CLIENTS)==3
+        root=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parent.parent
+        assert (root/'messenger-runtime/gowa.exe').is_file()
+        (data_dir()/'messenger-clients-smoke.json').write_text(json.dumps({'native':True,'services':list(CLIENTS),'account_access':False}),encoding='utf-8')
+        return 0
     if '--wake-smoke-test' in sys.argv:
         from .services.voice import smoke_test
         return smoke_test()
@@ -1417,9 +1421,6 @@ def main():
     if '--legacy' in sys.argv or '--voice-smoke-test' in sys.argv:
         from .app import main as legacy
         return legacy()
-    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
-    from PySide6.QtWebEngineQuick import QtWebEngineQuick
-    QtWebEngineQuick.initialize()
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
@@ -1436,11 +1437,8 @@ def main():
     if camera_smoke:
         bridge.config.name='Preview';bridge.tab='camera';bridge.level=3;bridge.page='';bridge.config.always_show_pill=True
     if messenger_smoke:
-        bridge.config.name='Preview';bridge.tab='messengers';bridge.level=3;bridge.page=''
-        bridge.messengers.enabled=['whatsapp'];bridge.messengers.selected='whatsapp'
-        fixture=data_dir()/'messenger-test.html'
-        fixture.write_text('<html><body><h2>Local test chat</h2><textarea placeholder="Reply"></textarea><button>Send</button></body></html>',encoding='utf-8')
-        bridge.messenger_test_url=QUrl.fromLocalFile(str(fixture)).toString()
+        bridge.config.name='Preview';bridge.tab='whatsapp';bridge.level=3;bridge.page=''
+        bridge.messengers.states['whatsapp'].update(status='connected',chats=[dict(id='test',name='Local test',preview='Hello',unread=1)],chat='test',title='Local test',messages=[dict(id='1',text='Local test message',mine=False)])
     engine.rootContext().setContextProperty('B', bridge)
     path = Path(__file__).resolve().parent / 'qml' / 'Island.qml'
     engine.load(QUrl.fromLocalFile(str(path)))

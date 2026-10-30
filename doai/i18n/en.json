@@ -454,5 +454,19 @@
   "messenger_list": "Notifications",
   "messenger_loading": "Loading…",
   "messenger_back": "Back",
-  "messenger_load_error": "Page could not load. Try reloading."
+  "messenger_load_error": "Page could not load. Try reloading.",
+  "messenger_wa_login": "Connect with a QR code · Linked devices on your phone.",
+  "messenger_tg_login": "Enter your API ID/hash from my.telegram.org and phone number. Then enter the code Telegram sends you.",
+  "messenger_ig_login": "Personal account · experimental unofficial connection.",
+  "messenger_username": "Username",
+  "messenger_password": "Password",
+  "messenger_code": "Verification code",
+  "messenger_challenge": "Confirm the login in the Instagram app, then try again. For 2FA, enter your password again with the code.",
+  "messenger_connection_error": "Connection failed. Check your details or confirm the login in the service app.",
+  "messenger_send_unknown": "Delivery not confirmed. Refresh the chat before retrying to avoid a duplicate.",
+  "messenger_no_chats": "No chats yet",
+  "messenger_reply_hint": "Reply… Enter sends",
+  "tab_whatsapp": "WhatsApp",
+  "tab_telegram": "Telegram",
+  "tab_instagram": "Instagram"
 }
