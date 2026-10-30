@@ -447,5 +447,6 @@
   "grok_api_hint": "Grok веб-нұсқасы — grok.com. Чат ішіндегі API бөлек xAI кілтін және ақылы API балансын қажет етеді.",
   "agents_unavailable": "Қолжетімді агент табылмады. Ollama моделін іске қосыңыз немесе агентке кіріңіз.",
 "speech_language": "Сөйлеу тілі",
-"speech_language_ui": "Интерфейс тілі"
+"speech_language_ui": "Интерфейс тілі",
+  "speech_language_auto": "Автоматты · Қазақша / Русский / English"
 }

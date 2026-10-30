@@ -7,6 +7,7 @@ ApplicationWindow {
     width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
+    readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
     readonly property bool sensorsOn:B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening
     font.family:"Segoe UI";font.pixelSize:13
     readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
@@ -32,7 +33,7 @@ ApplicationWindow {
     onSChanged: {
         var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
         var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
-        if(s.level===0){input.focus=false;menuOpen=false;languageOpen=false}
+        if(s.level===0||voiceSurface)Qt.callLater(function(){if(s.level===0||voiceSurface){input.focus=false;menuOpen=false;languageOpen=false}})
     }
     background:null
     palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
@@ -71,22 +72,25 @@ ApplicationWindow {
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
         y:0
-        width:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-        height:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
-        radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
+        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
+        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:voiceSurface?"transparent":surface;antialiasing:true
         clip:true
-        Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
+        Rectangle { visible:!voiceSurface;anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { duration:s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
 
 
-        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0;skin:s.skin;animate:win.sensorsOn&&!s.reduceMotion;mood:s.mood }
-        TapHandler { enabled:s.level===0;onTapped:act("expand") }
-        Rectangle { visible:s.level===0&&win.sensorsOn;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
-        DropArea { anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
+        Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0&&!voiceSurface;skin:s.skin;animate:win.sensorsOn&&!s.reduceMotion;mood:s.mood }
+        TapHandler { enabled:s.level===0&&!voiceSurface;onTapped:act("expand") }
+        Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
+        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;width:58;height:58;visible:voiceSurface;skin:s.skin;mood:s.mood;animate:!s.reduceMotion
+            TapHandler { onTapped:act("collapse") }
+        }
+        DropArea { enabled:!voiceSurface; anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
-            id:pill;visible:s.level===1;x:10;width:parent.width-20;height:44
+            id:pill;visible:s.level===1&&!voiceSurface;x:10;width:parent.width-20;height:44
             Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:s.mood;gazeX:s.gazeX;gazeY:s.gazeY;animate:!s.reduceMotion
                 TapHandler { onTapped:act("expand") }
                 DragHandler { target:null;onActiveChanged:if(!active&&translation.y< -8)act("hide") }
@@ -96,7 +100,7 @@ ApplicationWindow {
             Rectangle { visible:win.sensorsOn;x:30;y:5;width:4;height:4;radius:2;color:ink }
         }
         Item {
-            anchors.fill:parent;visible:s.level>1
+            anchors.fill:parent;visible:s.level>1&&!voiceSurface
             RowLayout { id:header;objectName:"islandHeader";x:10;y:7;width:parent.width-20;height:26;spacing:3
                 ActionButton { width:26;height:24;symbol:"home";text:tr("tab_home");primary:s.tab==="home"&&!s.page;onClicked:act("tab",{tab:"home"}) }
                 ActionButton { width:26;height:24;symbol:"chat";text:tr("tab_chat");primary:s.tab==="chat"&&!s.page;onClicked:{act("tab",{tab:"chat"});win.focusComposer()} }

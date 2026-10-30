@@ -46,7 +46,9 @@ def wait_for_phrase(name,language,cancelled,on_detect=lambda:None):
             value=local_voice.recognize(language,cancelled,hint=recognition_hint(name),wake_name=name,on_detect=on_detect)
         else:value=platform_win.recognize_speech(language,cancelled)
         command=wake_phrase(value,name)
-        if command is not None:return command
+        if command is not None:
+            from .voice_text import VoiceText,language_of
+            return VoiceText(command,language_of(value))
     return None
 
 

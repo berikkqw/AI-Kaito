@@ -29,7 +29,7 @@ ScrollView {
         RoundedCheck { visible:root.section==="advanced";id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true
             Text { text:win.tr("speech_language");color:win.ink;font.pixelSize:12 }
-            RoundedCombo { id:speechLanguage;property var codes:["ui","kk","ru","en"];model:[win.tr("speech_language_ui"),"Қазақша","Русский","English"];currentIndex:Math.max(0,codes.indexOf(root.initial.speechLanguage));Layout.fillWidth:true }
+            RoundedCombo { id:speechLanguage;property var codes:["auto","ui","kk","ru","en"];model:[win.tr("speech_language_auto"),win.tr("speech_language_ui"),"Қазақша","Русский","English"];currentIndex:Math.max(0,codes.indexOf(root.initial.speechLanguage));Layout.fillWidth:true }
         }
         RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true

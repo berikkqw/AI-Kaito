@@ -1,6 +1,6 @@
-# Do AI Island 0.18.0
+# Do AI Island 0.19.0
 
-Run `dist/kazakh-018/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
+Run `dist/voice-019/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
 
 Recognition language is independent of UI language (Settings → Voice). Kazakh uses the bundled, unmodified Apache-2.0 Vosk small Kazakh 0.42 model. Kaito wake verification still uses Whisper-base; common Kazakh words are not added to wake aliases. A confirmed wake allows removing dictionary substitutions in the second pass. Model/decoder instances are warmed and reused; speech stays local. Silero VAD replaces the fixed RMS-only endpoint detector. Complete wake+command requests skip the acknowledgement delay; name-only requests acknowledge before capture. Capture stops after 600 ms of silence. Critical action confirmations and no-replay agent fallback remain intact.
 
@@ -250,3 +250,14 @@ CLI integration references: [official flags and authentication commands](https:/
 Validation for 0.18: 205 regression tests passed (legacy startup/dock suites excluded), all QML pages and approval states loaded cleanly, and the final targeted voice/clone/command checks passed. A separate 35.87-second public publisher sample from https://huggingface.co/datasets/Speech-data/Kazakh-Speech-Dataset produced 20 word errors against 59 reference words (33.9% WER); this single sample is not a population benchmark. Synthetic timing/command checks and this sample remain diagnostic artifacts only, not bundled audio. The user's microphone has not been activated for testing.
 
 The completed 0.18 portable bundle passes native GUI, camera-page (sensors off), Whisper silence, muted music, command-routing and Kazakh ASR smoke checks. The packaged weather sample returned the expected Kazakh transcript in 0.469 seconds of warm decode, excluding listening/wake/TTS. Packaged model hashes, Vosk DLLs, UI files and notices match source; the copied clone runtime matches the prior verified release. No microphone or webcam was activated.
+
+
+## 0.19 automatic voice turns
+
+Wake acknowledgement starts once the name is recognized, while command refinement can continue on the existing captured audio. Only the active agent skin is shown for listening, thinking and speech; critical tool approvals temporarily replace it. Manual microphone and name follow-up both auto-stop and auto-send without a transcript editor. Typed chat and explicit dictation retain their editors.
+
+Auto speech language uses multilingual Whisper and a Kazakh Vosk pass; exact brand commands are retained instead of overwritten by dictionary substitutions. Alternate English/Russian decoding accepts only exact supported commands. No fuzzy ordinary-word-to-YouTube rewrite is used. Reply language is separate from interface locale. Recognition remains fallible, especially short mixed-language phrases and numbers; synthetic diagnostics are not an accuracy guarantee.
+
+Read-only readiness selection skips known exhausted limits and missing local models. Remote keys only indicate configuration, not a verified balance. The actual request checks availability and voice retries configured alternatives even when the typed-chat fallback switch is off. No retry occurs after tool dispatch. No API limit is bypassed, and existing action confirmations remain required.
+
+Validation: 218 regression checks passed, followed by the final targeted voice/language checks. Native QML pages, skin-only mode and critical approvals render without warnings. The 0.19 executable passed GUI, camera-page, voice, muted music and command-routing smoke checks. Packaged compiled modules match the final source; model hashes, relay, native DLLs and clone runtime were verified. A local Kazakh weather WAV decoded correctly in 0.422 seconds warm (excluding listening and wake detection). Short mixed-language ASR is still imperfect; the synthetic YouTube sample was not recognized reliably.

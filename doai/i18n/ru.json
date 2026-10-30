@@ -447,5 +447,6 @@
   "grok_api_hint": "Веб-версия Grok — grok.com. API внутри чата требует отдельного ключа xAI и платного API-баланса.",
   "agents_unavailable": "Нет доступного агента. Запустите модель Ollama или войдите в агент.",
 "speech_language": "Язык речи",
-"speech_language_ui": "Как в интерфейсе"
+"speech_language_ui": "Как в интерфейсе",
+  "speech_language_auto": "Авто · Қазақша / Русский / English"
 }

@@ -9,7 +9,7 @@ def test_speech_language_survives_interface_changes(tmp_path):
     cfg=load_config(path)
     assert cfg.language=='ru' and cfg.speech_language=='kk'
     cfg.speech_language='bad';save_config(cfg,path)
-    assert load_config(path).speech_language=='ui'
+    assert load_config(path).speech_language=='auto'
 
 
 def test_kazakh_capture_and_ack_do_not_follow_russian_ui(qt_app):
@@ -35,11 +35,11 @@ def test_failed_ack_still_allows_user_command(qt_app):
     b.pool.waitForDone(5000);qt_app.processEvents()
 
 
-def test_complete_command_skips_ack_and_does_not_replay(qt_app):
+def test_complete_command_dispatches_during_ack_and_does_not_replay(qt_app):
     from doai.island import IslandController
     b=IslandController(qt_app,integration=False);b.clock.stop();b.config.voice_enabled=True
     b.speak=Mock();b.send=Mock();b.wake_detected('ютуб аш')
-    b.send.assert_called_once_with('ютуб аш',spoken=True);b.speak.assert_not_called()
+    b.send.assert_called_once_with('ютуб аш',spoken=True);assert b.speak.call_args.args[0]=='Тыңдап тұрмын.'
     b.wake_paused=True;b.wake_detected('музыка қос')
     assert b.send.call_count==1
     b.pool.waitForDone(5000);qt_app.processEvents()
@@ -103,8 +103,8 @@ def test_noise_is_not_classified_as_continuous_speech():
 def test_unrecognized_command_shows_retry_instead_of_silent_failure(qt_app):
     from doai.island import IslandController
     b=IslandController(qt_app,integration=False);b.clock.stop();b.pool.waitForDone(5000);qt_app.processEvents()
-    b.config.voice_enabled=True;jobs=[];b.run_job=lambda *args:jobs.append(args);b.send=Mock();b.show_card=Mock()
+    b.config.voice_enabled=True;jobs=[];b.run_job=lambda *args:jobs.append(args);b.send=Mock();b.speak_voice_answer=Mock()
     with patch('doai.local_voice.available',return_value=True):b.start_capture('wake_chat')
     jobs[0][1]('')
-    b.send.assert_not_called();b.show_card.assert_called_once_with(b.text('voice_empty'))
+    b.send.assert_not_called();b.speak_voice_answer.assert_called_once()
     b.voice_cancel.set();b.wake_cancel.set()

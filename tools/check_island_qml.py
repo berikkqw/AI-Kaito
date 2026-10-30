@@ -159,7 +159,13 @@ call.finish_phrase.clear()
 expression=QQmlExpression(engine.rootContext(),window,"act('voice', {})");expression.evaluate()
 assert not expression.hasError() and call.finish_phrase.is_set()
 call.pending=False;call.stop();bridge.stop_speech=original_stop
+bridge.voice_only=True;bridge.level=1;bridge.page='';bridge.mood='listening';bridge.changed.emit();QTest.qWait(400)
+assert window.property('voiceSurface') is True
+assert window.findChild(QObject,'voiceMascot').property('visible')
+assert not window.findChild(QObject,'islandHeader').property('visible')
+snapshot().save(str(out/'voice-skin.png'))
 bridge.confirm('Open Notepad?\nnotepad.exe',lambda:None,True);QTest.qWait(650);snapshot().save(str(out/'approval.png'))
+assert window.property('voiceSurface') is False,'Critical approval must remain visible'
 bridge.approval['questions']=[dict(question='Choose the layout',header='Layout',options=[dict(label='Compact',description='Small island'),dict(label='Expanded',description='Dashboard')],multiSelect=False)]
 bridge.changed.emit();QTest.qWait(650);snapshot().save(str(out/'question.png'))
 bridge.action('collapse');bridge.config.island_theme='light';bridge.action('tab','{"tab":"home"}');QTest.qWait(650);snapshot().save(str(out/'light.png'))

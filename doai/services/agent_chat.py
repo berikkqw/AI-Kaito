@@ -67,7 +67,8 @@ class CompatibleChat:
         import keyring
         key=keyring.get_password('DoAI.Agents',self.profile['id']) or ''
         rows=self.history[-12:]+[{'role':'user','content':message}]
-        req=urllib.request.Request(endpoint(self.profile['endpoint'])+'/chat/completions',data=json.dumps({'model':self.profile['model'],'messages':rows,'max_tokens':2048}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})})
+        messages=[{'role':'system','content':'Answer in the language of the latest user message: Kazakh, Russian or English. Preserve proper names such as YouTube.'}]+rows
+        req=urllib.request.Request(endpoint(self.profile['endpoint'])+'/chat/completions',data=json.dumps({'model':self.profile['model'],'messages':messages,'max_tokens':2048}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})})
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None
         try:

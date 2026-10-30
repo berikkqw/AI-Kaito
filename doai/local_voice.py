@@ -48,7 +48,7 @@ def prepare(language,cancelled):
     if not cancelled.is_set():
         from .services.speech_activity import SpeechActivity
         SpeechActivity()
-    if language=='kk' and not cancelled.is_set():
+    if language in ('kk','auto') and not cancelled.is_set():
         from .services import kazakh_asr
         if kazakh_asr.available():kazakh_asr.prepare()
 
@@ -76,6 +76,8 @@ def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=F
     if isinstance(audio,(str,Path)):
         audio=decode_local_audio(audio,cancelled)
         if cancelled.is_set() or not len(audio):return ''
+    if language=='auto' and not fast:
+        return multilingual(audio,cancelled,hint,speech_segment)
     if language=='kk' and not fast:
         from .services import kazakh_asr
         if kazakh_asr.available():return kazakh_asr.transcribe(audio,cancelled,strict=speech_segment)
@@ -88,14 +90,54 @@ def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=F
         audio=audio-float(audio.mean()) if len(audio) else audio
         peak=float(np.max(np.abs(audio))) if len(audio) else 0
         if peak>.001:audio=audio*min(8.,.9/peak)
-        segments, _ = _model.transcribe(audio, language=language, beam_size=1 if fast or speech_segment else 3, vad_filter=not (fast or speech_segment), condition_on_previous_text=False,initial_prompt=hint,temperature=0.0,max_new_tokens=40 if fast else 96 if speech_segment else None)
+        segments, info = _model.transcribe(audio, language=None if language=='auto' else language, beam_size=1 if fast or speech_segment else 3, vad_filter=not (fast or speech_segment), condition_on_previous_text=False,initial_prompt=hint,temperature=0.0,max_new_tokens=96 if fast or speech_segment else None)
         text = []
         for segment in segments:
             if cancelled.is_set():
                 return ''
             if getattr(segment,'avg_logprob',0)<-1.2 or getattr(segment,'compression_ratio',0)>2.4:continue
             text.append(segment.text.strip())
-        return ' '.join(text)
+        from .services.voice_text import VoiceText,language_of
+        value=' '.join(text)
+        detected=getattr(info,'language',language)
+        return VoiceText(value,language_of(value,detected))
+
+
+def multilingual(audio,cancelled,hint=None,speech_segment=True,wake_name=''):
+    from .services.voice_text import VoiceText,language_of,has_negation
+    from .services.voice import wake_phrase,confirmed_kazakh_command
+    from .services.voice_commands import parse_command
+    from .services import kazakh_asr
+    def content(value):
+        if not wake_name:return value
+        result=wake_phrase(value,wake_name)
+        if result is None:result=confirmed_kazakh_command(value,wake_name)
+        return result if result is not None else ''
+    automatic=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
+    command=content(automatic)
+    parsed=parse_command(command)
+    if has_negation(command) or (parsed is not None and (parsed.kind=='website' or getattr(automatic,'language','') in ('en','ru'))):
+        return VoiceText(command,language_of(command,getattr(automatic,'language','kk')))
+    if command and getattr(automatic,'language','') in ('en','ru'):
+        return VoiceText(command,automatic.language)
+    kazakh=transcribe(audio,'kk',cancelled,speech_segment=speech_segment) if kazakh_asr.available() else ''
+    localized=content(kazakh)
+    if cancelled.is_set():return VoiceText('')
+    if has_negation(localized) or parse_command(localized) is not None:
+        return VoiceText(localized,'kk')
+    if parse_command(command) is not None:
+        return VoiceText(command,language_of(automatic))
+    # Foreign brand names are never inferred from a similar-looking Kazakh word.
+    # Separate language passes may recover a mixed-language exact command.
+    for alternate_language in ('en','ru'):
+        if cancelled.is_set():return VoiceText('')
+        alternate=transcribe(audio,alternate_language,cancelled,hint=hint,fast=True)
+        recovered=content(alternate)
+        if parse_command(recovered) is not None or has_negation(recovered):
+            return VoiceText(recovered,language_of(recovered,alternate_language))
+    if localized and (language_of(localized)=='kk' or getattr(automatic,'language','')=='kk'):
+        return VoiceText(localized,'kk')
+    return VoiceText(command,language_of(automatic))
 
 
 def recognize(language, cancelled, hint=None,wake_name='',on_detect=lambda:None):
@@ -129,10 +171,19 @@ def recognize(language, cancelled, hint=None,wake_name='',on_detect=lambda:None)
         decode='ru' if wake_name.strip().casefold() in ('kaito','кайто','қайто') else language
         text=transcribe(audio,decode,cancelled,hint=hint,fast=True)
         command=wake_phrase(text,wake_name)
+        if command is None and language=='auto':
+            text=transcribe(audio,'auto',cancelled,hint=hint,fast=True)
+            command=wake_phrase(text,wake_name)
         if command is not None and not cancelled.is_set():
             on_detect()
             if command:
                 from .services.voice_commands import parse_command
+                # Preserve a valid mixed-language command before any Kazakh pass.
+                if parse_command(command) is not None:return text
+                if language=='auto':
+                    from .services.voice_text import VoiceText
+                    refined=multilingual(audio,cancelled,hint,True,wake_name)
+                    return VoiceText(wake_name+', '+refined,refined.language)
                 from .services import kazakh_asr
                 if language=='kk' and kazakh_asr.available():
                     from .services.voice import confirmed_kazakh_command

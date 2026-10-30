@@ -57,7 +57,8 @@ def test_wake_turn_opens_youtube_once_and_speaks_without_llm_or_speak_setting(br
     b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.speak=Mock();b.config.speak_answers=False
     b.provider=Mock(last_error_type='rate_error');b.provider.history=[]
     b.wake_detected('ютуб аш')
-    b.speak.assert_not_called()
+    assert b.speak.call_args.args[0]=="Тыңдап тұрмын."
+    b.speak.call_args.args[1](True)
     assert len(jobs)==1
     with patch('doai.platform_win.open_website',return_value='Opened') as opened:
         worker,done=jobs.pop(0)[:2];done(worker())
@@ -89,7 +90,8 @@ def test_voice_question_is_spoken_when_checkbox_is_off(bridge):
     b.provider=Mock(last_error_type='',supports_stream=False);b.provider.reply.return_value='The answer is four.'
     b.send('What is two plus two?',spoken=True)
     work,done=jobs.pop(0)[:2];done(work())
-    b.provider.reply.assert_called_once();b.speak.assert_called_once_with('The answer is four.')
+    b.provider.reply.assert_called_once();assert b.speak.call_args.args[0]=='The answer is four.'
+    assert b.speak.call_args.kwargs['language']=='en'
 
 
 def test_music_does_not_claim_playback_until_player_reports_playing(bridge,qt_app):

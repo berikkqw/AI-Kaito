@@ -447,5 +447,6 @@
   "grok_api_hint": "Grok web is available at grok.com. In-chat API access needs a separate xAI key and paid API credits.",
   "agents_unavailable": "No agent is available. Start your Ollama model or sign in to an agent.",
 "speech_language": "Speech language",
-"speech_language_ui": "Same as interface"
+"speech_language_ui": "Same as interface",
+  "speech_language_auto": "Auto · Қазақша / Русский / English"
 }

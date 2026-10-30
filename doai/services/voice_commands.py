@@ -65,6 +65,7 @@ def parse_command(text):
     text=re.sub(r'\s+',' ',str(text)).strip().strip(' .!?').strip()
     text=re.sub(r'^(?:please|пожалуйста|өтінемін)[, ]+','',text,flags=re.I)
     text=re.sub(r'[, ]+(?:please|пожалуйста|өтінемін)$','',text,flags=re.I)
+    text=re.sub(r'\b(youtube|you tube|ютуб)(?:-?(?:ты|та))?\s+(?:ash|аш)\b',r'YouTube аш',text,flags=re.I)
     lower=text.casefold()
     fused=re.fullmatch(r'(ютуб|youtube|гугл|google)аш',lower)
     if fused:return Command('website',SITES[fused[1]])
@@ -90,6 +91,8 @@ def parse_command(text):
     named=re.fullmatch(r'(?:play|включи песню|поставь песню) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:әнін|әнді) (?:қой|қос)',text,re.I)
     if named:return Command('track',named[1].strip())
     numeric=spoken_numbers(lower)
+    # Both are grammatical short timer requests; retain the recognized number.
+    if numeric.startswith('таймер '):numeric=re.sub(r' ғой$',' қой',numeric)
     volume=re.fullmatch(r'(?:volume|set volume to|громкость|звук|дыбыс|дыбысты) (\d{1,3})(?:\s*(?:%|пайыз(?:ға)?|процент(?:ов)?))?(?: (?:қой|қыл|ет|поставь))?',numeric)
     if volume and int(volume[1])<=100:return Command('volume',volume[1])
     if lower in ('дыбысты өшір','выключи звук','mute'):return Command('mute','on')
@@ -108,10 +111,10 @@ class CommandService(QObject):
     def __init__(self,bridge):
         super().__init__(bridge);self.bridge=bridge;self.requested.connect(self.on_request)
 
-    def execute(self,command,cancelled):
+    def execute(self,command,cancelled,language=None):
         cancelled=cancelled if cancelled is not None else Event()
         if cancelled.is_set():raise InterruptedError()
-        language=self.bridge.config.language
+        language=language or self.bridge.config.language
         def say(key,**values):return tr(key,language,**values)
         storage.audit('direct_command',{'kind':command.kind,'value':command.value},{'status':'started'})
         try:
@@ -217,10 +220,10 @@ def smoke_test():
     b.music_player.ensure_player();b.music_player.output.setMuted(True)
     calls=[];spoken=[];result={};stage=[0];original=platform_win.open_website
     platform_win.open_website=lambda url:calls.append(url) or 'opened'
-    def say(text,finished=None,fast=False):
+    def say(text,finished=None,fast=False,language=None):
         spoken.append(text)
         if finished:QTimer.singleShot(0,lambda:finished(True))
-        elif stage[0]==0:
+        if not fast and stage[0]==0:
             stage[0]=1
             def music_done(answer):
                 result['music_played']=b.music_player.state['playing'] and 'command-silence' in answer
@@ -231,8 +234,7 @@ def smoke_test():
                       opened_once=calls==['https://www.youtube.com/'],music_stopped=not b.music_player.state['playing'],muted=True)
         b.shutdown()
     b.speak=say
-    b.start_capture=lambda mode:QTimer.singleShot(0,lambda:b.wake_detected('open YouTube'))
-    QTimer.singleShot(0,lambda:b.wake_detected(''))
+    QTimer.singleShot(0,lambda:b.wake_detected('open YouTube'))
     QTimer.singleShot(30000,b.shutdown)
     try:app.exec()
     finally:platform_win.open_website=original
