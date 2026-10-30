@@ -14,7 +14,7 @@ ScrollView {
         Text { text:win.s.mailLoading?win.tr("working"):win.s.mailStatus;color:win.ink;wrapMode:Text.Wrap;Layout.fillWidth:true }
         Text { visible:win.s.mailEnabled;text:String(win.s.mailUnread);color:win.ink;font.pixelSize:12 }
         Repeater { model:B.mailModel
-            Rectangle { required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:84;radius:22;color:win.surface;border.color:win.ink;border.width:modelData.unread?1.2:0.4
+            Rectangle { required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:84;radius:18;color:win.raised;border.color:win.line;border.width:1
                 Column { anchors.fill:parent;anchors.margins:14;spacing:6
                     Text { width:parent.width;textFormat:Text.PlainText;text:modelData.subject;color:win.ink;font.bold:modelData.unread;elide:Text.ElideRight }
                     Text { width:parent.width;textFormat:Text.PlainText;text:modelData.sender;color:win.ink;opacity:0.65;font.pixelSize:12;elide:Text.ElideRight }

@@ -9,14 +9,14 @@ RowLayout {
     readonly property var windows:plan.buckets.length?plan.buckets[0].windows:[]
     readonly property var shortcuts:win.agentItems.filter(function(a){return a.id==="claude_cli"||a.id==="ollama"||a.id==="grok_web"||a.catalogId}).concat(win.agentItems.filter(function(a){return a.id!=="claude_cli"&&a.id!=="ollama"&&a.id!=="grok_web"&&!a.catalogId})).slice(0,4)
     Rectangle {
-        Layout.fillWidth:true;Layout.preferredWidth:240;Layout.fillHeight:true;radius:20;color:win.raised;border.color:win.line
+        Layout.fillWidth:true;Layout.preferredWidth:240;Layout.fillHeight:true;radius:22;color:win.raised;border.color:win.line
         Mascot { x:10;anchors.verticalCenter:parent.verticalCenter;width:46;height:46;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
             TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
         }
         ColumnLayout {
             x:66;y:12;width:parent.width-78;spacing:6
             RowLayout { Layout.fillWidth:true;spacing:4
-                Text { text:root.selected.name||"Do AI";textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;font.weight:Font.DemiBold;Layout.fillWidth:true;elide:Text.ElideRight }
+                Text { text:root.selected.name||"Do AI";textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;font.weight:Font.DemiBold;Layout.fillWidth:true;elide:Text.ElideRight }
                 ActionButton { width:20;height:20;symbol:root.planSource?"info":"chat";text:win.tr(root.planSource?"usage_title":"open_chat");onClicked:root.planSource?win.act("plan",{source:root.planSource}):win.act("tab",{tab:"chat"}) }
             }
             Repeater { model:root.windows.slice(0,2)
@@ -34,9 +34,9 @@ RowLayout {
         }
     }
     Rectangle {
-        Layout.fillWidth:true;Layout.preferredWidth:242;Layout.fillHeight:true;radius:20;color:win.raised;border.color:win.line
+        Layout.fillWidth:true;Layout.preferredWidth:242;Layout.fillHeight:true;radius:22;color:win.raised;border.color:win.line
         ColumnLayout {
-            anchors.fill:parent;anchors.margins:10;spacing:6
+            anchors.fill:parent;anchors.margins:10;spacing:7
             RowLayout { Layout.fillWidth:true
                 Text { text:win.tr("choose_agent");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
                 ActionButton { width:20;height:20;symbol:"plus";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
@@ -44,8 +44,10 @@ RowLayout {
             }
             GridLayout { columns:2;columnSpacing:5;rowSpacing:5;Layout.fillWidth:true
                 Repeater { model:root.shortcuts
-                    Button { id:agentButton;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:95;implicitHeight:28;Accessible.name:modelData.name
-                        background:Rectangle { radius:14;color:agentButton.hovered?win.hoverFill:win.surface;border.color:root.selected.id===modelData.id?win.muted:win.line }
+                    Button { id:agentButton;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:95;implicitHeight:30;leftPadding:9;rightPadding:9;Accessible.name:modelData.name
+                        background:Rectangle { radius:15;color:agentButton.down||agentButton.hovered?win.hoverFill:win.surface;border.color:root.selected.id===modelData.id?win.muted:win.line
+                            Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:120 } }
+                        }
                         contentItem:RowLayout { spacing:5
                             BrandLogo { agent:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18 }
                             Text { text:modelData.name.replace("Local · ","");textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ScrollView {
     id:root;clip:true;property bool adding:false
-    ColumnLayout { width:root.availableWidth;spacing:6
+    ColumnLayout { width:root.availableWidth;spacing:8
         Row {
             spacing:6
             ActionButton { iconOnly:false;symbol:"agents";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
@@ -13,17 +13,17 @@ ScrollView {
             ActionButton { visible:!root.adding;symbol:"claude";text:win.tr("tab_claude");onClicked:win.act("tab",{tab:"claude"}) }
         }
         Repeater { model:win.agentItems
-            Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:44;radius:15;color:win.raised;border.color:win.line;border.width:win.s.activeAgent===modelData.id?1.5:1
-                RowLayout { anchors.fill:parent;anchors.margins:6;spacing:4
+            Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:48;radius:18;color:win.raised;border.color:win.s.activeAgent===modelData.id?win.muted:win.line;border.width:1
+                RowLayout { anchors.fill:parent;anchors.margins:8;spacing:6
                     BrandLogo { agent:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18 }
                     Mascot { Layout.preferredWidth:24;Layout.preferredHeight:24;skin:win.s.agentSkins[modelData.id]||"orbit";animate:false;mood:"idle" }
-                    Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
+                    Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;font.weight:Font.Medium;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
                     RoundedCombo { Layout.preferredWidth:92;model:["orbit","seed","ribbon","cat","ghost","moth","nova"];currentIndex:Math.max(0,model.indexOf(win.s.agentSkins[modelData.id]||"orbit"));onActivated:win.act("skin",{id:modelData.id,skin:currentText}) }
                     Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:12
                         HoverHandler { id:quotaHover }
                         CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }
                     }
-                    ActionButton { iconOnly:false;symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
+                    ActionButton { width:32;height:32;symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
                     ActionButton { visible:modelData.id==="claude_cli"||modelData.catalogId==="codex";symbol:"info";text:win.tr("usage_title");onClicked:win.act("plan",{source:modelData.catalogId==="codex"?"codex":"claude"}) }
                     ActionButton { visible:modelData.id==="claude_cli";symbol:"claude";text:win.tr("agent_login");onClicked:win.act("launch_agent",{id:modelData.id}) }
                     ActionButton { visible:modelData.kind!=="chat"&&!modelData.web;symbol:"trash";text:win.tr("remove");onClicked:win.act(modelData.catalogId?"catalog_toggle":"remove_agent",{id:modelData.catalogId||modelData.id}) }

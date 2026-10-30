@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
-    id:root;spacing:6
+    id:root;spacing:7
     property string section:"library"
     readonly property var playback:B.music.state
     readonly property var library:B.musicLibrary
@@ -22,13 +22,17 @@ ColumnLayout {
         ActionButton { iconOnly:false;symbol:"external";text:win.tr("spotify_web");onClicked:win.act("spotify") }
         Item { Layout.fillHeight:true }
     }
-    RowLayout { visible:root.section!=="spotify";Layout.fillWidth:true
-        Icon { name:"search";color:win.muted;Layout.preferredWidth:16;Layout.preferredHeight:16 }
-        TextField { id:search;Layout.fillWidth:true;implicitHeight:27;color:win.ink;placeholderText:win.tr("music_search");placeholderTextColor:win.muted;font.pixelSize:12;background:null }
+    Rectangle { visible:root.section!=="spotify";Layout.fillWidth:true;implicitHeight:32;radius:16;color:win.raised;border.color:search.activeFocus?win.muted:win.line
+        RowLayout { anchors.fill:parent;anchors.leftMargin:12;anchors.rightMargin:10;spacing:7
+            Icon { name:"search";color:win.muted;Layout.preferredWidth:15;Layout.preferredHeight:15 }
+            TextField { id:search;Layout.fillWidth:true;implicitHeight:30;leftPadding:0;rightPadding:0;color:win.ink;placeholderText:win.tr("music_search");placeholderTextColor:win.muted;font.pixelSize:12;background:null }
+        }
     }
     Item { visible:root.section!=="spotify";Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:36
         ListView { id:tracks;anchors.fill:parent;clip:true;spacing:4;model:root.rows
-            delegate:Rectangle { required property var modelData;width:tracks.width-4;height:35;radius:12;color:root.playback.id===modelData.id?win.hoverFill:win.raised
+            delegate:Rectangle { required property var modelData;width:tracks.width-4;height:38;radius:15;color:root.playback.id===modelData.id||trackHover.hovered?win.hoverFill:win.raised
+                HoverHandler { id:trackHover }
+                Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:120 } }
                 RowLayout { anchors.fill:parent;anchors.margins:4;spacing:5
                     ActionButton { width:26;height:26;symbol:root.playback.id===modelData.id&&root.playback.playing?"pause":"play";text:win.tr("play");onClicked:root.playback.id===modelData.id?win.act("music_control",{action:"toggle"}):win.act("music_play",{id:modelData.id,queue:root.rows.map(function(r){return r.id})}) }
                     Text { text:modelData.title;color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true }
@@ -40,8 +44,8 @@ ColumnLayout {
         }
         Text { anchors.centerIn:parent;visible:root.rows.length===0;width:parent.width;text:win.tr(root.section==="favorites"?"music_no_favorites":"music_empty");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;horizontalAlignment:Text.AlignHCenter }
     }
-    Rectangle { Layout.fillWidth:true;implicitHeight:82;radius:18;color:win.raised;border.color:win.line
-        ColumnLayout { anchors.fill:parent;anchors.margins:8;spacing:1
+    Rectangle { Layout.fillWidth:true;implicitHeight:86;radius:20;color:win.raised;border.color:win.line
+        ColumnLayout { anchors.fill:parent;anchors.margins:10;spacing:1
             RowLayout { Layout.fillWidth:true
                 Icon { name:root.playback.kind==="radio"?"radio":"music";color:win.ink;Layout.preferredWidth:17;Layout.preferredHeight:17 }
                 Text { text:root.playback.error?win.tr(root.playback.error):root.playback.loading?win.tr("working"):root.playback.title||win.tr("music_select");color:win.ink;font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true }
@@ -51,7 +55,7 @@ ColumnLayout {
             RowLayout { Layout.fillWidth:true;spacing:3
                 ActionButton { width:26;height:26;symbol:"shuffle";text:win.tr("music_shuffle");primary:root.playback.shuffle;onClicked:win.act("music_control",{action:"shuffle"}) }
                 ActionButton { width:26;height:26;symbol:"previous";text:win.tr("previous");enabled:root.playback.id.length>0;onClicked:win.act("music_control",{action:"previous"}) }
-                ActionButton { width:30;height:26;symbol:root.playback.playing?"pause":"play";text:win.tr(root.playback.playing?"pause":"play");primary:true;enabled:root.playback.id.length>0;onClicked:win.act("music_control",{action:"toggle"}) }
+                ActionButton { width:32;height:28;symbol:root.playback.playing?"pause":"play";text:win.tr(root.playback.playing?"pause":"play");primary:true;enabled:root.playback.id.length>0;onClicked:win.act("music_control",{action:"toggle"}) }
                 ActionButton { width:26;height:26;symbol:"next";text:win.tr("next");enabled:root.playback.id.length>0;onClicked:win.act("music_control",{action:"next"}) }
                 ActionButton { width:26;height:26;symbol:"stop";text:win.tr("stop");onClicked:win.act("music_control",{action:"stop"}) }
                 ActionButton { width:26;height:26;symbol:"repeat";text:win.tr("music_repeat");primary:root.playback.repeat;onClicked:win.act("music_control",{action:"repeat"}) }

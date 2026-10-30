@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-ScrollView {
+Item {
     id:root; clip:true; property string section:"general";property var initial: win.s; Component.onCompleted: initial=win.s
     FileDialog { id:referenceFile;fileMode:FileDialog.OpenFile;nameFilters:["Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aac)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:win.act("voice_reference",{url:selectedFile.toString()}) }
     Dialog { id:onlineConsent;modal:true;title:win.tr("voice_natural");width:Math.min(420,win.width-30);standardButtons:Dialog.Ok|Dialog.Cancel
@@ -10,14 +10,20 @@ ScrollView {
         contentItem:Text { text:win.tr("voice_natural_consent");wrapMode:Text.Wrap;color:win.ink }
         onAccepted:win.act("tts_voice",{mode:"natural",consent:true})
     }
-    ColumnLayout { width:root.availableWidth; spacing:6
-        Row { spacing:6
+        RowLayout { id:sections;anchors.top:parent.top;anchors.left:parent.left;anchors.right:parent.right;height:32;spacing:5
             ActionButton { symbol:"settings";iconOnly:false;text:win.tr("general_short");primary:root.section==="general";onClicked:root.section="general" }
             ActionButton { symbol:"mic";iconOnly:false;text:win.tr("voice_short");primary:root.section==="voice";onClicked:root.section="voice" }
             ActionButton { symbol:"agents";iconOnly:false;text:win.tr("tab_agents");primary:root.section==="ai";onClicked:root.section="ai" }
             ActionButton { symbol:"more";text:win.tr("advanced_short");primary:root.section==="advanced";onClicked:root.section="advanced" }
         ActionButton { iconOnly:false;text:win.tr("save"); primary:true; onClicked: { win.act("save_settings",{startup:startup.checked,companion_enabled:companion.checked,startup_briefing:briefing.checked,save_history:history.checked,hotkey:hotkey.currentText,avatar_color:mascotColor.text,hook_timeout:timeout.value,hook_auto_peek:autoPeek.checked,local_model:localModel.text,local_vision_model:visionModel.text,name:name.text,language:win.s.language,island_theme:theme.values[theme.currentIndex],mascot_accessory:accessory.currentText,screen_name:screen.currentText,open_on_hover:hoverOpen.checked,always_show_pill:false,reduce_motion:motion.checked,clipboard_enabled:clipboard.checked,voice_enabled:voice.checked,speech_language:speechLanguage.codes[speechLanguage.currentIndex],wake_word_enabled:wake.checked,dictation_enabled:dictation.checked,dictation_key:dictationKey.currentText,speak_answers:speech.checked,provider:root.section==="ai"?provider.currentText:undefined,model:modelField.text,api_endpoint:endpoint.text,api_key:key.text,personality:personality.text});key.text="" } }
         }
+    ScrollView {
+        id:settingsScroll;anchors.top:sections.bottom;anchors.topMargin:8;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;clip:true
+        ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+        ScrollBar.vertical:ScrollBar { policy:ScrollBar.AsNeeded;active:true;minimumSize:0.12
+            contentItem:Rectangle { implicitWidth:3;radius:1.5;color:win.muted;opacity:0.65 }
+        }
+    ColumnLayout { width:settingsScroll.availableWidth-7; spacing:9
         RoundedField { visible:root.section==="general"||root.section==="voice";id:name; text:root.initial.name; placeholderText:win.tr("name"); maximumLength:24; Layout.fillWidth:true }
         RowLayout { visible:root.section==="general"
             RoundedCombo { id:language;model:["Қазақша","English","Русский"];property var codes:["kk","en","ru"];currentIndex:codes.indexOf(win.s.language);onActivated:win.act("set_language",{language:codes[currentIndex]}) }
@@ -63,12 +69,13 @@ ScrollView {
         RoundedField { id:visionModel;visible:root.section==="ai"&&provider.currentText==="ollama";text:root.initial.visionModel;placeholderText:win.tr("vision_model");Layout.fillWidth:true }
         RoundedField { visible:root.section==="ai";id:endpoint; text:root.initial.endpoint; placeholderText:win.tr("api_endpoint"); Layout.fillWidth:true }
         RoundedField { visible:root.section==="ai";id:key; placeholderText:win.tr("api_key"); echoMode:TextInput.Password; Layout.fillWidth:true }
-        TextArea { visible:root.section==="ai";id:personality;color:win.ink;background:Rectangle { radius:18;color:win.surface;border.color:win.ink;border.width:0.5 } text:root.initial.personality; placeholderText:win.tr("personality"); wrapMode:TextEdit.Wrap; Layout.fillWidth:true }
+        TextArea { visible:root.section==="ai";id:personality;color:win.ink;padding:12;placeholderTextColor:win.muted;background:Rectangle { radius:16;color:win.raised;border.color:parent.activeFocus?win.muted:win.line;border.width:1 } text:root.initial.personality; placeholderText:win.tr("personality"); wrapMode:TextEdit.Wrap; Layout.fillWidth:true }
         Text { visible:root.section==="advanced";text:win.tr("hook_status")+": "+win.s.hookStatus; color:win.muted; Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="advanced";id:autoPeek;text:win.tr("auto_peek");checked:root.initial.hookAutoPeek }
-        RowLayout { visible:root.section==="advanced";Text { text:win.tr("hook_timeout");color:win.muted } SpinBox { id:timeout;from:10;to:60;value:root.initial.hookTimeout } }
+        RowLayout { visible:root.section==="advanced";Text { text:win.tr("hook_timeout");color:win.muted } RoundedSpinBox { id:timeout;from:10;to:60;value:root.initial.hookTimeout } }
         RowLayout { visible:root.section==="advanced";ActionButton { iconOnly:false;text:win.tr("install_hooks");onClicked:win.act("install_hooks") } ActionButton { iconOnly:false;text:win.tr("uninstall_hooks");onClicked:win.act("uninstall_hooks") } }
         Text { text:win.s.error; color:win.ink; visible:text.length>0; wrapMode:Text.Wrap; Layout.fillWidth:true }
         RowLayout { visible:root.section==="advanced";ActionButton { iconOnly:false;text:win.tr("open_data");onClicked:win.act("open_data") } ActionButton { iconOnly:false;text:win.tr("check_updates");onClicked:win.act("check_updates") } ActionButton { iconOnly:false;text:win.tr("about");onClicked:win.act("about") } }
+    }
     }
 }

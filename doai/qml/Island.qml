@@ -17,10 +17,10 @@ ApplicationWindow {
     readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
     readonly property color ink:dark?"#FFFFFF":"#000000"
     readonly property color surface:dark?"#000000":"#FFFFFF"
-    readonly property color raised:dark?"#121316":"#F1F3F5"
-    readonly property color muted:dark?"#969BA5":"#626874"
-    readonly property color line:dark?"#24272D":"#DFE3E8"
-    readonly property color hoverFill:dark?"#292C33":"#E2E6EC"
+    readonly property color raised:dark?"#131313":"#F5F5F5"
+    readonly property color muted:dark?"#A1A1A1":"#666666"
+    readonly property color line:dark?"#292929":"#E2E2E2"
+    readonly property color hoverFill:dark?"#272727":"#EAEAEA"
     readonly property color accent:ink
     property var dockItems:[]
     property var agentItems:[]
@@ -76,11 +76,11 @@ ApplicationWindow {
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
         y:0
-        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
-        radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:voiceSurface?"transparent":surface;antialiasing:true
+        width:voiceSurface?96:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
+        height:voiceSurface?94:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        radius:voiceSurface?28:s.level===0?12:s.level===1?18:24;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
         clip:true
-        Rectangle { visible:!voiceSurface;anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
+        Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:voiceSurface?(dark?"#3C3C3C":"#C5C5C5"):line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { duration:s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration:s.reduceMotion?0:260;easing.type:Easing.OutCubic } }
@@ -89,10 +89,10 @@ ApplicationWindow {
         Mascot { anchors.centerIn:parent;width:26;height:26;visible:s.level===0&&!voiceSurface;skin:s.skin;animate:!s.reduceMotion;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial }
         TapHandler { enabled:s.level===0&&!voiceSurface;onTapped:act("expand") }
         Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
-        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;width:58;height:58;visible:voiceSurface;skin:s.skin;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
+        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;anchors.verticalCenterOffset:6;width:62;height:62;visible:voiceSurface;skin:s.skin;inkColor:win.ink;surfaceColor:win.surface;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
             TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
         }
-        ActionButton { visible:voiceSurface;anchors.right:parent.right;anchors.top:parent.top;width:20;height:20;symbol:"close";text:tr("stop");onClicked:act("collapse") }
+        ActionButton { objectName:"voiceClose";visible:voiceSurface;anchors.right:parent.right;anchors.top:parent.top;anchors.rightMargin:5;anchors.topMargin:4;width:24;height:24;symbol:"close";text:tr("stop");onClicked:act("collapse") }
         DropArea { enabled:!voiceSurface; anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
             id:pill;visible:s.level===1&&!voiceSurface;x:10;width:parent.width-20;height:44
@@ -120,7 +120,8 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
-            Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?40:10)
+            Rectangle { x:14;y:36;width:parent.width-28;height:1;color:line;opacity:0.55 }
+            Item { id:body;x:10;y:42;width:parent.width-20;height:parent.height-y-(s.level===3?44:10)
                 Loader { id:pageLoader;anchors.fill:parent;asynchronous:true;active:s.level>1&&!win.messengerExpanded
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
                     NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
@@ -128,8 +129,8 @@ ApplicationWindow {
                 }
             }
             Loader { anchors.fill:body;active:true;source:"Messengers.qml";visible:win.messengerExpanded }
-            Rectangle { id:tabs;x:10;y:parent.height-35;width:parent.width-20;height:30;radius:15;color:"transparent";visible:s.level===3
-                Flickable { id:dockView;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:30;clip:true;boundsBehavior:Flickable.StopAtBounds
+            Rectangle { id:tabs;x:10;y:parent.height-39;width:parent.width-20;height:34;radius:17;color:raised;border.color:line;border.width:0.7;visible:s.level===3
+                Flickable { id:dockView;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:5;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
                             ActionButton { required property string modelData;required property int index;iconOnly:true;width:["whatsapp","telegram","instagram"].indexOf(modelData)>=0?36:30;height:28;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
