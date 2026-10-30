@@ -12,7 +12,7 @@ Button {
     opacity:enabled?1:0.4
     contentItem:Item {
         Row { anchors.centerIn:parent;spacing:6
-            Icon { anchors.verticalCenter:parent.verticalCenter;width:18;height:18;visible:root.symbol.length>0;name:root.symbol;color:root.primary?win.surface:win.ink }
+            Icon { anchors.verticalCenter:parent.verticalCenter;width:["whatsapp","telegram","instagram"].indexOf(root.symbol)>=0?20:18;height:width;visible:root.symbol.length>0;name:root.symbol;color:root.primary?win.surface:win.ink }
             Text { id:label;visible:!root.iconOnly;width:Math.min(implicitWidth,Math.max(0,root.width-24-(root.symbol.length?22:0)));text:root.text;color:root.primary?win.surface:win.ink;font.pixelSize:12;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight }
         }
     }

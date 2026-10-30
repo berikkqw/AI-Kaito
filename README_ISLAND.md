@@ -1,6 +1,6 @@
-# Do AI Island 0.22.0
+# Do AI Island 0.23.0
 
-Run `dist/native-022/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
+Run `dist/voice-icons-023/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
 
 Recognition language is independent of UI language (Settings → Voice). Kazakh uses the bundled, unmodified Apache-2.0 Vosk small Kazakh 0.42 model. Kaito wake verification still uses Whisper-base; common Kazakh words are not added to wake aliases. A confirmed wake allows removing dictionary substitutions in the second pass. Model/decoder instances are warmed and reused; speech stays local. Silero VAD replaces the fixed RMS-only endpoint detector. Complete wake+command requests skip the acknowledgement delay; name-only requests acknowledge before capture. Capture stops after 600 ms of silence. Critical action confirmations and no-replay agent fallback remain intact.
 

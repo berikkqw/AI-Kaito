@@ -17,7 +17,7 @@ def test_kazakh_capture_and_ack_do_not_follow_russian_ui(qt_app):
     b=IslandController(qt_app,integration=False);b.clock.stop();b.pool.waitForDone(5000);qt_app.processEvents()
     b.config.voice_enabled=True;b.config.language='ru';b.config.speech_language='kk'
     b.speak=Mock();b.wake_detected('')
-    assert b.speak.call_args.args[0]=='Тыңдап тұрмын.'
+    b.speak.assert_not_called()
     jobs=[];b.run_job=lambda *args:jobs.append(args)
     with patch('doai.local_voice.available',return_value=True),patch('doai.services.voice.record_and_transcribe',return_value='музыка қос') as capture:
         b.speak.call_args.args[1](True)
@@ -35,11 +35,11 @@ def test_failed_ack_still_allows_user_command(qt_app):
     b.pool.waitForDone(5000);qt_app.processEvents()
 
 
-def test_complete_command_dispatches_during_ack_and_does_not_replay(qt_app):
+def test_complete_command_dispatches_without_ack_and_does_not_replay(qt_app):
     from doai.island import IslandController
     b=IslandController(qt_app,integration=False);b.clock.stop();b.config.voice_enabled=True
     b.speak=Mock();b.send=Mock();b.wake_detected('ютуб аш')
-    b.send.assert_called_once_with('ютуб аш',spoken=True);assert b.speak.call_args.args[0]=='Тыңдап тұрмын.'
+    b.send.assert_called_once_with('ютуб аш',spoken=True);b.speak.assert_not_called()
     b.wake_paused=True;b.wake_detected('музыка қос')
     assert b.send.call_count==1
     b.pool.waitForDone(5000);qt_app.processEvents()

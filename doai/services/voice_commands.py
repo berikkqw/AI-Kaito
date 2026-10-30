@@ -234,7 +234,7 @@ def smoke_test():
                 b.run_job(lambda:b.command_service.execute(Command('music','stop'),Event()),stopped)
             b.run_job(lambda:b.command_service.execute(Command('music','play'),Event()),music_done)
     def stopped(_):
-        result.update(wake_ack=spoken[0]=='I’m listening.',spoken_reply=len(spoken)==2,
+        result.update(no_extra_ack='I’m listening.' not in spoken,spoken_reply=len(spoken)==1,
                       opened_once=calls==['https://www.youtube.com/'],music_stopped=not b.music_player.state['playing'],muted=True)
         b.shutdown()
     b.speak=say
@@ -242,6 +242,6 @@ def smoke_test():
     QTimer.singleShot(30000,b.shutdown)
     try:app.exec()
     finally:platform_win.open_website=original
-    result['passed']=all(result.get(key) for key in ('wake_ack','spoken_reply','opened_once','music_played','music_stopped','muted'))
+    result['passed']=all(result.get(key) for key in ('no_extra_ack','spoken_reply','opened_once','music_played','music_stopped','muted'))
     (data_dir()/'commands-smoke.json').write_text(json.dumps(result),encoding='utf-8')
     return 0 if result['passed'] else 2

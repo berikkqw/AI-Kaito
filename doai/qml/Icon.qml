@@ -6,8 +6,8 @@ Item {
     property color color: "#FFFFFF"
     implicitWidth: 24; implicitHeight: 24
     readonly property var paths: ({
-        whatsapp:"M4 20 L5 16 A9 9 0 1 1 9 21 Z M8 7 Q7 12 13 16 Q16 17 17 14 L14 12 L12 13 L10 10 L11 8 Z",
-        telegram:"M2 10 L22 3 L18 21 L11 15 L7 19 L8 13 L18 6 L8 13 Z",
+        whatsapp:"M12 2.5 C6.75 2.5 2.5 6.75 2.5 12 C2.5 13.8 3 15.4 3.85 16.8 L2.5 21.5 L7.3 20.2 C8.7 21 10.3 21.5 12 21.5 C17.25 21.5 21.5 17.25 21.5 12 C21.5 6.75 17.25 2.5 12 2.5 Z",
+        telegram:"M21.8 3.4 Q22.2 3.2 22 4 L18.7 20.1 Q18.5 21.2 17.6 20.6 L12.4 16.8 L9.8 19.3 Q9.4 19.8 9.3 19 L9.6 14.1 L18.7 5.9 L7.4 12.9 L2.6 11.3 Q1.5 10.9 2.6 10.4 Z",
         instagram:"M7 3 H17 Q21 3 21 7 V17 Q21 21 17 21 H7 Q3 21 3 17 V7 Q3 3 7 3 M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8 M17 6 H18",
         back:"M15 4 L7 12 L15 20",
         camera:"M3 7 H7 L9 4 H15 L17 7 H21 V21 H3 Z M12 10 A4 4 0 1 0 12 18 A4 4 0 1 0 12 10", call:"M5 3 H9 L11 8 L8 11 Q10 15 14 17 L17 14 L22 16 V20 Q22 23 18 22 Q4 19 2 6 Q2 3 5 3", heart:"M12 21 C-7 9 5 -2 12 6 C19 -2 31 9 12 21 Z", radio:"M4 8 H20 Q22 8 22 10 V19 Q22 21 20 21 H4 Q2 21 2 19 V10 Q2 8 4 8 M4 8 L19 2 M7 12 A3 3 0 1 0 7 18 A3 3 0 1 0 7 12 M14 13 H19 M14 17 H19", shuffle:"M3 5 H6 Q9 5 12 12 Q15 19 18 19 H22 M18 15 L22 19 L18 23 M3 19 H6 Q9 19 12 12 Q15 5 18 5 H22 M18 1 L22 5 L18 9", repeat:"M20 7 H7 Q3 7 3 12 Q3 17 7 17 H20 M16 3 L20 7 L16 11 M16 13 L20 17 L16 21", search:"M10 3 A7 7 0 1 0 10 17 A7 7 0 1 0 10 3 M15 15 L22 22", folder:"M2 6 H9 L11 9 H22 V20 H2 Z", external:"M14 2 H22 V10 M22 2 L11 13 M10 4 H3 V21 H20 V14",
@@ -42,9 +42,13 @@ Item {
     Shape {
         preferredRendererType: Shape.CurveRenderer
         width: 24; height: 24
-        scale: root.width / 24; transformOrigin: Item.TopLeft
-        ShapePath { strokeColor: root.color; strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+        x:(root.width-width*Math.min(root.width,root.height)/24)/2;y:(root.height-height*Math.min(root.width,root.height)/24)/2
+        scale: Math.min(root.width,root.height) / 24; transformOrigin: Item.TopLeft
+        ShapePath { strokeColor: root.name==="telegram"?"transparent":root.color; strokeWidth:["whatsapp","instagram"].indexOf(root.name)>=0?1.65:2; fillColor:root.name==="telegram"?root.color:"transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
             PathSvg { path: root.paths[root.name] || root.paths.notes }
+        }
+        ShapePath { strokeColor:"transparent";fillColor:root.name==="whatsapp"?root.color:"transparent"
+            PathSvg { path:"M7.5 6.7 Q6.5 7.2 6.8 9.2 C7.4 12.9 10.5 16 14.3 17 Q16.2 17.3 17.2 15.6 L17.4 14.4 L14.3 12.9 L13.2 14 C11.3 13.1 10.1 11.8 9.2 10 L10.3 8.8 L9.1 6.2 Z" }
         }
     }
 }

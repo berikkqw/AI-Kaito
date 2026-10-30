@@ -117,7 +117,7 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
-            Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?34:10)
+            Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?40:10)
                 Loader { id:pageLoader;anchors.fill:parent;asynchronous:true;active:s.level>1&&!win.messengerExpanded
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
                     NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
@@ -125,16 +125,16 @@ ApplicationWindow {
                 }
             }
             Loader { anchors.fill:body;active:true;source:"Messengers.qml";visible:win.messengerExpanded }
-            Rectangle { id:tabs;x:10;y:parent.height-29;width:parent.width-20;height:24;radius:12;color:"transparent";visible:s.level===3
-                Flickable { id:dockView;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
-                    Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
+            Rectangle { id:tabs;x:10;y:parent.height-35;width:parent.width-20;height:30;radius:15;color:"transparent";visible:s.level===3
+                Flickable { id:dockView;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:30;clip:true;boundsBehavior:Flickable.StopAtBounds
+                    Row { id:tabRow;spacing:5;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:["whatsapp","telegram","instagram"].indexOf(modelData)>=0?36:30;height:28;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
                                 Rectangle { visible:(s.messengerUnread[modelData]||0)>0;width:4;height:4;radius:2;color:win.ink;anchors.right:parent.right;anchors.top:parent.top }
                                 Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
                             }
                         }
-                        ActionButton { width:24;height:24;symbol:"more";text:tr("open");onClicked:{win.menuOpen=!win.menuOpen;win.languageOpen=false} }
+                        ActionButton { width:28;height:28;symbol:"more";text:tr("open");onClicked:{win.menuOpen=!win.menuOpen;win.languageOpen=false} }
                     }
                 }
             }

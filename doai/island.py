@@ -1059,26 +1059,30 @@ class IslandController(QObject):
         if self.wake_paused or not self.config.voice_enabled:return
         from .services.voice_text import language_of
         if command:self.voice_language=language_of(command,self.voice_language)
-        if self.voice_wake_pending and command is not None:
-            self.voice_wake_pending=False
-            if not self.voice_ack_pending:self.wake_followup=False
-            if command:self.send(command,spoken=True)
-            elif not self.voice_ack_pending:self.start_capture('wake_chat')
-            return
+        # An early name match reveals the mascot only. Wait for the final
+        # transcript to distinguish a name alone from a name + command.
+        if command is None and (self.voice_wake_pending or self.voice_ack_pending):return
+        if command is not None and self.voice_ack_pending:return
+        if not self.voice_wake_pending:
+            self.voice_cancel=Event()
+        self.voice_only=True;self.voice_answer=None
+        self.level=1;self.page='';self.mood='listening'
         self.voice_wake_pending=command is None
-        self.voice_only=True;self.wake_followup=True;self.voice_ack_pending=True;self.voice_answer=None
-        self.level=1;self.page='';self.mood='listening';self.changed.emit()
-        self.voice_cancel=Event();cancelled=self.voice_cancel
+        self.wake_followup=True
+        self.changed.emit()
+        if command is None:return
+        if command:
+            self.voice_ack_pending=False;self.wake_followup=False
+            self.send(command,spoken=True)
+            return
+        # Only a confirmed, name-only utterance gets the listening acknowledgement.
+        self.voice_ack_pending=True
+        cancelled=self.voice_cancel
         def ready(spoken):
-            if cancelled.is_set() or self.wake_paused or not self.config.voice_enabled:return
-            self.voice_ack_pending=False
-            if self.voice_wake_pending:return
-            self.wake_followup=False
-            if self.voice_answer is not None:
-                answer,self.voice_answer=self.voice_answer,None;self.speak_voice_answer(answer)
-            elif not self.busy and not self.recording:self.start_capture('wake_chat')
+            if cancelled.is_set() or cancelled is not self.voice_cancel or self.wake_paused or not self.config.voice_enabled:return
+            self.voice_ack_pending=False;self.wake_followup=False
+            if not self.busy and not self.recording:self.start_capture('wake_chat')
         self.speak(tr('wake_ack',self.voice_language),ready,fast=True,language=self.voice_language)
-        if command:self.send(command,spoken=True)
 
     def speak_voice_answer(self,answer):
         if self.voice_ack_pending:
