@@ -83,6 +83,8 @@ class IslandController(QObject):
         self.chat_model=ListModel(self)
         self.changed.connect(lambda:self.chat_model.sync(self.messages))
         self.agent_limits={}
+        from .services.messengers import MessengerHub
+        self.messengers=MessengerHub(self)
         self.agent_status=''
         self.catalog_rows=[];self.catalog_loading=False
         self.codex_usage={};self.plan_loading=False;self.plan_error='';self.plan_attempt=0;self.plan_source='claude'
@@ -188,7 +190,7 @@ class IslandController(QObject):
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
-        return dict(level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
+        return dict(messengerSelected=self.messengers.selected,messengerEnabled=self.messengers.enabled,messengerStorage=str(data_dir()/'messengers').replace('\\','/'),messengerTestUrl=getattr(self,'messenger_test_url',''),messengerRows=self.messengers.rows if self.messengers else [],level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
                     skin=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.config.mascot_skin),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
@@ -320,6 +322,9 @@ class IslandController(QObject):
         self.window = window
         self.place()
 
+    @Slot()
+    def placeWindow(self):self.place()
+
     def place(self):
         if self.window:
             screen = next((s for s in self.app.screens() if s.name() == self.config.screen_name), self.app.primaryScreen())
@@ -411,13 +416,21 @@ class IslandController(QObject):
             self.mood = 'idle'
             self.changed.emit()
 
+    @Slot(str,QObject)
+    def messengerNotification(self,service,item):
+        self.messengers.notify(service,item)
+
     @Slot(str, str)
     def action(self, name, raw=''):
         data = json.loads(raw) if raw else {}
         if self.approval and name not in ('decision','question_answer','collapse','quit'):
             return
         self.last_active = time.monotonic()
-        if name == 'wake':
+        if name=='messenger_open':self.messengers.open(data.get('service'))
+        elif name=='messenger_reply':self.messengers.activate(data.get('id'))
+        elif name=='messenger_list':self.messengers.selected=''
+        elif name=='messenger_disconnect':self.messengers.disconnect(data.get('service'))
+        elif name == 'wake':
             self.wake()
         elif name=='plan':
             self.plan_source='codex' if data.get('source')=='codex' else 'claude';self.page='plan';self.level=3
@@ -463,7 +476,7 @@ class IslandController(QObject):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
                 elif len(self.config.dock_tabs)<8:self.config.dock_tabs.append(tab)
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
@@ -1362,6 +1375,7 @@ class IslandController(QObject):
         self.run_job(reply,finished,'service_error',failed)
 
     def shutdown(self):
+        if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
         if self.window:self.window.hide()
         self.music_request+=1;self.music_player.close();self.stream_update.stop()
@@ -1392,7 +1406,8 @@ def main():
         from .services.voice_commands import smoke_test
         return smoke_test()
     camera_smoke='--camera-smoke-test' in sys.argv
-    smoke=camera_smoke or '--smoke-test' in sys.argv
+    messenger_smoke='--messenger-smoke-test' in sys.argv
+    smoke=camera_smoke or messenger_smoke or '--smoke-test' in sys.argv
     if '--clone-smoke-test' in sys.argv:
         from .services.clone_voice import smoke_test
         return smoke_test()
@@ -1402,6 +1417,9 @@ def main():
     if '--legacy' in sys.argv or '--voice-smoke-test' in sys.argv:
         from .app import main as legacy
         return legacy()
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    from PySide6.QtWebEngineQuick import QtWebEngineQuick
+    QtWebEngineQuick.initialize()
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
@@ -1417,6 +1435,12 @@ def main():
     bridge = IslandController(app, integration=not smoke)
     if camera_smoke:
         bridge.config.name='Preview';bridge.tab='camera';bridge.level=3;bridge.page='';bridge.config.always_show_pill=True
+    if messenger_smoke:
+        bridge.config.name='Preview';bridge.tab='messengers';bridge.level=3;bridge.page=''
+        bridge.messengers.enabled=['whatsapp'];bridge.messengers.selected='whatsapp'
+        fixture=data_dir()/'messenger-test.html'
+        fixture.write_text('<html><body><h2>Local test chat</h2><textarea placeholder="Reply"></textarea><button>Send</button></body></html>',encoding='utf-8')
+        bridge.messenger_test_url=QUrl.fromLocalFile(str(fixture)).toString()
     engine.rootContext().setContextProperty('B', bridge)
     path = Path(__file__).resolve().parent / 'qml' / 'Island.qml'
     engine.load(QUrl.fromLocalFile(str(path)))
@@ -1425,7 +1449,7 @@ def main():
     bridge.bind(engine.rootObjects()[0])
     if smoke:
         def smoke_done():
-            (data_dir()/('camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested}),encoding='utf-8')
+            (data_dir()/('messenger-smoke.json' if messenger_smoke else 'camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested,'inline':engine.rootObjects()[0].property('messengerExpanded')}),encoding='utf-8')
             bridge.shutdown()
-        QTimer.singleShot(1200,smoke_done)
+        QTimer.singleShot(4000 if messenger_smoke else 1200,smoke_done)
     return app.exec()

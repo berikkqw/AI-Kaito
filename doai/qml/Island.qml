@@ -4,7 +4,9 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ApplicationWindow {
     id:win
-    width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);visible:true;color:"transparent";title:"Do AI"
+    width:Math.min(messengerExpanded?800:560,Screen.width);height:Math.min(messengerExpanded?640:360,Screen.height);
+    readonly property bool messengerExpanded:s.level===3&&s.tab==="messengers"&&!s.page&&!s.voiceOnly
+    onWidthChanged:Qt.callLater(function(){B.placeWindow()});visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
     readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
@@ -72,8 +74,8 @@ ApplicationWindow {
     Rectangle {
         id:island;objectName:"islandSurface";anchors.horizontalCenter:parent.horizontalCenter
         y:0
-        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        width:voiceSurface?88:s.level===0?46:s.level===1?244:Math.min(messengerExpanded?780:520,win.width-12)
+        height:voiceSurface?78:s.level===0?30:s.level===1?44:Math.min(win.height-12,messengerExpanded?620:s.level===2?260:s.page?310:s.tab==="home"?190:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
         radius:s.level===0?12:s.level===1?18:22;topLeftRadius:0;topRightRadius:0;color:voiceSurface?"transparent":surface;antialiasing:true
         clip:true
         Rectangle { visible:!voiceSurface;anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:line;border.width:1;antialiasing:true }
@@ -116,17 +118,18 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
             Item { id:body;x:10;y:40;width:parent.width-20;height:parent.height-y-(s.level===3?34:10)
-                Loader { id:pageLoader;anchors.fill:parent;asynchronous:true;active:s.level>1
+                Loader { id:pageLoader;anchors.fill:parent;asynchronous:true;active:s.level>1&&!win.messengerExpanded
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
                     NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
                     source:s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
                 }
             }
+            Loader { anchors.fill:body;active:true;source:"Messengers.qml";visible:win.messengerExpanded }
             Rectangle { id:tabs;x:10;y:parent.height-29;width:parent.width-20;height:24;radius:12;color:"transparent";visible:s.level===3
                 Flickable { id:dockView;anchors.fill:parent;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:24;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:3;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:28;height:24;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
                                 Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
                             }
                         }

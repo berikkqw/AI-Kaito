@@ -5,8 +5,8 @@ ScrollView {
     id:root;clip:true
     ColumnLayout { width:root.availableWidth;spacing:8
         Flow { Layout.fillWidth:true;spacing:5
-            Repeater { model:["chat","camera","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
-                ActionButton { required property string modelData;iconOnly:true;width:38;height:38;symbol:modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
+            Repeater { model:["messengers","chat","camera","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
+                ActionButton { required property string modelData;iconOnly:true;width:38;height:38;symbol:modelData==="messengers"?"chat":modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
             }
         }
         Flow { Layout.fillWidth:true;spacing:8

@@ -65,6 +65,7 @@ class Config:
     mascot_skin: str = 'orbit'
     agent_skins: dict = field(default_factory=dict)
     dock_tabs: list = field(default_factory=lambda:['chat','agents','music','timer','mail'])
+    messenger_services: list = field(default_factory=list)
     agent_profiles: list = field(default_factory=list)
     active_agent: str = ''
     auto_fallback: bool = True
@@ -108,7 +109,8 @@ def load_config(path: Path | None = None) -> Config:
         defaults.mascot_accessory=defaults.mascot_accessory if defaults.mascot_accessory in {'none','tymaq','glasses','headphones'} else 'none'
         defaults.hook_timeout=max(10,min(60,defaults.hook_timeout))
         defaults.agent_profiles=[p for p in defaults.agent_profiles if isinstance(p,dict) and isinstance(p.get('id'),str) and p.get('kind') in ('compatible','launcher')][:20]
-        defaults.dock_tabs=list(dict.fromkeys(t for t in defaults.dock_tabs if t in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude')))[:8] or ['chat','agents']
+        defaults.messenger_services=list(dict.fromkeys(x for x in defaults.messenger_services if x in ('whatsapp','telegram','instagram'))) if isinstance(defaults.messenger_services,list) else []
+        defaults.dock_tabs=list(dict.fromkeys(t for t in defaults.dock_tabs if t in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers')))[:8] or ['chat','agents']
         from .services.agent_catalog import CATALOG
         valid_catalog={r[0] for r in CATALOG}
         defaults.catalog_agents=list(dict.fromkeys(v for v in defaults.catalog_agents if isinstance(v,str) and v in valid_catalog))

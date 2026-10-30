@@ -446,7 +446,13 @@
   "action_play_music": "Музыка қосу немесе әнді іздеу",
   "grok_api_hint": "Grok веб-нұсқасы — grok.com. Чат ішіндегі API бөлек xAI кілтін және ақылы API балансын қажет етеді.",
   "agents_unavailable": "Қолжетімді агент табылмады. Ollama моделін іске қосыңыз немесе агентке кіріңіз.",
-"speech_language": "Сөйлеу тілі",
-"speech_language_ui": "Интерфейс тілі",
-  "speech_language_auto": "Автоматты · Қазақша / Русский / English"
+  "speech_language": "Сөйлеу тілі",
+  "speech_language_ui": "Интерфейс тілі",
+  "speech_language_auto": "Автоматты · Қазақша / Русский / English",
+  "tab_messengers": "Хабарламалар",
+  "messenger_empty": "WhatsApp, Telegram немесе Instagram ашып, аккаунтыңызға кіріңіз. Веб-хабарламалар осында көрінеді. Жауап беру үшін хабарламаны басыңыз.",
+  "messenger_list": "Хабарламалар",
+  "messenger_loading": "Жүктелуде…",
+  "messenger_back": "Артқа",
+  "messenger_load_error": "Бетті ашу мүмкін болмады. Қайта жүктеп көріңіз."
 }

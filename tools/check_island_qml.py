@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from doai.island import IslandController
 
+from PySide6.QtWebEngineQuick import QtWebEngineQuick
+QApplication.setAttribute(Qt.AA_ShareOpenGLContexts);QtWebEngineQuick.initialize()
 app=QApplication([]);app.setQuitOnLastWindowClosed(False)
 bridge=IslandController(app,integration=False)
 bridge.config.mascot_skin='orbit';bridge.config.island_theme='dark';bridge.config.name='Preview';bridge.config.provider='demo';bridge.pinned=True;bridge.rebuild_provider()
@@ -61,7 +63,7 @@ bridge.codex_usage=codex_plan({'rateLimitsByLimitId':{'codex':{'planType':'plus'
 bridge.catalog_rows=[dict(id='codex',name='Codex',installed=True),dict(id='gemini',name='Gemini CLI',installed=False)]
 bridge.load_sessions([sample])
 out=Path(os.environ.get('DOAI_QML_ARTIFACTS',str(ROOT/'artifacts'/'island')));out.mkdir(parents=True,exist_ok=True)
-for tab in ('home','claude','music','chat','camera','timer','inbox','clipboard','notes','agents','mail'):
+for tab in ('home','claude','music','chat','camera','timer','inbox','clipboard','notes','agents','mail','messengers'):
     bridge.action('tab','{"tab":"'+tab+'"}')
     QTest.qWait(650)
     snapshot().save(str(out/(tab+'.png')))

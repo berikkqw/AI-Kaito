@@ -1,6 +1,6 @@
-# Do AI Island 0.20.0
+# Do AI Island 0.21.0
 
-Run `dist/voice-020/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
+Run `dist/messengers-021/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
 
 Recognition language is independent of UI language (Settings → Voice). Kazakh uses the bundled, unmodified Apache-2.0 Vosk small Kazakh 0.42 model. Kaito wake verification still uses Whisper-base; common Kazakh words are not added to wake aliases. A confirmed wake allows removing dictionary substitutions in the second pass. Model/decoder instances are warmed and reused; speech stays local. Silero VAD replaces the fixed RMS-only endpoint detector. Complete wake+command requests skip the acknowledgement delay; name-only requests acknowledge before capture. Capture stops after 600 ms of silence. Critical action confirmations and no-replay agent fallback remain intact.
 
@@ -274,3 +274,7 @@ Pinned model: https://huggingface.co/Systran/faster-whisper-small/tree/536b06627
 Local synthetic Windows-voice diagnostic: the exact Kazakh YouTube command was decoded and routed correctly in 0.641 seconds after warm-up; name detection was 0.346 seconds. This excludes utterance recording, the 0.35-second speech endpoint, TTS and browser startup, and is not a guarantee for the user's microphone. The negative command did not open a site. Tests never launch a real website from test audio.
 
 Final 0.20 validation: 235 regression tests passed. The packaged executable passed all five native UI/voice/music/command checks without QML warnings. Saved-WAV wake checks passed on the real NVIDIA backend (YouTube command 0.545 s, negative command 0.313 s) and forced CPU fallback (YouTube command 1.675 s). These are warm decode timings, not microphone-to-browser latency. Final compiled modules match source; all three speech-model hashes and the copied voice runtime match. No actual website was launched by test audio.
+
+
+## 0.21 in-island web messaging
+See MESSENGERS.md for session lifetime, direct replies, notification limits and account validation. Qt WebEngineQuick is bundled with the main EXE. No private messaging API or DOM-based automatic sending is used.

@@ -446,7 +446,13 @@
   "action_play_music": "Play music or search for the requested song",
   "grok_api_hint": "Grok web is available at grok.com. In-chat API access needs a separate xAI key and paid API credits.",
   "agents_unavailable": "No agent is available. Start your Ollama model or sign in to an agent.",
-"speech_language": "Speech language",
-"speech_language_ui": "Same as interface",
-  "speech_language_auto": "Auto · Қазақша / Русский / English"
+  "speech_language": "Speech language",
+  "speech_language_ui": "Same as interface",
+  "speech_language_auto": "Auto · Қазақша / Русский / English",
+  "tab_messengers": "Messages",
+  "messenger_empty": "Open a service and sign in. Web notifications appear here. Select a message to reply.",
+  "messenger_list": "Notifications",
+  "messenger_loading": "Loading…",
+  "messenger_back": "Back",
+  "messenger_load_error": "Page could not load. Try reloading."
 }

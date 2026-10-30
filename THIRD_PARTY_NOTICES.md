@@ -1,5 +1,7 @@
 # Third-party components
 
+Do AI 0.21 adds Qt WebEngine (Chromium) for user-operated web chats. Its libraries, helper process and resources remain separate in `_internal/PySide6/`. Qt wheel license texts are collected into `licenses/`; Chromium third-party credits are also provided by the engine's built-in `chrome://credits` page. WhatsApp, Telegram and Instagram content and sessions are loaded from their respective services and are not bundled with Do AI.
+
 Do AI 0.13 includes the OpenVoice V2 conversion model and a subset of the MIT-licensed OpenVoice source (Copyright 2024 MyShell.ai). The original notice is in `voice_engine/vendor/openvoice/LICENSE` and `voice-runtime/engine/vendor/openvoice/LICENSE`. `voice_engine/worker.py` adapts the public OpenVoice spectrogram and conversion procedure. Source commits, model revisions and file hashes are recorded in `voice_engine/sources.json`.
 
 The optional local speech runtime includes Meta's `facebook/mms-tts-kaz`, `facebook/mms-tts-rus` and `facebook/mms-tts-eng` models. These weights are licensed **CC-BY-NC 4.0** (noncommercial use); their original model cards and attribution accompany each model under `voice-runtime/models/`. It also includes Python, CPU PyTorch, Transformers, SciPy, NumPy, SoundFile/libsndfile and their dependencies; license texts remain beside those packages. These model licenses do not change the licenses of the rest of the application.
