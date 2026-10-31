@@ -4,11 +4,33 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 Item {
     id:root; clip:true; property string section:"general";property var initial: win.s; Component.onCompleted: initial=win.s
+    onSectionChanged:Qt.callLater(function(){if(settingsScroll.contentItem)settingsScroll.contentItem.contentY=0})
     FileDialog { id:referenceFile;fileMode:FileDialog.OpenFile;nameFilters:["Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aac)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:win.act("voice_reference",{url:selectedFile.toString()}) }
-    Dialog { id:onlineConsent;modal:true;title:win.tr("voice_natural");width:Math.min(420,win.width-30);standardButtons:Dialog.Ok|Dialog.Cancel
+    Dialog { id:onlineConsent;modal:true;title:win.tr("voice_natural");width:Math.min(420,win.width-30);x:(root.width-width)/2;y:Math.max(-30,(root.height-height)/2);padding:14
         onVisibleChanged:win.dialogOpen=visible
-        contentItem:Text { text:win.tr("voice_natural_consent");wrapMode:Text.Wrap;color:win.ink }
+        background:Rectangle { radius:22;color:win.raised;border.color:win.tint(win.accent,0.3) }
+        header:Label { text:onlineConsent.title;color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;leftPadding:14;rightPadding:14;topPadding:15;bottomPadding:2;wrapMode:Text.Wrap }
+        contentItem:Text { text:win.tr("voice_natural_consent");wrapMode:Text.Wrap;color:win.ink;font.pixelSize:12;lineHeight:1.15 }
+        footer:Item { implicitHeight:47
+            RowLayout { anchors.right:parent.right;anchors.rightMargin:14;anchors.top:parent.top;spacing:7
+                ActionButton { iconOnly:false;symbol:"close";text:win.tr("cancel");onClicked:onlineConsent.reject() }
+                ActionButton { iconOnly:false;symbol:"check";text:win.tr("allow");primary:true;onClicked:onlineConsent.accept() }
+            }
+        }
         onAccepted:win.act("tts_voice",{mode:"natural",consent:true})
+    }
+    Dialog { id:screenConsent;modal:true;title:win.t("Экран контексті","Контекст экрана","Screen context");width:Math.min(420,win.width-30);x:(root.width-width)/2;y:Math.max(-30,(root.height-height)/2);padding:14
+        onVisibleChanged:win.dialogOpen=visible
+        background:Rectangle { radius:22;color:win.raised;border.color:win.tint(win.sectionColor("screen_help"),0.35) }
+        header:Label { text:screenConsent.title;color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;leftPadding:14;rightPadding:14;topPadding:15;bottomPadding:2;wrapMode:Text.Wrap }
+        contentItem:Text { text:win.t("Экран суреті әр 3 секунд сайын жаңарып, тек жедел жадта сақталады. Сұраған кезде жергілікті vision моделі талдайды. Бұлтқа жіберілмейді, әрекеттер автоматты орындалмайды. Өшіргенше, келесі іске қосылғанда да жұмыс істейді. Панельдегі түсті нүктеден тоқтата аласыз.","Снимок обновляется каждые 3 секунды и хранится только в оперативной памяти. Локальная vision-модель анализирует его по вашему вопросу. Без отправки в облако и автоматических действий. Настройка действует и после перезапуска, пока вы её не выключите. Остановить можно через цветной индикатор на панели.","The screen refreshes every 3 seconds in memory only. A local vision model analyzes it when you ask. No cloud upload or automatic actions. This stays enabled after restarting until you turn it off. Use the colored panel indicator to stop.");wrapMode:Text.Wrap;color:win.ink;font.pixelSize:12;lineHeight:1.15 }
+        footer:Item { implicitHeight:47
+            RowLayout { anchors.right:parent.right;anchors.rightMargin:14;anchors.top:parent.top;spacing:7
+                ActionButton { iconOnly:false;symbol:"close";text:win.tr("cancel");onClicked:screenConsent.reject() }
+                ActionButton { iconOnly:false;symbol:"check";text:win.tr("allow");accent:win.sectionColor("screen_help");primary:true;onClicked:screenConsent.accept() }
+            }
+        }
+        onAccepted:win.act("screen_monitor_toggle",{enabled:true,consent:true})
     }
         RowLayout { id:sections;anchors.top:parent.top;anchors.left:parent.left;anchors.right:parent.right;height:32;spacing:5
             ActionButton { symbol:"settings";iconOnly:false;text:win.tr("general_short");primary:root.section==="general";onClicked:root.section="general" }
@@ -40,11 +62,22 @@ Item {
         RoundedCheck { visible:root.section==="general";id:history;text:win.tr("save_history");checked:root.initial.saveHistory }
         RoundedCheck { visible:root.section==="general";id:hoverOpen;text:win.tr("open_on_hover");checked:root.initial.openOnHover }
         RoundedCheck { visible:root.section==="general";id:motion; text:win.tr("reduce_motion"); checked:root.initial.reduceMotion }
+        Rectangle { visible:root.section==="general";Layout.fillWidth:true;implicitHeight:monitorBody.implicitHeight+24;radius:18;color:win.tint("#28c8b2",0.08);border.color:win.tint("#28c8b2",0.25)
+            ColumnLayout { id:monitorBody;anchors.fill:parent;anchors.margins:12;spacing:7
+                RowLayout { Layout.fillWidth:true
+                    Rectangle { width:7;height:7;radius:3.5;color:win.s.screenMonitor.enabled?(win.s.screenMonitor.error?"#ec6b73":"#28c8b2"):win.muted }
+                    Text { text:win.t("Экран контексті","Контекст экрана","Screen context");color:win.ink;font.pixelSize:13;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                    ActionButton { symbol:win.s.screenMonitor.enabled?"stop":"screen";text:win.s.screenMonitor.enabled?win.tr("stop"):win.t("Қосу","Включить","Enable");accent:"#28c8b2";tinted:true;onClicked:win.s.screenMonitor.enabled?win.act("screen_monitor_stop"):screenConsent.open() }
+                }
+                Text { text:win.t("Әр 3 секундта жаңарады · сұрақ қойғанда жергілікті талдау","Обновление раз в 3 секунды · локальный анализ по запросу","Refreshes every 3 seconds · local analysis when you ask");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
+            }
+        }
         RoundedCheck { visible:root.section==="advanced";id:clipboard; text:win.tr("enable_clipboard");checked:root.initial.clipboardEnabled }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true
             Text { text:win.tr("speech_language");color:win.ink;font.pixelSize:12 }
-            RoundedCombo { id:speechLanguage;property var codes:["auto","ui","kk","ru","en"];model:[win.tr("speech_language_auto"),win.tr("speech_language_ui"),"Қазақша","Русский","English"];currentIndex:Math.max(0,codes.indexOf(root.initial.speechLanguage));Layout.fillWidth:true }
+            RoundedCombo { id:speechLanguage;property var codes:["kk","ru","en"];model:["Қазақша","Русский","English"];currentIndex:Math.max(0,codes.indexOf(root.initial.speechLanguage));Layout.fillWidth:true }
         }
+        Text { visible:root.section==="voice";text:win.t("Тыңдау мен жауап тілі осы таңдауға бекітіледі. Өзгерткен соң сақтаңыз.","Распознавание и ответы закреплены за выбранным языком. После изменения нажмите «Сохранить».","Listening and replies use only this language. Save after changing it.");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCheck { visible:root.section==="voice";id:speech; text:win.tr("speak_answers");checked:win.s.speakAnswers }
         RowLayout { visible:root.section==="voice";Layout.fillWidth:true
             RoundedCombo { property var modes:["system","clone","natural"];model:[win.tr("voice_system"),win.tr("voice_cloned"),win.tr("voice_natural")];currentIndex:modes.indexOf(win.s.ttsVoice);enabled:!win.s.cloneBusy;onActivated:{if(currentIndex===2&&!win.s.naturalConsent){currentIndex=modes.indexOf(win.s.ttsVoice);onlineConsent.open()}else win.act("tts_voice",{mode:modes[currentIndex]})} Layout.fillWidth:true }

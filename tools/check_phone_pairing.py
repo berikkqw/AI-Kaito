@@ -17,6 +17,7 @@ class Phone(QObject):
     def __init__(self):
         super().__init__();self.value=dict(enabled=True,starting=False,error='',expires=200,
             url='https://192.168.1.10:12345/#synthetic',qr=qr_data('https://192.168.1.10:12345/#synthetic'),
+            address='https://192.168.1.10:12345',pairCode='482915',onlineCount=0,received=[],
             fingerprint=':'.join(['AB']*32),addresses=['192.168.1.10'],pending=[],devices=[])
     @Property('QVariantMap',notify=changed)
     def state(self):return self.value
@@ -26,6 +27,10 @@ class Phone(QObject):
     def stop(self):pass
     @Slot()
     def refreshPair(self):pass
+    @Slot()
+    def copyAddress(self):pass
+    @Slot(str)
+    def openReceived(self,identifier):pass
     @Slot(str)
     def revoke(self,identifier):pass
     @Slot(str,bool)
@@ -56,6 +61,9 @@ ApplicationWindow {
  readonly property color muted:B.darkTheme?"#aaa":"#666"
  readonly property color line:B.darkTheme?"#333":"#ddd"
  readonly property color hoverFill:B.darkTheme?"#272727":"#eee"
+ readonly property color accent:B.darkTheme?"#71D5D1":"#248784"
+ function sectionColor(section){return accent}
+ function tint(color,alpha){return Qt.rgba(color.r,color.g,color.b,alpha)}
  function tr(key){s.language;return B.text(key)}
  function symbolFor(text){return "link"}
  PhonePairing { anchors.fill:parent;anchors.margins:6 }
@@ -70,7 +78,7 @@ for dark in (True,False):
   for pending in (False,True):
    b.p.value['pending']=[dict(id='fake',kind='pair',name='Test phone',peer='192.168.1.11',code='482915')] if pending else []
    b.p.changed.emit();QTest.qWait(200)
-   window.grabWindow().save(str(out/f'{language}-{"dark" if dark else "light"}-{"approve" if pending else "qr"}.png'));count+=1
+   window.grabWindow().save(str(out/f'{language}-{"dark" if dark else "light"}-{"approve" if pending else "code"}.png'));count+=1
 assert not warnings,'\n'.join(warnings)
 (out/'report.json').write_text(json.dumps(dict(rendered=count,warnings=warnings,network_started=False)),encoding='utf-8')
 window.close();engine.deleteLater();app.processEvents();print(f'{count} phone views rendered without QML warnings; no server started')

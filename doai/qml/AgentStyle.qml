@@ -4,13 +4,26 @@ import QtQuick.Layouts
 ColumnLayout {
     id:root;objectName:"agentStylePage";spacing:7
     property string selectedId:""
-    property string selectedSkin:"orbit"
+    property string selectedSkin:"agent"
     property bool resetting:false
     property bool remoteAgent:false
     property string selectedEndpoint:""
     readonly property var storedStyles:win.s.agentPreferences||({})
+    readonly property var skinOptions:win.s.skinOptions||[{id:"agent",label:"Agent",primary:"#B7ADFF"},{id:"orbit",label:"Orbit",primary:"#B7ADFF"},{id:"cat",label:"Cat",primary:"#FFC98C"}]
+    readonly property var skinChoice:skinOptions.find(function(row){return row.id===selectedSkin})||skinOptions[0]
+    readonly property color skinAccent:skinChoice?skinChoice.primary:"#B7ADFF"
     onStoredStylesChanged:if(resetting&&!storedStyles[selectedId]){resetting=false;load(selectedId)}
     function say(kk,ru,en){return win.s.language==="kk"?kk:win.s.language==="ru"?ru:en}
+    function previewSkin(value){
+        if(value!=="agent")return value
+        var row=win.agentItems.find(function(item){return item.id===selectedId})||{}
+        var brand=row.brand||row.catalogId||row.id||""
+        if(["anthropic","claude_cli"].indexOf(brand)>=0)return "claude"
+        if(["codex","codex_cli","chatgpt"].indexOf(brand)>=0)return "openai"
+        if(["grok_web","xai"].indexOf(brand)>=0)return "grok"
+        if(["githubcopilot","copilot"].indexOf(brand)>=0)return "github"
+        return ["claude","grok","openai","gemini","github","mistral","deepseek","ollama"].indexOf(brand)>=0?brand:"orbit"
+    }
     function load(identifier){
         selectedId=identifier
         var style=(win.s.agentPreferences||{})[identifier]||{}
@@ -21,7 +34,7 @@ ColumnLayout {
         personality.text=style.personality||""
         voice.currentIndex=Math.max(0,voice.modes.indexOf(style.voice||"inherit"))
         gender.currentIndex=style.gender==="male"?1:0
-        selectedSkin=style.skin||(win.s.agentSkins||{})[identifier]||win.s.skin||"orbit"
+        selectedSkin=style.skin||(win.s.agentSkins||{})[identifier]||win.s.skinChoice||"agent"
     }
     Component.onCompleted:{var id=win.focusedAgentId||win.s.activeAgent;var ix=win.agentItems.findIndex(function(a){return a.id===id});agent.currentIndex=Math.max(0,ix);if(win.agentItems.length)load(win.agentItems[agent.currentIndex].id)}
     RowLayout { Layout.fillWidth:true
@@ -31,15 +44,23 @@ ColumnLayout {
     }
     ScrollView { id:scroll;objectName:"agentStyleScroll";Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
         ColumnLayout { width:scroll.availableWidth-5;spacing:9
-            RowLayout { Layout.fillWidth:true;spacing:10
-                Mascot { Layout.preferredWidth:58;Layout.preferredHeight:58;skin:root.selectedSkin;mood:"happy";animate:!win.s.reduceMotion }
-                Flow { Layout.fillWidth:true;spacing:3
-                    Repeater { model:["orbit","seed","ribbon","cat","ghost","moth","nova"]
-                        ActionButton { required property string modelData;width:43;height:42;text:modelData;primary:root.selectedSkin===modelData
-                            background:Rectangle { radius:14;color:win.raised;border.color:root.selectedSkin===modelData?win.ink:win.line;border.width:root.selectedSkin===modelData?1.5:1 }
-                            contentItem:Item { Mascot { anchors.centerIn:parent;width:29;height:29;skin:modelData;mood:"idle";animate:false } }
-                            onClicked:root.selectedSkin=modelData
+            Rectangle { Layout.fillWidth:true;Layout.preferredHeight:78;radius:20;color:Qt.rgba(root.skinAccent.r,root.skinAccent.g,root.skinAccent.b,0.08);border.color:Qt.rgba(root.skinAccent.r,root.skinAccent.g,root.skinAccent.b,0.24)
+                RowLayout { anchors.fill:parent;anchors.margins:10;spacing:12
+                    Mascot { Layout.preferredWidth:58;Layout.preferredHeight:58;skin:root.previewSkin(root.selectedSkin);mood:"happy";animate:!win.s.reduceMotion }
+                    ColumnLayout { Layout.fillWidth:true;spacing:4
+                        Text { text:root.skinChoice?root.skinChoice.label:"";color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold }
+                        Text { text:root.selectedSkin==="agent"?root.say("Фирмалық кейіпкер","Фирменный персонаж","Branded companion"):root.say("Курсорға қарайды · сөйлегенде қимылдайды","Следит за курсором · оживает с голосом","Follows your cursor · responds to voice");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
+                    }
+                }
+            }
+            Flow { Layout.fillWidth:true;spacing:5
+                Repeater { model:root.skinOptions
+                    ActionButton { id:skinButton;required property var modelData;property color tint:modelData.primary;width:46;height:45;text:modelData.label;primary:root.selectedSkin===modelData.id
+                        background:Rectangle { radius:15;color:skinButton.hovered?Qt.rgba(skinButton.tint.r,skinButton.tint.g,skinButton.tint.b,0.15):win.raised;border.color:root.selectedSkin===skinButton.modelData.id?skinButton.tint:win.line;border.width:root.selectedSkin===skinButton.modelData.id?1.6:1
+                            Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:130 } }
                         }
+                        contentItem:Item { Mascot { anchors.centerIn:parent;width:34;height:34;skin:root.previewSkin(skinButton.modelData.id);mood:skinButton.hovered?"happy":"idle";animate:skinButton.hovered&&!win.s.reduceMotion } }
+                        onClicked:root.selectedSkin=modelData.id
                     }
                 }
             }

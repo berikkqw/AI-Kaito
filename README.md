@@ -1,3 +1,19 @@
+# Do AI 0.29 — түсті интерфейс, жеке чаттар және экран контексті
+
+`dist/companion-029/DoAI/DoAI.exe` — негізгі нұсқа; жанындағы барлық файлдар қажет.
+
+- Қара/ақ негіз, жұмсақ қозғалыс, фирмалық түсті вектор логотиптер. Агент тізімінде атаулар tooltip ішінде, лимит агент карточкасында көрсетіледі. Белгісіз лимит пайызға айналдырылмайды; сайтты аша алу аккаунтқа кіргенді білдірмейді. Жасыл — тексерілген қолжетімділік, сары — белгісіз, қызыл — қате/лимит.
+- 10 жаңа жалпы скин, 8 бренд скині және агентке сай автоматты таңдау. Көзқарас, жыпылықтау, сөйлеу мен түрту реакциялары сақталған. Логотип тізімдегі агентті, скин негізгі кейіпкерді көрсетеді.
+- Жеке чаттар: әңгіме, оқу, жұмыс. Жаңа чат, жабу, архивтен қайта ашу және әр чаттың жеке мәтін жобасы. Тарихты сақтау қосулы болса, соңғы 50 чат сақталады (әр чатта 100 хабарлама/65 536 таңбаға дейін); өшік болса тек осы іске қосылғанда бар. Экран контексті мен жеке жергілікті жауаптар дискке сақталмайды. Бір чаттың мәтіні басқа чатқа қосылмайды. Қайта ашылған чаттың соңғы 12 қалыпты хабары сол чатқа жауап беретін агент контекстіне кіреді.
+- Дауыс тілі **Баптау → Дауыс** ішінде қолмен таңдалады: қазақша, орысша, English. Автоматты тіл ауыстыру жоқ. Алғашқы таңдау — қазақша. Өзгерткен соң сақтаңыз. Есім расталғанда қысқа жауап беріледі; сөйлемдегі терістеу мен күмәнді команда орындалмайды.
+- **Баптау → Жалпы → Экран контексті**: бастапқыда өшірулі. Рұқсаттан кейін соңғы сурет әр 3 секундта тек RAM ішінде жаңарады; «Экранда не болып жатыр?» дегенде орнатылған жергілікті vision моделі талдайды. Бұлтқа жіберілмейді, фондық AI талдауы немесе өздігінен әрекет ету жоқ. Бақылау кішкентай панельде де түсті нүктемен көрінеді, тоқтатылғанда сурет жойылады. Қосылған баптау келесі іске қосылуға сақталады. Қолмен экран түсіру бұрынғыдай бөлек растауды қолданады.
+- WhatsApp сақталған контакт аттарын алады; Instagram кіру қателерін ажыратып, 2FA кодын және қайта тексеруді ұсынады. Жеке Instagram байланысы бейресми: сервис растауын пайдаланушы өзі аяқтауы керек, нақты аккаунтқа кіру кепілденбейді.
+- **iPhone**: бір Wi-Fi желісінде телефон бөліміндегі HTTPS мекенжайын Safari-де ашып, 5 минуттық бір реттік кодты енгізіңіз; компьютерде жұптауды растаңыз. Safari беті ашық тұрғанда онлайн белгі көрінеді. Өзіңіз таңдаған фото/файлды ғана жібереді және компьютерде алдын ала қарайды. Телефонның барлық ішкі мазмұны ашылмайды. QR міндетті емес. Жергілікті сертификаттың SHA-256 ізін панельмен салыстырыңыз; firewall автоматты өзгертілмейді.
+
+Жаңарту аккаунттарды, жеке жадты және дауыс үлгісін сақтайды. Бұрынғы шығарылымдар туралы жазбалар төменде.
+
+---
+
 # Do AI 0.28 — шақыруға жауап және кідіріссіз команда кезегі
 
 `dist/companion-028/DoAI/DoAI.exe` — негізгі нұсқа.
@@ -299,7 +315,7 @@ Windows 10/11 үшін қалқымалы AI көмекші. Атауы мен `
 - **Planner:** title, details, priority, deadline, estimated minutes, status and project/category. Create, edit, complete, reopen and delete from the panel or AI tools. Tasks survive restarts in SQLite.
 - **Personal memory:** explicit facts that can be added and removed. Task/memory sharing with Anthropic is enabled following the project owner's explicit choice and can be disabled in Settings. Opting out clears the active provider context and removes personal-data tools from its tool list.
 - **Reminders:** standalone reminders and task-deadline notifications one hour before the deadline. The app checks every 30 seconds. It must be running, including in the tray; missed reminders are offered at the next launch. Windows notification settings may suppress the toast. Delivered status means handed to Windows, not proof the user read it.
-- **Local chat history:** optional, off by default, last 100 text exchanges. Attachments are not persisted in history. Clear chat removes saved history too. Saved chat history is not automatically sent back to Anthropic.
+- **Local chat history:** optional, off by default. Version 0.29 keeps independent bounded chat workspaces; see the current release notes above. Attachments/private screen turns are not persisted. Clearing the selected chat clears its saved turns. Reopening a chat restores its recent public text as context for that chat's selected agent.
 - **Voice input:** bundled multilingual Whisper Base on the CPU, with Kazakh, Russian and English language selection following the UI. Audio is held in memory and processed locally. It records up to 12 seconds and stops after a pause. Review the transcript and press Enter yourself. Recognition accuracy depends on language, microphone and background noise.
 - **Wake name:** optional local listening, disabled by default. Say the chosen assistant name at the start of a phrase. It opens the bar and puts the command in the input for review; it never executes a spoken command automatically. A microphone icon and tray tooltip indicate listening. Escape in the active app pauses listening; activating the bar resumes an enabled listener. CPU transcription introduces latency.
 - **Read aloud:** optional Windows text-to-speech. Available voices/languages depend on Windows. Kazakh speech synthesis is not guaranteed if no matching voice is installed.

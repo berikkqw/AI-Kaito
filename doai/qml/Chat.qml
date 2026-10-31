@@ -2,28 +2,76 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 Rectangle {
-    id:root;radius:22;color:win.raised;border.color:win.line
-    readonly property var selected:win.agentItems.find(function(a){return a.id===win.s.activeAgent})||({name:"Demo"})
-    ColumnLayout { anchors.fill:parent;anchors.margins:12;spacing:8
-        RowLayout { Layout.fillWidth:true
-            ActionButton { iconOnly:false;symbol:win.agentSymbol(root.selected);text:root.selected.name;onClicked:win.act("agents") }
-            Text { visible:win.s.agentStatus.length>0;text:win.s.agentStatus;color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
-            Item { Layout.fillWidth:true }
-            ActionButton { symbol:"camera";text:win.tr("tab_camera");onClicked:win.act("camera") }
-            ActionButton { symbol:"mic";text:win.tr("wake_by_name")+" · "+win.s.name;primary:win.s.wakeEnabled&&!win.s.wakePaused;onClicked:win.act("wake_toggle") }
-            ActionButton { symbol:"trash";text:win.tr("clear_chat");onClicked:win.act("clear_chat") }
+    id:root;radius:23;color:win.raised;border.color:win.tint(brand,0.24)
+    readonly property var selected:win.activeAgentRow
+    readonly property color brand:win.brandColor(selected)
+    readonly property var threads:win.s.chatThreads||[]
+    readonly property var archived:win.s.chatArchive||[]
+    readonly property string mode:win.s.chatMode||"general"
+    function modeLabel(value){return value==="study"?win.t("Оқу","Учёба","Study"):value==="work"?win.t("Жұмыс","Работа","Work"):win.t("Әңгіме","Разговор","Chat")}
+    Rectangle { x:1;y:1;width:parent.width-2;height:80;radius:22;gradient:Gradient { GradientStop { position:0;color:win.tint(root.brand,0.09) } GradientStop { position:1;color:"transparent" } } }
+    Popup { id:archiveMenu;objectName:"chatArchivePopup";x:root.width-width-10;y:43;width:Math.min(280,root.width-20);height:Math.min(190,Math.max(76,root.archived.length*35+42));padding:9;closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+        onVisibleChanged:win.dialogOpen=visible
+        background:Rectangle { radius:17;color:win.raised;border.color:win.tint(root.brand,0.35) }
+        contentItem:ColumnLayout { spacing:6
+            Text { text:win.t("Жабылған чаттар","Закрытые чаты","Closed chats");font.pixelSize:11;color:win.muted;Layout.fillWidth:true }
+            ListView { id:archiveList;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3;model:root.archived
+                delegate:ItemDelegate { required property var modelData;width:archiveList.width;height:32;leftPadding:7;rightPadding:7
+                    background:Rectangle { radius:10;color:parent.hovered?win.tint(root.brand,0.13):win.surface }
+                    contentItem:RowLayout { spacing:7
+                        Icon { name:modelData.mode==="study"?"study":modelData.mode==="work"?"work":"chat";color:win.muted;Layout.preferredWidth:15;Layout.preferredHeight:15 }
+                        Text { text:modelData.title||root.modeLabel(modelData.mode);textFormat:Text.PlainText;font.pixelSize:12;color:win.ink;Layout.fillWidth:true;elide:Text.ElideRight }
+                    }
+                    onClicked:{archiveMenu.close();win.act("chat_select",{id:modelData.id})}
+                }
+                Text { anchors.centerIn:parent;visible:!root.archived.length;text:win.t("Әзірге бос","Пока пусто","No closed chats");color:win.muted;font.pixelSize:12 }
+                ScrollBar.vertical:ScrollBar {}
+            }
         }
-        Text { visible:win.s.wakeEnabled;text:win.tr(win.s.wakePaused?"wake_paused_label":"wake_ready_label").replace("{name}",win.s.name);color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
+    }
+    ColumnLayout { anchors.fill:parent;anchors.margins:11;spacing:6
+        RowLayout { Layout.fillWidth:true;spacing:4
+            Button { implicitWidth:28;implicitHeight:28;padding:4;hoverEnabled:true;Accessible.name:root.selected.name||win.tr("agents");onClicked:win.act("agents")
+                background:Rectangle { radius:10;color:parent.hovered?win.tint(root.brand,0.15):"transparent" }
+                contentItem:BrandLogo { agent:root.selected }
+                CompactTip { visible:parent.hovered;text:root.selected.name||win.tr("agents") }
+            }
+            Rectangle { width:5;height:5;radius:3;color:win.statusColor(root.selected) }
+            Text { text:root.modeLabel(root.mode);color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
+            Repeater { model:[{id:"general",icon:"chat"},{id:"study",icon:"study"},{id:"work",icon:"work"}]
+                ActionButton { required property var modelData;width:27;height:27;symbol:modelData.icon;text:win.t("Жаңа чат","Новый чат","New chat")+" · "+root.modeLabel(modelData.id);accent:root.brand;primary:root.mode===modelData.id;enabled:!win.s.busy;onClicked:win.act("chat_new",{mode:modelData.id,agent:root.selected.id}) }
+            }
+            ActionButton { width:27;height:27;symbol:"action_history";text:win.t("Жабылған чаттар","Закрытые чаты","Closed chats");accent:root.brand;tinted:true;enabled:!win.s.busy;onClicked:archiveMenu.open() }
+            ActionButton { width:27;height:27;symbol:"camera";text:win.tr("tab_camera");onClicked:win.act("camera") }
+            ActionButton { width:27;height:27;symbol:"mic";text:win.tr("wake_by_name")+" · "+win.s.name;accent:root.brand;primary:win.s.wakeEnabled&&!win.s.wakePaused;onClicked:win.act("wake_toggle") }
+            ActionButton { width:27;height:27;symbol:"trash";text:win.tr("clear_chat");enabled:!win.s.busy;onClicked:win.act("clear_chat") }
+        }
+        Flickable { visible:root.threads.length>0;Layout.fillWidth:true;Layout.preferredHeight:25;contentWidth:threadRow.width;contentHeight:height;clip:true;flickableDirection:Flickable.HorizontalFlick;boundsBehavior:Flickable.StopAtBounds
+            Row { id:threadRow;spacing:5
+                Repeater { model:root.threads
+                    Rectangle { required property var modelData;readonly property bool current:modelData.id===win.s.currentChat;width:Math.min(153,Math.max(84,threadName.implicitWidth+38));height:25;radius:12;color:current?win.tint(root.brand,0.16):win.surface;border.color:current?win.tint(root.brand,0.25):"transparent"
+                        Text { id:threadName;x:10;anchors.verticalCenter:parent.verticalCenter;width:parent.width-34;text:modelData.title||root.modeLabel(modelData.mode);textFormat:Text.PlainText;elide:Text.ElideRight;color:parent.current?win.ink:win.muted;font.pixelSize:11 }
+                        MouseArea { anchors.fill:parent;anchors.rightMargin:23;cursorShape:Qt.PointingHandCursor;enabled:!win.s.busy;onClicked:win.act("chat_select",{id:modelData.id}) }
+                        ActionButton { anchors.right:parent.right;anchors.rightMargin:2;anchors.verticalCenter:parent.verticalCenter;width:21;height:21;symbol:"close";text:win.t("Чатты жабу","Закрыть чат","Close chat");enabled:!win.s.busy;onClicked:win.act("chat_close",{id:modelData.id}) }
+                    }
+                }
+            }
+        }
+        Text { visible:!!win.s.agentStatus;text:win.s.agentStatus||"";color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
+        RowLayout { visible:!!win.s.chatHistoryError;Layout.fillWidth:true
+            Text { text:win.t("Чат сақталмады. Дисктегі бос орын мен жазу рұқсатын тексеріңіз.","Чат не сохранён. Проверьте место на диске и доступ к записи.","Chat wasn't saved. Check disk space and write access.");color:"#ec6b73";font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
+            ActionButton { symbol:"refresh";text:win.t("Қайталау","Повторить","Retry");accent:"#ec6b73";tinted:true;onClicked:win.act("chat_history_retry") }
+        }
         Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:20
-            Column { anchors.centerIn:parent;visible:chat.count===0;spacing:10
-                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:55;height:55;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+            Column { anchors.centerIn:parent;visible:chat.count===0&&!win.s.chatHistoryError;spacing:7
+                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:48;height:48;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
                     TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
                 }
-                Text { text:win.tr("chat_greeting");color:win.muted;font.pixelSize:12 }
+                Text { text:root.mode==="study"?win.t("Бірге түсініп алайық","Разберёмся вместе","Let’s figure it out together"):root.mode==="work"?win.t("Бірге іске кірісейік","Приступим к делу","Let’s get to work"):win.tr("chat_greeting");color:win.muted;font.pixelSize:12 }
             }
-            ListView { id:chat;anchors.fill:parent;clip:true;spacing:8;model:B.chatModel;onCountChanged:positionViewAtEnd()
+            ListView { id:chat;anchors.fill:parent;clip:true;spacing:7;model:B.chatModel;onCountChanged:Qt.callLater(function(){chat.positionViewAtEnd()});onHeightChanged:Qt.callLater(function(){chat.positionViewAtEnd()})
                 delegate:Item { required property var modelData;width:chat.width-6;height:bubble.height
-                    Rectangle { id:bubble;readonly property bool mine:modelData.role==="user";x:mine?parent.width-width:0;width:Math.min(parent.width*(mine?0.88:0.96),Math.max(42,message.implicitWidth+24));height:message.implicitHeight+18;radius:16;color:mine?win.hoverFill:win.surface
+                    Rectangle { id:bubble;readonly property bool mine:modelData.role==="user";x:mine?parent.width-width:0;width:Math.min(parent.width*(mine?0.88:0.96),Math.max(42,message.implicitWidth+24));height:message.implicitHeight+18;radius:16;color:mine?win.tint(root.brand,0.16):win.surface;border.color:mine?win.tint(root.brand,0.17):"transparent"
                         Text { id:message;x:12;y:9;width:Math.min(implicitWidth,bubble.parent.width*(bubble.mine?0.88:0.96)-24);text:modelData.text||"…";textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;lineHeight:1.16;wrapMode:Text.Wrap }
                     }
                 }
@@ -31,10 +79,10 @@ Rectangle {
             }
         }
         RowLayout { visible:win.s.attachments.length>0;Layout.fillWidth:true
-            Text { text:win.s.attachments.join(" · ");color:win.muted;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { text:win.s.attachments.join(" · ");color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
             ActionButton { width:22;height:22;symbol:"close";text:win.tr("cancel");onClicked:win.act("remove_attachments") }
         }
-        Rectangle { Layout.fillWidth:true;implicitHeight:Math.max(40,Math.min(72,editor.contentHeight+16));radius:20;color:win.surface;border.color:editor.activeFocus?win.muted:win.line;border.width:1
+        Rectangle { Layout.fillWidth:true;implicitHeight:Math.max(40,Math.min(72,editor.contentHeight+16));radius:19;color:win.surface;border.color:editor.activeFocus?win.tint(root.brand,0.65):win.line;border.width:1
             Behavior on border.color { ColorAnimation { duration:win.s.reduceMotion?0:140 } }
             RowLayout { anchors.fill:parent;anchors.margins:5;spacing:3
                 ActionButton { width:26;height:26;symbol:"paperclip";text:win.tr("attach");onClicked:files.open() }
@@ -44,7 +92,7 @@ Rectangle {
                     Keys.onReturnPressed:function(event){if(event.modifiers&Qt.ShiftModifier){if(lineCount<3)insert(cursorPosition,"\n")}else win.sendDraft();event.accepted=true}
                 }
                 ActionButton { width:26;height:26;symbol:"mic";text:win.tr("voice_short");onClicked:win.act("voice") }
-                ActionButton { width:30;height:30;symbol:"send";text:win.tr("send");primary:true;enabled:win.draftText.trim().length>0&&!win.s.busy;onClicked:win.sendDraft() }
+                ActionButton { width:30;height:30;symbol:"send";text:win.tr("send");accent:root.brand;primary:true;enabled:win.draftText.trim().length>0&&!win.s.busy;onClicked:win.sendDraft() }
             }
         }
     }

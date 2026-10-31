@@ -77,6 +77,7 @@ def test_unavailable_agent_hands_off_and_keeps_tool_approvals(bridge):
         work,done=jobs.pop(0)[:2];done(work())
     assert b.config.active_agent=='ollama' and b.messages[-1]['text']=='Ready locally'
     assert 'type_text' in alternative.tools and not b.agent_limits.get('claude_cli')
+    assert b.agent_connections['ollama']=='ready'
 
 def test_no_replay_after_tool_dispatch_then_agent_failure(bridge):
     b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.config.auto_fallback=True
@@ -96,3 +97,14 @@ def test_no_available_agent_reports_failure_instead_of_success(bridge):
     with patch('doai.services.agent_router.candidates',return_value=[]):
         work,done=jobs.pop(0)[:2];done(work())
     assert b.messages[-1]['text']==b.text('agents_unavailable')
+    assert b.agent_connections[b.config.active_agent or b.config.provider]=='offline'
+
+
+def test_login_exception_without_error_attribute_never_turns_dot_green(bridge):
+    from types import SimpleNamespace
+    b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.config.auto_fallback=False;b.config.active_agent='claude_cli'
+    b.provider=SimpleNamespace(history=[],supports_stream=False,reply=Mock(side_effect=ValueError('agent_login_required')))
+    b.send('Explain the assignment')
+    work,done=jobs.pop(0)[:2];done(work())
+    assert b.agent_connections['claude_cli']=='offline'
+    assert next(r for r in b.agent_cards() if r['id']=='claude_cli')['status']=='offline'

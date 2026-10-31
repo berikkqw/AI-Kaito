@@ -23,7 +23,8 @@ class Config:
     name: str = ""
     personality: str = ""
     language: str = field(default_factory=system_language)
-    speech_language: str = 'auto'
+    speech_language: str = 'kk'
+    screen_monitor_enabled: bool = False
     theme: str = "light"
     avatar: str = "smile"
     avatar_color: str = "#FFFFFF"
@@ -66,7 +67,7 @@ class Config:
     last_recap: str = ''
     release_manifest_url: str = ''
     release_public_key: str = ''
-    mascot_skin: str = 'orbit'
+    mascot_skin: str = 'agent'
     agent_skins: dict = field(default_factory=dict)
     dock_tabs: list = field(default_factory=lambda:['chat','agents','music','timer','mail'])
     messenger_services: list = field(default_factory=list)
@@ -107,7 +108,7 @@ def load_config(path: Path | None = None) -> Config:
         if not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}', defaults.local_vision_model):
             defaults.local_vision_model = 'qwen3.5:2b'
         defaults.language = defaults.language if defaults.language in {"en", "ru", "kk"} else system_language()
-        defaults.speech_language = defaults.speech_language if defaults.speech_language in {'auto','ui','kk','ru','en'} else 'auto'
+        defaults.speech_language = defaults.speech_language if defaults.speech_language in {'kk','ru','en'} else 'kk'
         defaults.theme = defaults.theme if defaults.theme in {"light", "dark", "system"} else "light"
         defaults.avatar = defaults.avatar if defaults.avatar in {"smile", "circle", "spark"} else "smile"
         defaults.island_theme=defaults.island_theme if defaults.island_theme in {'dark','light','system'} else 'dark'
@@ -119,8 +120,9 @@ def load_config(path: Path | None = None) -> Config:
         from .services.agent_catalog import CATALOG
         valid_catalog={r[0] for r in CATALOG}
         defaults.catalog_agents=list(dict.fromkeys(v for v in defaults.catalog_agents if isinstance(v,str) and v in valid_catalog))
-        defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in ('orbit','seed','ribbon','cat','ghost','moth','nova') else 'orbit'
-        defaults.agent_skins={k:v for k,v in defaults.agent_skins.items() if isinstance(k,str) and v in ('orbit','seed','ribbon','cat','ghost','moth','nova')} if isinstance(defaults.agent_skins,dict) else {}
+        from .services.skin_catalog import VALID_SKINS
+        defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in VALID_SKINS else 'agent'
+        defaults.agent_skins={k:v for k,v in defaults.agent_skins.items() if isinstance(k,str) and v in VALID_SKINS} if isinstance(defaults.agent_skins,dict) else {}
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
             defaults.avatar_color = "#FFFFFF"
         defaults.allowed_tools = [v for v in defaults.allowed_tools if isinstance(v, str)]

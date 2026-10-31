@@ -62,12 +62,14 @@ def smoke_test():
     from .speech_acceleration import device
     path=os.environ.get('DOAI_ASR_TEST_AUDIO','')
     if not Path(path).is_file():return 2
-    cancelled=Event();local_voice.prepare('auto',cancelled)
+    language=os.environ.get('DOAI_ASR_TEST_LANGUAGE','kk')
+    if language not in ('kk','ru','en'):return 2
+    cancelled=Event();local_voice.prepare(language,cancelled)
     audio=local_voice.decode_local_audio(Path(path),cancelled)
     heard=[];started=time.perf_counter()
-    text=local_voice.decode_wake_audio(audio,'auto',cancelled,'Kaito',recognition_hint('Kaito'),lambda:heard.append(time.perf_counter()-started))
+    text=local_voice.decode_wake_audio(audio,language,cancelled,'Kaito',recognition_hint('Kaito'),lambda:heard.append(time.perf_counter()-started))
     command=wake_phrase(text,'Kaito');parsed=parse_command(command) if command is not None else None
-    result=dict(device=device(),text=str(text),seconds=round(time.perf_counter()-started,3),wake_seconds=heard,command=parsed.__dict__ if parsed else None,sensors=False)
+    result=dict(device=device(),language=language,text=str(text),seconds=round(time.perf_counter()-started,3),wake_seconds=heard,command=parsed.__dict__ if parsed else None,sensors=False)
     (data_dir()/'wake-smoke.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
     return 0
 
@@ -123,13 +125,9 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         if cancelled.is_set():return ''
         if auto_stop and not endpoint.heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
-        text=local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None,speech_segment=auto_stop)
-        from . import kazakh_asr
-        if not text and auto_stop and language=='kk' and not kazakh_asr.available() and not cancelled.is_set():
-            from .voice_commands import parse_command
-            alternate=local_voice.transcribe(audio,'ru',cancelled,hint=recognition_hint(),speech_segment=True)
-            if parse_command(alternate) is not None:return alternate
-        return text
+        # Manual speech stays in the selected language even when no words are
+        # recognized. English command vocabulary can distort short Kazakh audio.
+        return local_voice.transcribe(audio,language,cancelled,speech_segment=auto_stop,fast=auto_stop and language in ('kk','ru','en'))
     finally:
         if writer:writer.close()
         if path:path.unlink(missing_ok=True)

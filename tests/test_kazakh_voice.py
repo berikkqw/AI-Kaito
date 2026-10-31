@@ -9,7 +9,7 @@ def test_speech_language_survives_interface_changes(tmp_path):
     cfg=load_config(path)
     assert cfg.language=='ru' and cfg.speech_language=='kk'
     cfg.speech_language='bad';save_config(cfg,path)
-    assert load_config(path).speech_language=='auto'
+    assert load_config(path).speech_language=='kk'
 
 
 def test_kazakh_capture_and_ack_do_not_follow_russian_ui(qt_app):

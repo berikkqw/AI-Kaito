@@ -75,6 +75,7 @@ class PhoneCore:
         self.notify, self.now = notify, now
         self.closed = False
         self.pair_token = secrets.token_urlsafe(32)
+        self.pair_code = f'{secrets.randbelow(1000000):06d}'
         self.pair_deadline = now() + PAIR_SECONDS
         self.requests = {}
         self.sessions = {}
@@ -115,12 +116,15 @@ class PhoneCore:
                 if not self.attempts[key] or self.attempts[key][-1] < now - 60:
                     del self.attempts[key]
 
-    def pair(self, token, name, peer):
+    def pair(self, token, name, peer, platform='phone'):
         with self.lock:
             self._expire(); self._rate(peer)
             if self.closed or not self.pair_token or self.now() >= self.pair_deadline:
                 raise PhoneError('pair_expired', 403)
-            if not isinstance(token, str) or not secrets.compare_digest(token, self.pair_token):
+            manual=isinstance(token,str) and bool(re.fullmatch(r'\d{6}',token))
+            if manual:self._rate('manual-pair-global')
+            expected=self.pair_code if manual else self.pair_token
+            if not isinstance(token, str) or not expected or not secrets.compare_digest(token, expected):
                 raise PhoneError('pair_invalid', 403)
             if len(self.sessions) >= 4:
                 raise PhoneError('device_limit', 409)
@@ -128,10 +132,12 @@ class PhoneCore:
                 raise PhoneError('queue_full',409)
             name = clean_name(name)[:64]
             self.pair_token = ''  # One use, even if the desktop subsequently declines.
+            self.pair_code = ''
             identifier = secrets.token_hex(16)
             poll = secrets.token_urlsafe(32)
             code = f'{secrets.randbelow(1000000):06d}'
             self.requests[identifier] = dict(id=identifier, kind='pair', name=name, peer=peer,
+                platform=platform if platform in ('iphone','ipad','android') else 'phone',
                 code=code, status='pending', expires=self.now()+REQUEST_SECONDS)
             self.poll_tokens[poll] = identifier
             self.notify()
@@ -210,6 +216,7 @@ class PhoneCore:
                     row['status']='declined';self.notify();return None
                 session_id = secrets.token_urlsafe(32)
                 self.sessions[session_id] = dict(id=secrets.token_hex(12), name=row['name'], peer=row['peer'],
+                    platform=row.get('platform','phone'),last_seen=self.now(),
                     csrf=secrets.token_urlsafe(32), expires=self.now()+SESSION_SECONDS)
                 row.update(status='approved', session=session_id)
                 self.notify(); return None
@@ -237,6 +244,7 @@ class PhoneCore:
     def status(self, cookie):
         with self.lock:
             session = self.authenticate(cookie)
+            session['last_seen']=self.now()
             rows = [dict(id=row['id'], kind=row['kind'], status=row['status'], result=row.get('result',''))
                     for row in self.requests.values() if row.get('session') == cookie and row['kind'] != 'pair']
             return dict(connected=True, name=session['name'], csrf=session['csrf'], requests=rows[-20:])
@@ -256,6 +264,7 @@ class PhoneCore:
             for row in self.requests.values():
                 if row['kind']=='pair' and row['status']=='pending':row['status']='expired'
             self.pair_token=secrets.token_urlsafe(32);self.pair_deadline=self.now()+PAIR_SECONDS
+            self.pair_code=f'{secrets.randbelow(1000000):06d}'
             self.notify()
 
     def snapshot(self):
@@ -263,12 +272,16 @@ class PhoneCore:
             self._expire()
             pending = [{key:value for key,value in row.items() if key in ('id','kind','name','peer','code','device','text','size')}
                        for row in self.requests.values() if row['status'] == 'pending']
-            devices = [{key:row[key] for key in ('id','name','peer')} for row in self.sessions.values()]
-            return dict(pending=pending, devices=devices, expires=max(0, int(self.pair_deadline-self.now())) if self.pair_token else 0)
+            devices = [dict(**{key:row[key] for key in ('id','name','peer')},platform=row.get('platform','phone'),
+                            online=self.now()-row.get('last_seen',0)<12,
+                            lastSeen=max(0,int(self.now()-row.get('last_seen',0)))) for row in self.sessions.values()]
+            expires=max(0, int(self.pair_deadline-self.now())) if self.pair_token else 0
+            return dict(pending=pending, devices=devices, expires=expires,
+                        pairCode=self.pair_code if expires else '',onlineCount=sum(row['online'] for row in devices))
 
     def close(self):
         with self.lock:
-            self.closed=True;self.pair_token='';self.sessions.clear();self.requests.clear();self.poll_tokens.clear();self.attempts.clear()
+            self.closed=True;self.pair_token='';self.pair_code='';self.sessions.clear();self.requests.clear();self.poll_tokens.clear();self.attempts.clear()
 
 
 def save_received_file(directory, request):
@@ -385,7 +398,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
             payload=json.loads(self.rfile.read(length))
             if not isinstance(payload,dict):raise PhoneError('invalid_request')
             core=self.server.core
-            if self.path=='/pair':result=core.pair(payload.get('token'),payload.get('name'),self.client_address[0]);cookie=''
+            if self.path=='/pair':result=core.pair(payload.get('token'),payload.get('name'),self.client_address[0],payload.get('platform','phone'));cookie=''
             elif self.path=='/pair-status':result,cookie=core.pair_result(payload.get('poll'))
             elif self.path=='/request':result=core.submit(self._cookie(),self.headers.get('X-DoAI-CSRF'),payload);cookie=''
             else:raise PhoneError('not_found',404)
@@ -402,13 +415,29 @@ class PhonePairing(QObject):
         super().__init__(parent)
         self.core=None;self.server=None;self.generation=0;self.starting=False;self.error=''
         self.url='';self.qr='';self.fingerprint='';self.addresses=[];self._shown=set()
+        self.received=[]
         self._updated.connect(self._refresh);self._ready.connect(self._started);self._failed.connect(self._start_failed);self._file_ready.connect(self._received_file)
         self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self._refresh)
     @Property('QVariantMap',notify=changed)
     def state(self):
-        snapshot=self.core.snapshot() if self.core else dict(pending=[],devices=[],expires=0)
+        snapshot=self.core.snapshot() if self.core else dict(pending=[],devices=[],expires=0,pairCode='',onlineCount=0)
         return dict(enabled=self.core is not None,starting=self.starting,url=self.url,qr=self.qr,
+                    address=self.server.origin if self.server else '',received=list(self.received),
                     fingerprint=self.fingerprint,addresses=self.addresses,error=self.error,**snapshot)
+    @Slot()
+    def copyAddress(self):
+        if self.server:
+            from PySide6.QtWidgets import QApplication
+            QApplication.clipboard().setText(self.server.origin)
+    @Slot(str)
+    def openReceived(self,identifier):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        row=next((item for item in self.received if item['id']==identifier),None)
+        if not row:return
+        path=Path(row['path']).resolve()
+        if path.parent==(data_dir()/'phone-inbox').resolve() and path.is_file() and path.suffix.lower() in SAFE_EXTENSIONS:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
     @Slot(str)
     def start(self,address=''):
         self.stop();self.starting=True;self.error='';self.generation+=1;generation=self.generation
@@ -448,7 +477,7 @@ class PhonePairing(QObject):
         self.generation+=1;self.timer.stop();self.starting=False
         if self.core:self.core.close()
         if self.server:threading.Thread(target=self._close_server,args=(self.server,),daemon=True).start()
-        self.core=None;self.server=None;self.url='';self.qr='';self.fingerprint='';self._shown.clear();self.changed.emit()
+        self.core=None;self.server=None;self.url='';self.qr='';self.fingerprint='';self.received=[];self._shown.clear();self.changed.emit()
     @Slot()
     def refreshPair(self):
         if self.core and self.server:
@@ -468,12 +497,20 @@ class PhonePairing(QObject):
                 if not core.current(identifier):return
                 path=save_received_file(directory,request)
                 value=dict(id=identifier,kind='file',name=request['name'],size=request['size'],path=path)
+                value['preview']=''
+                if Path(path).suffix.lower() in ('.png','.jpg','.jpeg','.webp'):
+                    from PySide6.QtCore import QUrl
+                    from PySide6.QtGui import QImageReader
+                    dimensions=QImageReader(path).size()
+                    if dimensions.isValid() and 0<dimensions.width()*dimensions.height()<=25_000_000:
+                        value['preview']=QUrl.fromLocalFile(path).toString()
                 self._file_ready.emit(generation,value)
             except Exception:core.complete(identifier,False,'File could not be saved.')
         threading.Thread(target=write,daemon=True,name='DoAI approved phone file').start()
     @Slot(int,object)
     def _received_file(self,generation,value):
-        if generation==self.generation and self.is_current(value['id']):self.approved.emit(value)
+        if generation==self.generation and self.is_current(value['id']):
+            self.received=(self.received+[value])[-10:];self.changed.emit();self.approved.emit(value)
     def is_current(self,identifier):return bool(self.core and self.core.current(identifier))
     def complete(self,identifier,ok,text):
         if self.core:self.core.complete(identifier,ok,text)
@@ -486,23 +523,31 @@ class PhonePairing(QObject):
         self.changed.emit()
 
 
-PHONE_HTML='''<!doctype html><html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaito · Phone</title><link rel="stylesheet" href="/app.css"><body><main><header><span class="face">◕</span><h1>Kaito</h1><select id="language" aria-label="Language"><option value="kk">Қазақша</option><option value="ru">Русский</option><option value="en">English</option></select></header><p id="status" role="status"></p><section id="pair"><input id="name" maxlength="64" placeholder="Phone"><button id="connect"></button><strong id="code"></strong></section><section id="controls" hidden><label id="textLabel" for="text"></label><textarea id="text" maxlength="2000" rows="5"></textarea><div class="row"><button id="sendText"></button><button id="sendCommand"></button></div><label class="file"><span id="fileLabel"></span><input id="file" type="file"></label><button id="sendFile"></button><small id="hint"></small><ul id="requests"></ul></section></main><script src="/app.js"></script></body></html>'''
-PHONE_CSS='''*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font:16px system-ui,sans-serif}main{max-width:520px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;gap:12px}h1{font-size:24px;flex:1}.face{font-size:36px}input,textarea,select,button{font:inherit;border:1px solid #393939;border-radius:18px;background:#161616;color:#fff;padding:13px;width:100%}select{width:auto;max-width:130px;font-size:13px}textarea{resize:vertical;margin:9px 0}button{background:#fff;color:#000;font-weight:600;cursor:pointer;margin:10px 0}button:disabled{opacity:.45}section{margin-top:24px}.row{display:flex;gap:10px}.row button{flex:1}.file{display:block;border:1px solid #333;border-radius:18px;padding:14px;margin-top:20px}.file input{border:0;padding:10px 0}#code{display:block;font-size:38px;letter-spacing:6px;text-align:center;margin:24px}small{display:block;color:#aaa;line-height:1.6}#status{line-height:1.6;color:#ccc}ul{list-style:none;padding:0}li{background:#151515;border-radius:16px;padding:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none!important}'''
-PHONE_JS='''"use strict";
+PHONE_HTML='''<!doctype html><html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaito · Phone</title><link rel="stylesheet" href="/app.css"><body><main>
+<header><span class="face"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="3" width="16" height="26" rx="5"/><path d="M13 7h6M14 25h4"/></svg></span><h1>Kaito <small>Phone link</small></h1><select id="language" aria-label="Language"><option value="kk">Қазақша</option><option value="ru">Русский</option><option value="en">English</option></select></header>
+<p id="status" role="status"></p><section id="pair"><input id="name" maxlength="64" placeholder="Phone" aria-label="Device name"><input id="pairCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="Pairing code"><button id="connect"></button><strong id="code"></strong></section>
+<section id="controls" hidden><label id="textLabel" for="text"></label><textarea id="text" maxlength="2000" rows="4"></textarea><div class="row"><button id="sendText"></button><button id="sendCommand" class="secondary"></button></div><label class="file"><span id="fileLabel"></span><input id="file" type="file"></label><button id="sendFile"></button><small id="hint"></small><ul id="requests"></ul></section></main><script src="/app.js"></script></body></html>'''
+PHONE_CSS='''*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font:16px system-ui,sans-serif}main{max-width:520px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;gap:12px}h1{font-size:23px;flex:1;line-height:1.25}h1 small{font-size:12px;font-weight:400;color:#75baff}.face{width:50px;height:50px;display:grid;place-items:center;border-radius:18px;background:linear-gradient(145deg,#19364e,#0b1522);border:1px solid #244361}.face svg{width:34px;fill:none;stroke:#a5d7ff;stroke-width:1.8;stroke-linecap:round}input,textarea,select,button{font:inherit;border:1px solid #303a43;border-radius:16px;background:#10151a;color:#fff;padding:13px;width:100%}input:focus,textarea:focus,select:focus{outline:2px solid #75baff;outline-offset:2px}select{width:auto;max-width:115px;font-size:13px}textarea{resize:vertical;margin:9px 0}button{background:#b8ddff;border-color:transparent;color:#071827;font-weight:600;cursor:pointer;margin:10px 0;transition:background .15s,transform .15s}button:active{transform:scale(.98)}button.secondary{background:#142737;color:#c1e2ff;border-color:#27445c}button:disabled{opacity:.45}section{margin-top:24px}.row{display:flex;gap:10px}.row button{flex:1}.file{display:block;border:1px solid #263641;border-radius:18px;padding:14px;margin-top:20px}.file input{border:0;padding:10px 0}#pairCode{margin-top:12px;text-align:center;letter-spacing:6px;font-size:25px}#code{display:block;font-size:34px;letter-spacing:6px;text-align:center;margin:20px;color:#b8ddff}#code:empty{display:none}small{display:block;color:#9badbb;line-height:1.6}#status{line-height:1.6;color:#a9bbca}ul{list-style:none;padding:0}li{background:#10181e;border-radius:16px;padding:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){button{transition:none}}'''
+PHONE_JS=r'''"use strict";
 const $=id=>document.getElementById(id);let language="kk",csrf="",poll="",connected=false;
 let token=location.hash.slice(1);history.replaceState(null,"","/");
+const platform=/iPhone/i.test(navigator.userAgent)?"iphone":/iPad/i.test(navigator.userAgent)?"ipad":/Android/i.test(navigator.userAgent)?"android":"phone";
+$("name").value=platform==="iphone"?"iPhone":platform==="ipad"?"iPad":"Phone";$("pairCode").hidden=!!token;
 const words={kk:{connect:"Қосылу",ready:"QR арқылы қосылыңыз. Компьютерде рұқсат беріңіз.",waiting:"Кодты компьютердегі кодпен салыстырып, қосылуды растаңыз.",connected:"Телефон қосылды.",text:"Мәтін немесе бұйрық",sendText:"Мәтін жіберу",sendCommand:"Бұйрық жіберу",file:"Файл · 5 МБ дейін",sendFile:"Файл жіберу",hint:"Әр жіберілім компьютерде бөлек расталады. Файлдар өздігінен ашылмайды.",pending:"Растауды күтуде",processing:"Орындалуда",done:"Дайын",failed:"Орындалмады",declined:"Қабылданбады",expired:"Мерзімі өтті",error:"Қосылмады. Компьютерде жаңа QR ашыңыз.",large:"Файл 5 МБ-тан аспауы керек.",empty:"Мәтінді немесе файлды таңдаңыз."},ru:{connect:"Подключить",ready:"Откройте QR и разрешите подключение на компьютере.",waiting:"Сравните код с компьютером и подтвердите подключение.",connected:"Телефон подключён.",text:"Текст или команда",sendText:"Отправить текст",sendCommand:"Отправить команду",file:"Файл · до 5 МБ",sendFile:"Отправить файл",hint:"Каждая отправка подтверждается на компьютере. Файлы не открываются автоматически.",pending:"Ожидает подтверждения",processing:"Выполняется",done:"Готово",failed:"Не выполнено",declined:"Отклонено",expired:"Истёк срок",error:"Нет соединения. Откройте новый QR на компьютере.",large:"Файл должен быть не больше 5 МБ.",empty:"Введите текст или выберите файл."},en:{connect:"Connect",ready:"Open the QR and approve pairing on your computer.",waiting:"Compare this code with your computer and approve pairing.",connected:"Phone connected.",text:"Text or command",sendText:"Send text",sendCommand:"Send command",file:"File · up to 5 MB",sendFile:"Send file",hint:"Each transfer requires approval on your computer. Files never open automatically.",pending:"Awaiting approval",processing:"Processing",done:"Done",failed:"Failed",declined:"Declined",expired:"Expired",error:"Disconnected. Open a new QR on your computer.",large:"Choose a file no larger than 5 MB.",empty:"Enter text or choose a file."}};
+const pairingWords={kk:{ready:"Компьютердегі 6 таңбалы кодты енгізіп, қосылуды компьютерде растаңыз.",code:"6 таңбалы код",error:"Байланысты тексеріңіз. Қажет болса, компьютерде жаңа қосылу кодын алыңыз.",pair_invalid:"Код сәйкес емес. Компьютердегі 6 цифрды тексеріңіз.",pair_expired:"Кодтың мерзімі өтті. Компьютерде жаңа код алыңыз.",slow_down:"Бір минуттан кейін қайта көріңіз.",hint:"Фото, скриншот немесе файлды өзіңіз таңдаңыз. Әр жіберілім компьютерде расталады. Байланыс белгісі осы бет ашық кезде жанады."},ru:{ready:"Введите 6 цифр с компьютера и подтвердите подключение на нём.",code:"Код из 6 цифр",error:"Проверьте связь. При необходимости получите новый код подключения на компьютере.",pair_invalid:"Код не совпал. Проверьте 6 цифр на компьютере.",pair_expired:"Код истёк. Получите новый код на компьютере.",slow_down:"Повторите через минуту.",hint:"Выберите фото, скриншот или файл. Каждая передача подтверждается на компьютере. Индикатор связи активен, пока эта страница открыта."},en:{ready:"Enter the six-digit code shown on your computer, then approve pairing there.",code:"Six-digit code",error:"Check the connection. Get a new pairing code on your computer if needed.",pair_invalid:"The code does not match. Check the six digits on your computer.",pair_expired:"The code expired. Get a new one on your computer.",slow_down:"Try again in one minute.",hint:"Choose a photo, screenshot or file to share. Approve each transfer on your computer. The connection indicator stays active while this page is open."}};
+for(const key of Object.keys(words))Object.assign(words[key],pairingWords[key]);
 function t(k){return words[language][k]||k}function message(key){$("status").textContent=t(key)}
-function translate(){for(const id of ["connect","sendText","sendCommand","sendFile"])$(id).textContent=t(id);$("textLabel").textContent=t("text");$("fileLabel").textContent=t("file");$("hint").textContent=t("hint");message(connected?"connected":poll?"waiting":"ready")}
+function translate(){document.documentElement.lang=language;for(const id of ["connect","sendText","sendCommand","sendFile"])$(id).textContent=t(id);$("pairCode").placeholder=t("code");$("textLabel").textContent=t("text");$("fileLabel").textContent=t("file");$("hint").textContent=t("hint");message(connected?"connected":poll?"waiting":"ready")}
 $("language").onchange=()=>{language=$("language").value;translate()};translate();
 async function api(path,payload){let options={credentials:"same-origin",cache:"no-store"};if(payload){options.method="POST";options.headers={"Content-Type":"application/json","X-DoAI-CSRF":csrf};options.body=JSON.stringify(payload)}let response=await fetch(path,options);let body=await response.json();if(!response.ok)throw new Error(body.error||"request_failed");return body}
 function joined(){connected=true;$("pair").hidden=true;$("controls").hidden=false;message("connected")}
-$("connect").onclick=async()=>{try{const r=await api("/pair",{token,name:$("name").value.trim()||"Phone"});token="";poll=r.poll;$("code").textContent=r.code;$("connect").disabled=true;message("waiting")}catch(e){message("error")}};
+$("connect").onclick=async()=>{const key=token||$("pairCode").value.trim();if(!token&&!/^\d{6}$/.test(key))return message("pair_invalid");$("connect").disabled=true;try{const r=await api("/pair",{token:key,name:$("name").value.trim()||"Phone",platform});token="";poll=r.poll;$("pairCode").hidden=true;$("pairCode").value="";$("code").textContent=r.code;message("waiting")}catch(e){$("connect").disabled=false;message(["pair_invalid","pair_expired","slow_down"].includes(e.message)?e.message:"error")}};
 async function submit(payload,button){button.disabled=true;try{await api("/request",payload);message("pending");if(payload.kind!=="file")$("text").value="";else $("file").value=""}catch(e){message(e.message==="file_too_large"?"large":"error")}finally{button.disabled=false}}
 $("sendText").onclick=()=>{let text=$("text").value.trim();if(!text)return message("empty");submit({kind:"text",text},$("sendText"))};
 $("sendCommand").onclick=()=>{let text=$("text").value.trim();if(!text)return message("empty");if(text.length>500)return message("empty");submit({kind:"command",text},$("sendCommand"))};
 $("sendFile").onclick=()=>{let file=$("file").files[0];if(!file)return message("empty");if(file.size>5242880)return message("large");let reader=new FileReader();reader.onload=()=>submit({kind:"file",name:file.name,data:String(reader.result).split(",")[1]},$("sendFile"));reader.readAsDataURL(file)};
-async function update(){try{if(poll){let r=await api("/pair-status",{poll});if(r.status==="connected"){csrf=r.csrf;poll="";joined()}else if(r.status!=="pending"){poll="";message(r.status);$("connect").disabled=true}}else{let r=await api("/status");csrf=r.csrf;if(!connected)joined();let list=$("requests");list.replaceChildren();for(const row of r.requests){let li=document.createElement("li");li.textContent=t(row.status)+(row.result?" · "+row.result:"");list.appendChild(li)}}}catch(e){if(connected){connected=false;$("controls").hidden=true;message("error")}}finally{setTimeout(update,1800)}}update();
+function resetPair(){connected=false;csrf="";poll="";token="";$("controls").hidden=true;$("pair").hidden=false;$("pairCode").hidden=false;$("code").textContent="";$("connect").disabled=false}
+async function update(){try{if(poll){let r=await api("/pair-status",{poll});if(r.status==="connected"){csrf=r.csrf;poll="";joined()}else if(r.status!=="pending"){resetPair();message(r.status)}}else{let r=await api("/status");csrf=r.csrf;if(!connected)joined();let list=$("requests");list.replaceChildren();for(const row of r.requests){let li=document.createElement("li");li.textContent=t(row.status)+(row.result?" · "+row.result:"");list.appendChild(li)}}}catch(e){if(connected||poll){resetPair();message("error")}}finally{setTimeout(update,1800)}}update();
 '''
 
 

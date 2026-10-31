@@ -19,12 +19,15 @@ ScrollView {
                 ActionButton { required property string modelData;iconOnly:true;width:38;height:38;symbol:modelData==="messengers"?"chat":modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
             }
         }
-        Flow { Layout.fillWidth:true;spacing:8
-            Repeater { model:["orbit","seed","ribbon","cat","ghost","moth","nova"]
-                ActionButton { id:skinButton;required property string modelData;width:78;height:54;text:modelData;symbol:"";primary:false
-                    background:Rectangle { radius:18;color:win.surface;border.color:win.ink;border.width:win.s.skin===modelData?1.7:0.5 }
-                    contentItem:Item { Mascot { anchors.centerIn:parent;width:38;height:38;skin:modelData;mood:"thinking";animate:skinButton.hovered&&!win.s.reduceMotion } }
-                    onClicked:win.act("skin",{skin:modelData})
+        Text { text:win.s.language==="kk"?"Кейіпкер":win.s.language==="ru"?"Персонаж":"Companion";color:win.ink;font.pixelSize:13;font.weight:Font.DemiBold;Layout.topMargin:5 }
+        Flow { Layout.fillWidth:true;spacing:6
+            Repeater { model:win.s.skinOptions||[{id:"agent",label:"Agent",primary:"#B7ADFF"},{id:"orbit",label:"Orbit",primary:"#B7ADFF"},{id:"cat",label:"Cat",primary:"#FFC98C"}]
+                ActionButton { id:skinButton;required property var modelData;property color tint:modelData.primary;width:58;height:54;text:modelData.label;symbol:"";primary:false
+                    background:Rectangle { radius:17;color:skinButton.hovered?Qt.rgba(skinButton.tint.r,skinButton.tint.g,skinButton.tint.b,0.14):win.raised;border.color:(win.s.skinChoice||win.s.skin)===skinButton.modelData.id?skinButton.tint:win.line;border.width:(win.s.skinChoice||win.s.skin)===skinButton.modelData.id?1.6:1
+                        Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:130 } }
+                    }
+                    contentItem:Item { Mascot { anchors.centerIn:parent;width:41;height:41;skin:skinButton.modelData.id==="agent"?win.s.skin:skinButton.modelData.id;mood:skinButton.hovered?"happy":"idle";animate:skinButton.hovered&&!win.s.reduceMotion } }
+                    onClicked:win.act("skin",{skin:modelData.id})
                 }
             }
         }

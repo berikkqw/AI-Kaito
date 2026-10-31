@@ -82,7 +82,7 @@ def read_codex(timeout=15,command=None):
                 return message.get('result')
         raise ValueError('quota_timeout')
     try:
-        send(dict(id=1,method='initialize',params=dict(clientInfo=dict(name='doai',title='Do AI',version='0.28.0'))))
+        send(dict(id=1,method='initialize',params=dict(clientInfo=dict(name='doai',title='Do AI',version='0.29.0'))))
         receive(1)
         send(dict(method='initialized'))
         send(dict(id=2,method='account/rateLimits/read'))

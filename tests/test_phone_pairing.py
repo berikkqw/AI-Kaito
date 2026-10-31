@@ -84,6 +84,97 @@ def test_sessions_expire_even_when_the_phone_stays_open():
     with pytest.raises(PhoneError,match='not_connected'):core.status(cookie)
 
 
+def test_manual_code_is_one_use_and_needs_desktop_approval():
+    core=PhoneCore();code=core.snapshot()['pairCode']
+    assert len(code)==6 and code.isascii() and code.isdigit()
+    request=core.pair(code,'My iPhone','127.0.0.1','iphone')
+    assert core.snapshot()['pairCode']=='' and not core.sessions
+    with pytest.raises(PhoneError):core.pair(code,'Another phone','127.0.0.2')
+    core.decide(request['id'],True)
+    result,cookie=core.pair_result(request['poll'])
+    assert result['status']=='connected' and core.snapshot()['devices'][0]['platform']=='iphone'
+    core.status(cookie)
+    assert core.snapshot()['onlineCount']==1
+
+
+def test_short_code_attempt_limit_applies_across_network_peers():
+    core=PhoneCore();wrong='000000' if core.pair_code!='000000' else '999999'
+    for index in range(12):
+        with pytest.raises(PhoneError,match='pair_invalid'):core.pair(wrong,'Guess',f'192.168.1.{index+1}')
+    with pytest.raises(PhoneError,match='slow_down'):core.pair(core.pair_code,'Phone','192.168.1.100')
+    assert not core.sessions and not core.requests
+
+
+def test_presence_expires_without_heartbeat_and_returns_only_after_authenticated_poll():
+    now=[10];core=PhoneCore(now=lambda:now[0]);cookie,csrf=pair(core)
+    assert core.snapshot()['onlineCount']==1
+    now[0]+=13
+    assert core.snapshot()['onlineCount']==0 and core.snapshot()['devices'][0]['lastSeen']==13
+    with pytest.raises(PhoneError):core.status('unauthorized')
+    assert core.snapshot()['onlineCount']==0
+    core.status(cookie)
+    assert core.snapshot()['onlineCount']==1
+    core.revoke(core.snapshot()['devices'][0]['id'])
+    assert core.snapshot()['onlineCount']==0
+
+
+def test_refresh_and_expiry_invalidate_manual_code():
+    now=[0];core=PhoneCore(now=lambda:now[0]);code=core.pair_code;now[0]=301
+    assert not core.snapshot()['pairCode']
+    with pytest.raises(PhoneError,match='pair_expired'):core.pair(code,'Phone','127.0.0.1')
+    core.refresh_pair();assert len(core.snapshot()['pairCode'])==6
+    core.close();assert core.snapshot()['pairCode']==''
+
+
+def test_approved_image_appears_in_received_preview_without_opening(qt_app,tmp_path,monkeypatch):
+    import time
+    from unittest.mock import patch
+    from PySide6.QtCore import QBuffer,QByteArray,QIODevice
+    from PySide6.QtGui import QImage
+    from doai.services import phone_pairing as module
+    monkeypatch.setattr(module,'data_dir',lambda:tmp_path)
+    image=QImage(12,12,QImage.Format_RGB32);image.fill(0xff44aacc)
+    encoded=QByteArray();buffer=QBuffer(encoded);buffer.open(QIODevice.WriteOnly);assert image.save(buffer,'PNG')
+    phone=PhonePairing();phone.core=PhoneCore();cookie,csrf=pair(phone.core)
+    request=phone.core.submit(cookie,csrf,dict(kind='file',name='Selected photo.png',data=base64.b64encode(bytes(encoded)).decode()))
+    approved=[];phone.approved.connect(approved.append)
+    try:
+        with patch('PySide6.QtGui.QDesktopServices.openUrl') as open_url:
+            phone.decide(request['id'],True)
+            deadline=time.monotonic()+3
+            while not approved and time.monotonic()<deadline:qt_app.processEvents();time.sleep(.005)
+            assert len(approved)==1
+            row=phone.state['received'][0]
+            assert row['name']=='Selected photo.png' and row['preview'].startswith('file:///')
+            assert Path(row['path']).is_file()
+            open_url.assert_not_called()
+            phone.openReceived('unknown');open_url.assert_not_called()
+            phone.openReceived(row['id']);open_url.assert_called_once()
+    finally:phone.stop()
+
+
+def test_quarantined_upload_cannot_be_opened_by_received_file_action(qt_app,tmp_path,monkeypatch):
+    from unittest.mock import patch
+    from doai.services import phone_pairing as module
+    monkeypatch.setattr(module,'data_dir',lambda:tmp_path)
+    path=save_received_file(tmp_path,dict(name='unsafe.exe',data=b'synthetic'))
+    phone=PhonePairing();phone.received=[dict(id='fixture',path=path)]
+    try:
+        with patch('PySide6.QtGui.QDesktopServices.openUrl') as open_url:
+            phone.openReceived('fixture');open_url.assert_not_called()
+    finally:phone.stop()
+
+
+def test_phone_browser_script_parses_and_manual_entry_is_accessible():
+    import shutil,subprocess
+    from doai.services.phone_pairing import PHONE_JS,PHONE_HTML
+    node=shutil.which('node')
+    if not node:pytest.skip('Node is needed to parse browser async functions; Qt QJSEngine lacks async/await.')
+    result=subprocess.run([node,'--check','-'],input=PHONE_JS,text=True,encoding='utf-8',capture_output=True,timeout=10)
+    assert result.returncode==0,result.stderr
+    assert 'id="pairCode"' in PHONE_HTML and 'inputmode="numeric"' in PHONE_HTML
+
+
 @pytest.mark.parametrize('name',['../x','C:\\x','x/y','x:y','', 'a'*121])
 def test_phone_filenames_cannot_be_paths(name):
     with pytest.raises(PhoneError):clean_name(name)

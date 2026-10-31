@@ -3,9 +3,24 @@ from concurrent.futures import ThreadPoolExecutor
 import time
 from PySide6.QtCore import QObject, Signal, QTimer
 from ..config import save_config
-from .messenger_clients import CLIENTS, LoginRequired, secret_path
+from .messenger_clients import CLIENTS, LoginRequired, MessengerFailure, instagram_failure, secret_path
 
 SERVICES=tuple(CLIENTS)
+
+def connection_help(key,language):
+    index={'kk':0,'ru':1,'en':2}.get(language,0)
+    rows={
+        'messenger_twofactor':('Аутентификатордағы немесе Instagram жіберген 6 таңбалы кодты енгізіңіз.','Введите шестизначный код из приложения-аутентификатора или от Instagram.','Enter the six-digit code from your authenticator or Instagram.'),
+        'messenger_invalid_code':('Код 6–8 цифрдан тұруы керек.','Код должен содержать 6–8 цифр.','The code must contain 6–8 digits.'),
+        'messenger_code_rejected':('Код қабылданбады. Жаңа кодты тексеріп қайта енгізіңіз.','Код не принят. Проверьте и введите новый код.','The code was rejected. Check and enter a fresh code.'),
+        'messenger_bad_credentials':('Логин немесе құпиясөз қабылданбады. Деректерді тексеріп қайта кіріңіз.','Instagram не принял логин или пароль. Проверьте данные и войдите снова.','Instagram rejected the username or password. Check them and sign in again.'),
+        'messenger_session_expired':('Сессия аяқталды. Instagram-ға қайта кіріңіз.','Сессия истекла. Войдите в Instagram снова.','The session expired. Sign in to Instagram again.'),
+        'messenger_challenge':('Instagram қосымшасын телефонда ашып, кіруді өзіңіз растаңыз. Содан кейін «Қайталау» басыңыз. Код не хабарлама міндетті түрде жіберілмейді.','Откройте Instagram на телефоне и подтвердите вход. Затем нажмите «Повторить». Instagram не всегда присылает код или уведомление.','Open Instagram on your phone and approve the login, then press Retry. Instagram may not send a code or notification.'),
+        'messenger_rate_limited':('Instagram уақытша шектеу қойды. 5 минут күтіп, қайта көріңіз.','Instagram временно ограничил запросы. Подождите 5 минут и повторите.','Instagram temporarily limited requests. Wait five minutes before retrying.'),
+        'messenger_network_timeout':('Сервиске қосылу уақыты өтті. Интернетті тексеріп, қайта көріңіз.','Сервис не ответил вовремя. Проверьте интернет и повторите.','The service timed out. Check your connection and retry.'),
+        'messenger_connection_error':('Қосылмады. Интернетті және Instagram қосымшасындағы кіру ескертуін тексеріңіз.','Не удалось подключиться. Проверьте интернет и предупреждения о входе в Instagram.','Could not connect. Check your internet and any login notices in Instagram.'),
+    }
+    return rows.get(key,('','',''))[index]
 
 class MessengerHub(QObject):
     completed=Signal(str,object)
@@ -14,7 +29,7 @@ class MessengerHub(QObject):
         self.enabled=list(bridge.config.messenger_services);self.selected='whatsapp'
         self.clients={};self.workers={};self.states={};self.next_poll={}
         for service in SERVICES:
-            self.states[service]=dict(status='off',stage='login',busy=False,operation='',error='',qr='',chats=[],chat='',title='',messages=[],draft='',sent=0)
+            self.states[service]=dict(status='off',stage='login',busy=False,operation='',error='',qr='',chats=[],chat='',title='',messages=[],draft='',sent=0,retry_until=0.)
             self.workers[service]=ThreadPoolExecutor(max_workers=1,thread_name_prefix='DoAI-'+service)
         self.completed.connect(self.finish)
         self.timer=QTimer(self);self.timer.setInterval(3000);self.timer.timeout.connect(self.poll)
@@ -22,7 +37,8 @@ class MessengerHub(QObject):
 
     def snapshot(self):
         service=self.bridge.tab if self.bridge.tab in SERVICES else self.selected
-        return dict(service=service,**self.states[service])
+        state=self.states[service]
+        return dict(service=service,help=connection_help(state['error'],self.bridge.config.language),retryAfter=max(0,int(state['retry_until']-time.monotonic())),**state)
 
     def open(self,service):
         if service not in SERVICES:return
@@ -37,6 +53,7 @@ class MessengerHub(QObject):
         if service not in SERVICES or self.closed:return False
         state=self.states[service]
         if state['busy']:return False
+        if operation!='disconnect' and time.monotonic()<state['retry_until']:return False
         fields=dict(fields or {})
         if operation in ('read','send'):
             if state['status']!='connected' or fields.get('chat') not in {r['id'] for r in state['chats']}:return False
@@ -56,12 +73,17 @@ class MessengerHub(QObject):
                     if fields.get('chat'):result['messages']=client.messages(fields['chat'])
                 elif operation=='read':result['messages']=client.messages(fields['chat'])
                 elif operation=='send':result['message']=client.send(fields['chat'],fields['text'])
-            except LoginRequired as exc:result.update(stage=exc.stage,qr=exc.qr)
+            except LoginRequired as exc:result.update(stage=exc.stage,qr=exc.qr,error=exc.error,retry_after=exc.retry_after)
+            except MessengerFailure as exc:result.update(error='messenger_send_unknown' if operation=='send' else exc.code,retry_after=exc.retry_after)
             except Exception as exc:
                 # Do not expose request URLs, tokens, message bodies or passwords in errors/logs.
                 result['error']='messenger_send_unknown' if operation=='send' else 'messenger_connection_error'
-                if type(exc).__name__ in ('ChallengeRequired','LoginRequired','ClientLoginRequired'):
-                    result['stage']='challenge' if service=='instagram' else 'login'
+                if service=='instagram' and operation!='send':
+                    failure=instagram_failure(exc)
+                    result['error']=failure.error if isinstance(failure,LoginRequired) else failure.code
+                    result['retry_after']=failure.retry_after
+                    if isinstance(failure,LoginRequired):result['stage']=failure.stage
+                elif type(exc).__name__ in ('LoginRequired','ClientLoginRequired'):result['stage']='login'
             self.completed.emit(service,result)
         self.workers[service].submit(work)
         return True
@@ -69,6 +91,7 @@ class MessengerHub(QObject):
     def finish(self,service,result):
         if self.closed:return
         s=self.states[service];s['busy']=False;s['error']=result.get('error','')
+        s['retry_until']=time.monotonic()+max(0,min(600,int(result.get('retry_after',0))))
         if 'stage' in result:
             s['stage']=result['stage'];s['status']='login'
             if result.get('qr'):s['qr']=result['qr']
@@ -87,6 +110,8 @@ class MessengerHub(QObject):
                             previous=old[c['id']]
                             c['unread']=previous['unread']+int(c.get('activity')!=previous.get('activity') and c['id']!=s['chat'])
                     s['chats']=result['chats']
+                    selected=next((c for c in s['chats'] if c['id']==s['chat']),None)
+                    if selected:s['title']=selected['name']
                 if result.get('chat')==s['chat']:
                     if 'messages' in result:s['messages']=result['messages']
                     if 'message' in result:
@@ -94,14 +119,19 @@ class MessengerHub(QObject):
 
             if before!=self.enabled:
                 self.bridge.config.messenger_services=list(self.enabled);save_config(self.bridge.config)
-        self.next_poll[service]=time.monotonic()+(45 if service=='instagram' else 6)
+        self.next_poll[service]=max(s['retry_until'],time.monotonic()+(45 if service=='instagram' else 6))
         self.bridge.changed.emit()
 
     def poll(self):
+        retry_changed=False
         for service,s in self.states.items():
+            if s['retry_until']:
+                retry_changed=True
+                if time.monotonic()>=s['retry_until']:s['retry_until']=0.
             if time.monotonic()<self.next_poll.get(service,0):continue
             if s['status']=='connected':self.submit(service,'poll',{'chat':s['chat']})
             elif service=='whatsapp' and s['stage']=='qr' and s['status']=='login':self.submit(service,'connect',{'resume':True})
+        if retry_changed:self.bridge.changed.emit()
 
     def select_chat(self,service,identifier):
         s=self.states.get(service)
@@ -123,7 +153,7 @@ class MessengerHub(QObject):
         elif name=='messenger_list':s.update(chat='',title='',messages=[],draft='')
         elif name=='messenger_draft':s['draft']=str(data.get('text',''))[:4000]
         elif name=='messenger_send':self.submit(service,'send',{'chat':data.get('chat'),'text':data.get('text','')})
-        elif name=='messenger_refresh':self.submit(service,'poll',{'chat':s['chat']}) if s['status']=='connected' else self.submit(service,'connect',{})
+        elif name=='messenger_refresh':self.submit(service,'poll',{'chat':s['chat']}) if s['status']=='connected' else self.submit(service,'connect',{'retry':True})
         self.bridge.changed.emit()
 
     def shutdown(self):

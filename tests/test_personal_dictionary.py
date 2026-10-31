@@ -87,7 +87,7 @@ def test_whisper_receives_vocabulary_and_returns_corrected_local_transcript():
     model=Mock();model.transcribe.return_value=([SimpleNamespace(text='Бәрік',avg_logprob=0,compression_ratio=1)],SimpleNamespace(language='ru'))
     with patch.object(local_voice,'_whisper_model',return_value=model):
         result=local_voice.transcribe(np.zeros(1600,dtype=np.float32),'ru',Event(),speech_segment=True)
-    assert result=='Берік' and result.language=='kk'
+    assert result=='Берік' and result.language=='ru'
     assert model.transcribe.call_args.kwargs['initial_prompt']=='Берік'
 
 

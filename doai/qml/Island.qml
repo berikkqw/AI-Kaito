@@ -22,21 +22,30 @@ ApplicationWindow {
     property string panelSource:""
     property bool panelMessenger:false
     property bool pageResident:false
-    readonly property bool sensorsOn:B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening||s.bargeListening
+    readonly property bool monitorOn:!!(s.screenMonitor&&s.screenMonitor.enabled)
+    readonly property color monitorColor:s.screenMonitor&&s.screenMonitor.error?negative:sectionColor("screen_help")
+    readonly property int phoneOnline:B.phone.state.onlineCount||0
+    readonly property bool sensorsOn:monitorOn||B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening||s.bargeListening
     font.family:"Segoe UI";font.pixelSize:13
     readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
     readonly property color ink:dark?"#FFFFFF":"#000000"
     readonly property color surface:dark?"#000000":"#FFFFFF"
-    readonly property color raised:dark?"#131313":"#F5F5F5"
-    readonly property color muted:dark?"#A1A1A1":"#666666"
-    readonly property color line:dark?"#292929":"#E2E2E2"
-    readonly property color hoverFill:dark?"#272727":"#EAEAEA"
-    readonly property color accent:ink
+    readonly property color raised:dark?"#121316":"#F4F5F8"
+    readonly property color muted:dark?"#A4A8B3":"#626776"
+    readonly property color line:dark?"#272A31":"#DFE2E9"
+    readonly property color hoverFill:dark?"#252832":"#E9ECF3"
+    readonly property var activeAgentRow:agentItems.find(function(a){return a.id===s.activeAgent})||({id:s.activeAgent})
+    readonly property color accent:sectionColor(s.page||s.tab)
+    readonly property color positive:dark?"#5BDBA1":"#178554"
+    readonly property color caution:dark?"#F4BE62":"#A56C10"
+    readonly property color negative:dark?"#F47786":"#C13750"
     property var dockItems:[]
     property var agentItems:[]
     property string dockSignature:""
     property string agentSignature:""
     property string draftText:""
+    property var chatDrafts:({})
+    property string draftChatId:""
     property string focusedAgentId:""
     property var chatEditor:null
     property bool focusPending:false
@@ -46,10 +55,24 @@ ApplicationWindow {
     onDialogOpenChanged:{updateFormFocus();act("dialog_active",{active:dialogOpen})}
     onSChanged: {
         syncPanel()
-        var d=JSON.stringify(s.dockTabs);if(d!==dockSignature){dockSignature=d;dockItems=s.dockTabs}
+        syncDock()
+        syncChatDraft()
         var a=JSON.stringify(s.agents);if(a!==agentSignature){agentSignature=a;agentItems=s.agents}
         if(s.level===0||voiceSurface)Qt.callLater(function(){if(s.level===0||voiceSurface){input.focus=false;menuOpen=false;languageOpen=false}})
     }
+    onPhoneOnlineChanged:syncDock()
+    function syncChatDraft(){var id=s.currentChat||"";if(id===draftChatId)return;if(draftChatId)chatDrafts[draftChatId]=draftText;draftChatId=id;draftText=chatDrafts[id]||""}
+    function syncDock(){var rows=(s.dockTabs||[]).slice();if(phoneOnline>0&&rows.indexOf("phone")<0)rows.push("phone");var d=JSON.stringify(rows);if(d!==dockSignature){dockSignature=d;dockItems=rows}}
+    function t(kk,ru,en){return s.language==="kk"?kk:s.language==="ru"?ru:en}
+    function tint(c,a){var v=Qt.lighter(c,1);return Qt.rgba(v.r,v.g,v.b,a)}
+    function brandKey(a){var id=String(a.catalogId||a.id||a||"").replace("catalog_",""),n=String(a.name||id).toLowerCase();if(id==="anthropic"||id==="claude_cli"||n.indexOf("claude")>=0)return "claude";if(id==="grok_web"||n.indexOf("grok")>=0)return "grok";if(id==="codex"||n.indexOf("openai")>=0)return "openai";if(id==="copilot"||id==="github")return "githubcopilot";if(id==="hermes")return "hermesagent";return id}
+    function brandColor(a){var key=brandKey(a),colors={claude:dark?"#E6A085":"#AC5334",openai:dark?"#63D4AA":"#158463",gemini:dark?"#92A9FF":"#526AD0",githubcopilot:dark?"#B5A1FF":"#7655C0",hermesagent:dark?"#F6C87A":"#A36B14",amp:dark?"#F99AA7":"#BC4A60",lmstudio:dark?"#C0A2FF":"#7853B3",mistral:dark?"#FFAC62":"#AD5B15",deepseek:dark?"#93AEFF":"#4C69CD"};return colors[key]||((key==="grok"||key==="ollama"||key==="cursor"||key==="opencode")?ink:(dark?"#A9B9F9":"#586BA9"))}
+    function sectionColor(section){var colors={whatsapp:dark?"#54D993":"#178453",telegram:dark?"#67C9F2":"#1680AA",instagram:dark?"#ED91BC":"#B64D80",messengers:dark?"#67C9F2":"#1680AA",music:dark?"#75D798":"#258C53",mail:dark?"#8BABFF":"#4F6DBB",timer:dark?"#F3BD72":"#A97124",study:dark?"#B9A0FA":"#7E58BD",work:dark?"#88B6F6":"#507CBC",phone:dark?"#71D5D1":"#248784",screen_help:dark?"#65D5BC":"#23896F",guidance:dark?"#65D5BC":"#23896F",personal:dark?"#ECB190":"#B26E45",routines:dark?"#C0ACFA":"#7C61BC",dictionary:dark?"#C0ACFA":"#7C61BC"};return colors[section]||brandColor(activeAgentRow)}
+    function statusColor(a){var status=a.status||(a.limited?"limited":a.kind==="launcher"?(a.installed?"ready":"offline"):"unknown");return status==="ready"?positive:status==="offline"||status==="limited"?negative:caution}
+    function statusText(a){if(a.web)return t("Сайт ашылады · аккаунт пен лимит тексерілмеген","Сайт доступен · аккаунт и лимит не проверены","Website launcher · account and quota unverified");if(a.limited||a.status==="limited")return tr("quota_reached");if(a.kind==="launcher")return tr(a.installed?"agent_installed":"agent_missing");return a.status==="ready"?t("Қосылған","Подключён","Connected"):a.status==="offline"?t("Қосылмаған","Не подключён","Not connected"):t("Қосылым тексерілмеген","Соединение не проверено","Connection unverified")}
+    function remaining(a){if(a.limited)return 0;var values=[];if(a.usage>=0)values.push(100-a.usage);if(a.weekly>=0)values.push(100-a.weekly);return values.length?Math.max(0,Math.min(100,Math.min.apply(Math,values))):-1}
+    function quotaColor(value){return value<0?muted:value>40?positive:value>15?caution:negative}
+    function quotaText(a){var value=remaining(a);return value<0?(a.id==="ollama"?"∞":"—"):Math.round(value)+"%"}
     // The shell morphs around a stable layout. Keep the outgoing page until the
     // motion settles so teardown and text reflow cannot interrupt the exit.
     function syncPanel(){
@@ -72,7 +95,7 @@ ApplicationWindow {
     Component.onCompleted:syncPanel()
     GuideOverlay {}
     background:null
-    palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:ink;palette.highlightedText:surface;palette.placeholderText:muted
+    palette.window:surface;palette.windowText:ink;palette.text:ink;palette.base:raised;palette.button:raised;palette.buttonText:ink;palette.highlight:accent;palette.highlightedText:surface;palette.placeholderText:muted
     function tr(k){s.language;return B.text(k)}
     function act(k,data){
         var call=B.conversation.state
@@ -114,6 +137,7 @@ ApplicationWindow {
         onMorphingChanged:if(!morphing)Qt.callLater(win.releasePanel)
         radius:voiceSurface?28:s.level===0?12:s.level===1?18:24;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
         clip:true
+        Rectangle { anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:voiceSurface?34:win.panelOpen?104:36;opacity:voiceSurface?0.09:0.12;visible:s.level>0;gradient:Gradient { GradientStop { position:0;color:win.accent } GradientStop { position:1;color:"transparent" } } }
         Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:voiceSurface?(dark?"#3C3C3C":"#C5C5C5"):line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { id:widthMotion;duration:s.reduceMotion?0:420;easing.type:Easing.InOutCubic } }
@@ -125,11 +149,12 @@ ApplicationWindow {
             Behavior on opacity { NumberAnimation { duration:s.reduceMotion?0:120 } }
         }
         TapHandler { enabled:s.level===0&&!voiceSurface;onTapped:act("expand") }
-        Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;opacity:miniMascot.opacity;x:parent.width-9;y:8;width:5;height:5;radius:2;color:ink }
+        Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;opacity:miniMascot.opacity;x:parent.width-9;y:8;width:5;height:5;radius:2.5;color:monitorOn?monitorColor:win.positive }
         Mascot { objectName:"voiceMascot";anchors.centerIn:parent;anchors.verticalCenterOffset:6;width:62;height:62;visible:voiceSurface;skin:s.skin;inkColor:win.ink;surfaceColor:win.surface;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
             TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
         }
         ActionButton { objectName:"voiceClose";visible:voiceSurface;anchors.right:parent.right;anchors.top:parent.top;anchors.rightMargin:5;anchors.topMargin:4;width:24;height:24;symbol:"close";text:tr("stop");onClicked:act("collapse") }
+        Rectangle { visible:voiceSurface&&monitorOn;x:8;y:11;width:6;height:6;radius:3;color:monitorColor }
         DropArea { enabled:!voiceSurface; anchors.fill:parent;onDropped:function(drop){if(drop.hasUrls)act("attach",{url:drop.urls[0].toString()});drop.acceptProposedAction()} }
         Item {
             id:pill;objectName:"pillContent";visible:opacity>0;opacity:s.level===1&&!voiceSurface?1:0;enabled:s.level===1&&!voiceSurface;x:(parent.width-width)/2;width:224;height:44
@@ -140,7 +165,7 @@ ApplicationWindow {
             }
             TextField { id:input;x:38;y:6;width:parent.width-68;height:32;text:win.draftText;onTextChanged:win.draftText=text;color:ink;placeholderText:activeFocus?tr("ask_short"):"Do AI";placeholderTextColor:muted;background:null;font.pixelSize:12;readOnly:s.busy;onAccepted:win.sendDraft();onActiveFocusChanged:act("input_active",{active:activeFocus&&text.length>0}) }
             ActionButton { x:parent.width-28;y:8;width:28;height:28;symbol:input.text.length?"paperclip":input.activeFocus?"mic":"down";text:tr(input.text.length?"attach":input.activeFocus?"voice":"open");onClicked:{if(input.text.length)files.open();else if(input.activeFocus)act("voice");else act("expand")} }
-            Rectangle { visible:win.sensorsOn;x:30;y:5;width:4;height:4;radius:2;color:ink }
+            Rectangle { visible:win.sensorsOn;x:30;y:5;width:4;height:4;radius:2;color:monitorOn?monitorColor:win.positive }
         }
         Item {
             id:expandedContent;objectName:"expandedContent";x:(parent.width-width)/2;y:0;width:win.panelWidth;height:win.panelHeight
@@ -152,30 +177,29 @@ ApplicationWindow {
                 ActionButton { width:26;height:24;symbol:"chat";text:tr("tab_chat");primary:s.tab==="chat"&&!s.page;onClicked:{act("tab",{tab:"chat"});win.focusComposer()} }
                 ActionButton { width:26;height:24;symbol:"plus";text:tr("addons");onClicked:act("addons") }
                 Item { Layout.fillWidth:true }
-                UsageBadge { source:"claude";onClicked:act("plan",{source:"claude"}) }
-                UsageBadge { source:"codex";onClicked:act("plan",{source:"codex"}) }
+                ActionButton { objectName:"screenMonitorIndicator";visible:monitorOn;width:26;height:24;symbol:"screen";accent:win.monitorColor;primary:true;text:win.t("Экран бақылауы · тоқтату","Наблюдение за экраном · остановить","Screen watching · stop");onClicked:act("screen_monitor_stop") }
                 ActionButton { width:24;height:24;symbol:"pin";text:tr("keep_open");primary:s.pinned;onClicked:act("pin") }
                 ActionButton { width:24;height:24;symbol:"language";text:languageName(s.language);onClicked:{win.languageOpen=!win.languageOpen;win.menuOpen=false} }
                 ActionButton { width:24;height:24;symbol:"settings";text:tr("settings");onClicked:act("settings") }
-                ActionButton { visible:win.sensorsOn;width:24;height:24;symbol:"camera";text:tr("camera_live");primary:true;onClicked:act("camera") }
+                ActionButton { visible:B.camera.state.starting||B.camera.state.active||B.conversation.state.active;width:24;height:24;symbol:"camera";text:tr("camera_live");primary:true;onClicked:act("camera") }
                 ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
-            Rectangle { x:14;y:36;width:parent.width-28;height:1;color:line;opacity:0.55 }
+            Rectangle { x:14;y:36;width:parent.width-28;height:1;color:win.tint(win.accent,0.18) }
             Item { id:body;x:10;y:42;width:parent.width-20;height:parent.height-y-(win.panelLevel===3?44:10)
                 Loader { id:pageLoader;objectName:"islandPageLoader";anchors.fill:parent;asynchronous:true;active:win.pageResident&&!win.panelMessenger
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
-                    NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:130 }
+                    NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:s.reduceMotion?0:190;easing.type:Easing.OutCubic }
                     source:win.panelSource
                 }
             }
             Loader { anchors.fill:body;active:true;source:"Messengers.qml";visible:win.panelMessenger }
-            Rectangle { id:tabs;x:10;y:parent.height-39;width:parent.width-20;height:34;radius:17;color:raised;border.color:line;border.width:0.7;visible:win.panelLevel===3
+            Rectangle { id:tabs;x:10;y:parent.height-39;width:parent.width-20;height:34;radius:17;color:raised;border.color:win.tint(win.accent,0.2);border.width:1;visible:win.panelLevel===3
                 Flickable { id:dockView;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:5;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems
-                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:["whatsapp","telegram","instagram"].indexOf(modelData)>=0?36:30;height:28;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
-                                Rectangle { visible:(s.messengerUnread[modelData]||0)>0;width:4;height:4;radius:2;color:win.ink;anchors.right:parent.right;anchors.top:parent.top }
+                            ActionButton { required property string modelData;required property int index;iconOnly:true;width:["whatsapp","telegram","instagram"].indexOf(modelData)>=0?36:30;height:28;symbol:modelData==="messengers"?"chat":modelData;text:tr("tab_"+modelData);accent:win.sectionColor(modelData);tinted:true;primary:s.tab===modelData&&!s.page;onClicked:act("tab",{tab:modelData})
+                                Rectangle { visible:(s.messengerUnread[modelData]||0)>0||(modelData==="phone"&&phoneOnline>0);width:5;height:5;radius:2.5;color:win.positive;anchors.right:parent.right;anchors.top:parent.top }
                                 Shortcut { sequence:"Ctrl+"+(index+1);onActivated:act("tab",{tab:modelData}) }
                             }
                         }

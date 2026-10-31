@@ -6,11 +6,11 @@ from doai.services.voice_text import VoiceText,language_of
 from doai import local_voice
 
 
-@pytest.mark.parametrize('text,language',[('YouTube аш','kk'),('Открой YouTube','ru'),('Open YouTube','en')])
-def test_response_uses_spoken_language_without_changing_ui(bridge,text,language):
-    b=bridge;b.config.language='ru';jobs=[];b.run_job=lambda *args:jobs.append(args);b.speak=Mock()
+@pytest.mark.parametrize('text,language,recognized',[('YouTube аш','kk','ru'),('Открой YouTube','ru','kk'),('Open YouTube','en','ru')])
+def test_response_uses_selected_speech_language_without_changing_ui(bridge,text,language,recognized):
+    b=bridge;b.config.language='ru';b.config.speech_language=language;jobs=[];b.run_job=lambda *args:jobs.append(args);b.speak=Mock()
     b.command_service.execute=Mock(return_value='Done')
-    b.send(VoiceText(text,language),spoken=True)
+    b.send(VoiceText(text,recognized),spoken=True)
     work,done=jobs.pop(0)[:2];done(work())
     assert b.command_service.execute.call_args.args[2]==language
     assert b.speak.call_args.kwargs['language']==language and b.config.language=='ru'

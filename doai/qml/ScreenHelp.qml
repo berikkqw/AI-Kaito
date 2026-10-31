@@ -9,8 +9,16 @@ ColumnLayout {
         ActionButton { symbol:"screen";text:root.t("Жаңа сурет","Новый снимок","New capture");onClicked:win.act("screen_vision") }
         ActionButton { symbol:"close";text:win.tr("cancel");onClicked:win.act("screen_discard") }
     }
+    Rectangle { visible:!win.s.screenPreview;Layout.fillWidth:true;implicitHeight:contextRow.implicitHeight+16;radius:14;color:win.tint("#28c8b2",0.09);border.color:win.tint("#28c8b2",0.2)
+        RowLayout { id:contextRow;anchors.fill:parent;anchors.margins:8;spacing:8
+            Rectangle { width:7;height:7;radius:3.5;color:win.s.screenMonitor.enabled?(win.s.screenMonitor.error?"#ec6b73":"#28c8b2"):win.muted }
+            Text { text:win.s.screenMonitor.enabled?root.t("Экран контексті · жергілікті","Контекст экрана · локально","Screen context · local"):root.t("Экран контекстін баптаудан қосыңыз","Включите контекст экрана в настройках","Enable screen context in settings");color:win.ink;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.Wrap }
+            ActionButton { symbol:"chat";text:root.t("Экранды түсіндір","Объясни экран","Explain screen");visible:win.s.screenMonitor.enabled;enabled:!win.s.busy;accent:"#28c8b2";tinted:true;onClicked:win.act("screen_monitor_ask") }
+            ActionButton { symbol:win.s.screenMonitor.enabled?"stop":"settings";text:win.s.screenMonitor.enabled?win.tr("stop"):win.tr("settings");onClicked:win.act(win.s.screenMonitor.enabled?"screen_monitor_stop":"settings") }
+        }
+    }
     Text { text:root.t("Қажетті бөлікті тышқанмен белгілеңіз","Выделите нужную область мышью","Drag to select an area");color:win.muted;font.pixelSize:12;visible:win.s.screenPreview.length>0 }
-    Rectangle { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;radius:14;color:win.raised;clip:true
+    Rectangle { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:win.s.screenPreview?80:42;radius:14;color:win.raised;clip:true
         Image { id:preview;anchors.fill:parent;anchors.margins:3;source:win.s.screenPreview;fillMode:Image.PreserveAspectFit;cache:false
             Item { id:canvas;x:(preview.width-preview.paintedWidth)/2;y:(preview.height-preview.paintedHeight)/2;width:preview.paintedWidth;height:preview.paintedHeight
                 property real selectionLeft:0;property real selectionTop:0;property real selectionRight:1;property real selectionBottom:1

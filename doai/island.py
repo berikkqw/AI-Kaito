@@ -85,10 +85,19 @@ class IslandController(QObject):
         self.card_text = ''
         self.settings_error = ''
         self.messages = []
+        from .services.chat_sessions import ChatSessions
+        self.chat_store=ChatSessions(data_dir()/'chats.json',self.config.save_history,background=True)
+        self.chat_history_status=''
+        import_legacy_history=not self.chat_store.chats
+        chat=self.chat_store.selected() or self.chat_store.new(self.config.active_agent or self.config.provider)
+        self.messages=chat['messages'];self.chat_mode=chat['mode']
+        chat_agents={'ollama','anthropic','claude_cli','demo'}|{p.get('id') for p in self.config.agent_profiles if p.get('kind')=='compatible'}
+        if chat['agent'] in chat_agents:self.config.active_agent=chat['agent']
         from .services.list_model import ListModel
         self.chat_model=ListModel(self)
         self.changed.connect(lambda:self.chat_model.sync(self.messages))
         self.agent_limits={}
+        self.agent_connections={}
         from .services.messengers import MessengerHub
         self.messengers=MessengerHub(self)
         self.agent_status=''
@@ -115,6 +124,9 @@ class IslandController(QObject):
         self.attachment_size = 0
         self.attachment_preview=''
         self.screen_preview='';self.screen_picture=None
+        from .services.screen_monitor import ScreenMonitor
+        self.screen_monitor=ScreenMonitor(lambda:self.window.screen() if self.window else None,self)
+        self.screen_monitor.changed.connect(self.changed.emit)
         self.screen_geometry=None
         self.guide=dict(steps=[],index=0,visible=False)
         self.guide_timer=QTimer(self);self.guide_timer.setSingleShot(True)
@@ -207,6 +219,7 @@ class IslandController(QObject):
         self.requestDecision.connect(self.present_request)
         self.textChunk.connect(self.append_token)
         self.rebuild_provider()
+        self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages if not m.get('local_only') and m.get('text')][-12:]
         self.session_store=SessionStore(data_dir()/'island.sqlite3')
         self.item_store=ItemStore(data_dir()/'island.sqlite3')
         self.clipboard_service=ClipboardService(app.clipboard(),data_dir()/'clipboard',lambda:self.config.clipboard_enabled)
@@ -223,9 +236,13 @@ class IslandController(QObject):
         self.hookEvent.connect(self.on_hook)
         self.run_job(self.session_store.all,self.load_sessions)
         self.run_job(storage.list_notes, self.set_notes)
-        if self.config.save_history:
+        if self.config.save_history and import_legacy_history:
+            initial_chat=self.chat_store.current
             def loaded_history(rows):
-                if not self.messages:self.messages=[message for row in rows[-50:] for message in (dict(role='user',text=row['message']),dict(role='assistant',text=row['answer']))]
+                if not self.messages and self.chat_store.current==initial_chat:
+                    self.messages=[message for row in rows[-50:] for message in (dict(role='user',text=row['message']),dict(role='assistant',text=row['answer']))]
+                    self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages][-12:]
+                    self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
             self.run_job(database.history,loaded_history)
         if integration:
             self.refresh_catalog()
@@ -242,6 +259,7 @@ class IslandController(QObject):
             if not self.hotkey.register(self.config.hotkey):self.add_inbox('error',self.text('hotkey_failed'))
             self.startup_deadline=time.monotonic()+60
             QTimer.singleShot(12000,self.startup_companion)
+            if self.config.screen_monitor_enabled:QTimer.singleShot(1800,lambda:self.screen_monitor.start(consent=True) if not self._closing and self.config.screen_monitor_enabled else None)
 
     @Property('QVariantMap', notify=characterChanged)
     def character(self):
@@ -275,12 +293,14 @@ class IslandController(QObject):
 
     @Property('QVariantMap', notify=changed)
     def state(self):
+        from .services.skin_catalog import skin_rows
         selected=self.session_rows.get(self.selected_session,{})
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
         return dict(messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
-                    skin=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.config.mascot_skin),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    skin=self.effective_config().mascot_skin,skinChoice=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.agent_preferences.get(self.config.active_agent or self.config.provider,{}).get('skin',self.config.mascot_skin)),skinOptions=skin_rows(self.config.language),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    chatThreads=self.chat_store.rows(),chatArchive=self.chat_store.rows(closed=True),currentChat=self.chat_store.current,chatMode=self.chat_mode,chatHistoryError=self.chat_store.last_error if self.chat_store.persistent else '',screenMonitor=self.screen_monitor.snapshot(),
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
                     autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
@@ -371,6 +391,10 @@ class IslandController(QObject):
         for row in rows:
             row['limited']=self.agent_limits.get(row['id'],False)
             row['usage']=-1;row['weekly']=-1
+            row['status']=self.agent_connections.get(row['id'],'unknown')
+            if row['limited']:row['status']='limited'
+            elif row.get('kind')=='launcher':row['status']='unknown' if row.get('installed') else 'offline'
+            elif row['id']=='anthropic' and not self.key:row['status']='offline'
             if row['id']=='claude_cli':
                 sessions=[s for s in getattr(self,'sessions',[]) if s.get('agent')=='Claude Code']
                 if sessions:
@@ -386,6 +410,7 @@ class IslandController(QObject):
                 windows=self.codex_usage['buckets'][0]['windows']
                 row['usage']=next((w['used'] for w in windows if 0<w['minutes']<=1440 and (not w['resets'] or w['resets']>time.time())),-1)
                 row['weekly']=next((w['used'] for w in windows if w['minutes']>1440 and (not w['resets'] or w['resets']>time.time())),-1)
+            if row['usage']>=100 or row['weekly']>=100:row['status']='limited'
         return rows
 
     def plan_data(self):
@@ -447,6 +472,9 @@ class IslandController(QObject):
             self.window.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def tick(self):
+        history_status=self.chat_store.last_error if self.chat_store.persistent else ''
+        if history_status!=self.chat_history_status:
+            self.chat_history_status=history_status;self.changed.emit()
         if self.relay:self.relay.heartbeat=time.monotonic()
         if self.integration and self.config.voice_enabled and self.config.dictation_enabled:
             down=platform_win.hotkey_down(self.config.dictation_key)
@@ -632,7 +660,8 @@ class IslandController(QObject):
                 if not self.config.dock_tabs:self.config.dock_tabs=['chat']
                 self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='skin':
-            if data.get('skin') in ('orbit','seed','ribbon','cat','ghost','moth','nova'):
+            from .services.skin_catalog import VALID_SKINS
+            if data.get('skin') in VALID_SKINS:
                 identifier=data.get('id') or self.config.active_agent or self.config.provider
                 self.config.agent_skins[identifier]=data['skin']
                 if identifier in self.agent_preferences:
@@ -640,7 +669,9 @@ class IslandController(QObject):
                 self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='select_agent' and not self.busy:
             if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
-                self.config.active_agent=data['id'];self.agent_status='';self.rebuild_provider();self.run_job(lambda:save_config(self.config),lambda _:None)
+                match=next((r for r in self.chat_store.rows() if r['agent']==data['id']),None)
+                self.change_chat('select',{'id':match['id']}) if match else self.change_chat('new',{'agent':data['id']})
+                self.agent_status='';self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='auto_fallback':
             self.config.auto_fallback=bool(data.get('enabled'));self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='add_agent':self.add_agent(data)
@@ -751,6 +782,8 @@ class IslandController(QObject):
             self.save_settings(data)
         elif name == 'send':
             self.send(data.get('text', ''))
+        elif name in ('chat_new','chat_select','chat_close'):
+            self.change_chat(name.removeprefix('chat_'),data)
         elif name == 'decision':
             self.resolve_request(data['id'], data.get('allow', False), data.get('always', False), data.get('confirmed', False))
         elif name == 'attach':
@@ -766,9 +799,11 @@ class IslandController(QObject):
                 self.run_job(lambda: storage.create_note(title[:200],text[:100000]), lambda _: self.refresh_notes())
         elif name == 'delete_note':
             self.confirm(self.text('delete_confirm').replace('{title}',data.get('title','')), lambda: self.run_job(lambda:storage.delete_note(data['id']),lambda _:self.refresh_notes()))
+        elif name=='chat_history_retry':self.chat_store.save()
         elif name == 'clear_chat':
             if self.busy:return
             self.messages.clear(); self.provider.clear()
+            self.chat_store.update([],self.config.active_agent or self.config.provider)
             self.attachments.clear();self.attachment_names.clear();self.attachment_size=0;self.attachment_preview=''
             self.run_job(database.clear_history,lambda _:None)
         elif name == 'permissions':
@@ -783,6 +818,19 @@ class IslandController(QObject):
         elif name == 'screen_vision':
             self.confirm(self.text('screen_consent') if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else self.text('screen_consent_local'),self.prepare_screen)
         elif name=='screen_analyze':self.analyze_screen(data)
+        elif name=='screen_monitor_toggle':
+            enabled=data.get('enabled') is True
+            if enabled and data.get('consent') is not True:return
+            self.config.screen_monitor_enabled=enabled
+            if enabled:self.screen_monitor.start(consent=True)
+            else:self.screen_monitor.stop()
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='screen_monitor_stop':
+            self.config.screen_monitor_enabled=False;self.screen_monitor.stop()
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='screen_monitor_ask':
+            prompts={'kk':'Экранда не болып жатыр? Қате болса, түсіндір және не істеуге болатынын айт.','ru':'Что происходит на экране? Объясни видимую ошибку и предложи дальнейшие шаги.','en':'What is happening on my screen? Explain any visible error and suggest next steps.'}
+            self.send(prompts[self.config.language])
         elif name=='screen_discard':
             self.screen_preview='';self.screen_picture=None;self.page='';self.tab='chat';self.level=3
         elif name == 'open_data':
@@ -888,7 +936,7 @@ class IslandController(QObject):
             self.settings_error = self.text('name_required')
             return
         self.config.name = name
-        for field, choices in {'language': ('kk', 'ru', 'en'), 'speech_language': ('auto','ui','kk','ru','en'), 'island_theme': ('dark', 'light', 'system'),
+        for field, choices in {'language': ('kk', 'ru', 'en'), 'speech_language': ('kk','ru','en'), 'island_theme': ('dark', 'light', 'system'),
                                'mascot_accessory': ('none', 'tymaq', 'glasses', 'headphones'),
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
@@ -915,6 +963,7 @@ class IslandController(QObject):
         if type(data.get('hook_timeout')) is int:self.config.hook_timeout=max(10,min(60,data['hook_timeout']))
         if self.relay:self.relay.timeout=self.config.hook_timeout
         self.wake_cancel.set();self.wake_paused=False
+        self.chat_store.persistent=self.config.save_history
         self.prepare_wake_ack()
         self.clock.setInterval(50)
         if self.integration:
@@ -969,7 +1018,31 @@ class IslandController(QObject):
 
     def effective_config(self,identifier=None):
         from .services.agent_preferences import effective_config
-        return effective_config(self.config,identifier or self.config.active_agent or self.config.provider,self.agent_preferences)
+        value=effective_config(self.config,identifier or self.config.active_agent or self.config.provider,self.agent_preferences)
+        value.chat_mode=self.chat_mode
+        return value
+
+    def change_chat(self,operation,data):
+        if self.busy or self.recording or self.approval:return
+        self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
+        if operation=='new':
+            agent=data.get('agent') or self.config.active_agent or self.config.provider
+            if agent not in {r['id'] for r in self.agent_cards() if r['kind']!='launcher'}|{'demo'}:return
+            row=self.chat_store.new(agent,data.get('mode','general'))
+        elif operation=='select':row=self.chat_store.select(data.get('id'))
+        else:
+            identifier=data.get('id') or self.chat_store.current
+            if not any(r['id']==identifier for r in self.chat_store.rows()):return
+            row=self.chat_store.close(identifier)
+            if row is None:row=self.chat_store.new(self.config.active_agent or self.config.provider)
+        if row is None:return
+        self.voice_cancel.set();self.wake_cancel.set();self.stop_speech()
+        self.messages=row['messages'];self.chat_mode=row['mode'];self.config.active_agent=row['agent']
+        self.attachments=[];self.attachment_names=[];self.attachment_size=0;self.attachment_preview=''
+        self.rebuild_provider()
+        self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages if not m.get('local_only') and m.get('text')][-12:]
+        self.voice_only=False;self.level=3;self.page='';self.tab='chat'
+        self.changed.emit();self.focusInput.emit()
 
     def refresh_personal(self):
         self.run_job(self.personal_store.refresh,lambda _:None)
@@ -1206,6 +1279,8 @@ class IslandController(QObject):
         self.provider.tool_names=set(self.tools)
         if type(previous) is type(self.provider) and hasattr(previous,'history'):
             self.provider.history=previous.history
+        else:
+            self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages if not m.get('local_only') and m.get('text')][-12:]
 
     def show_card(self,text):
         self.card_text=str(text)
@@ -1433,7 +1508,7 @@ class IslandController(QObject):
         self.changed.emit()
 
     def recognition_language(self):
-        return self.config.language if self.config.speech_language=='ui' else self.config.speech_language
+        return self.config.speech_language if self.config.speech_language in ('kk','ru','en') else 'kk'
 
     def blocked_voice_agents(self):
         return {r['id'] for r in self.agent_cards() if r.get('limited') or r.get('usage',-1)>=100 or r.get('weekly',-1)>=100}
@@ -1441,8 +1516,10 @@ class IslandController(QObject):
     def voice_agent_chosen(self,value):
         token,identifier=value
         if token is not self.wake_cancel or token.is_set() or not identifier or self.busy or self._closing:return
+        if identifier=='ollama':self.agent_connections[identifier]='ready'
         if identifier!=(self.config.active_agent or self.config.provider):
             self.config.active_agent=identifier;self.rebuild_provider();self.changed.emit()
+        elif identifier=='ollama':self.changed.emit()
 
     def resume_wake(self):
         if self._closing or self.wake_paused or not self.config.voice_enabled or not self.config.wake_word_enabled:return
@@ -1487,9 +1564,7 @@ class IslandController(QObject):
         self.natural_speech.warm_acknowledgement(self.wake_ack_language(),gender=effective.natural_voice_gender)
 
     def wake_ack_language(self):
-        # Kaito's requested greeting stays Kazakh even after the startup
-        # briefing follows a Russian UI. Command/reply language is independent.
-        return 'kk' if self.config.name.strip().casefold() in ('kaito','кайто','қайто','кайту') else self.voice_language
+        return self.recognition_language()
 
     def warm_voice_model(self,identifier):
         if not self.integration or self._closing or self.busy or self.recording or identifier!='ollama' or not self.config.voice_enabled or not self.config.wake_word_enabled or self.wake_paused:return
@@ -1900,11 +1975,17 @@ class IslandController(QObject):
 
     def send(self,text,spoken=False):
         if spoken:
-            from .services.voice_text import language_of
-            self.voice_language=language_of(text,self.voice_language)
+            self.voice_language=self.recognition_language()
             self.voice_only=True
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
+        from .services.screen_monitor import screen_question
+        monitored_screen=bool(self.screen_monitor.enabled and not self.attachments and screen_question(text))
+        if monitored_screen:
+            self.screen_monitor.capture()
+            try:self.attachments=[self.screen_monitor.attachment()]
+            except ValueError:
+                self.show_card({'kk':'Экран қолжетімсіз. Бақылауды тоқтатып, қайта қосыңыз.','ru':'Экран недоступен. Выключите и снова включите наблюдение.','en':'Screen unavailable. Stop and restart screen context.'}[self.config.language]);return
         from .services.voice_commands import parse_command
         from .services.companion import companion_intent,messenger_briefing,startup_briefing,expression_for_reply,conversation_reply
         command=parse_command(text) if not self.attachments else None
@@ -1930,14 +2011,14 @@ class IslandController(QObject):
         self.attachment_names=[];self.attachment_size=0
         self.attachment_preview=''
         self.messages.extend([dict(role='user',text=text),dict(role='assistant',text='')])
-        local_request=local_answer is not None or personal_command or routine is not None or bool(history_command) or checkpoint_command
+        local_request=monitored_screen or local_answer is not None or personal_command or routine is not None or bool(history_command) or checkpoint_command
         if local_request:
             for row in self.messages[-2:]:row['local_only']=True
         self.messages=self.messages[-100:]
         provider=self.provider
         provider.voice_reply=spoken
         routing_active=self.config.active_agent or self.config.provider
-        if attachments and routing_active not in ('ollama','anthropic'):
+        if monitored_screen or (attachments and routing_active not in ('ollama','anthropic')):
             vision_config=self.effective_config('ollama');vision_config.provider='ollama'
             provider=OllamaProvider(vision_config);provider.tools=self.tools;provider.tool_names=set(self.tools)
             provider.voice_reply=spoken
@@ -1977,19 +2058,19 @@ class IslandController(QObject):
             from .services.agent_router import checked,candidates,Unavailable,RETRYABLE
             active=routing_active
             reason=''
-            def result(answer):return {'answer':answer,'limited':active if reason=='rate_error' else ''}
+            def result(answer,ok=False):return {'answer':answer,'limited':active if reason=='rate_error' else '', 'ok':ok}
             try:
                 if command is not None:return primary_reply()
                 if active in blocked:raise Unavailable('rate_error')
-                return checked(provider,primary_reply)
-            except InterruptedError:return reply_text('cancelled')
+                return result(checked(provider,primary_reply),True)
+            except InterruptedError:return result(reply_text('cancelled'))
             except QuotaReached:reason='rate_error'
             except Unavailable as error:reason=str(error)
             except ValueError as error:
                 reason=str(error)
-                if reason not in RETRYABLE:return reply_text(reason) if reason in catalog(reply_language) else reply_text('service_error')
+                if reason not in RETRYABLE:return result(reply_text(reason) if reason in catalog(reply_language) else reply_text('service_error'))
             if cancelled.is_set():return reply_text('cancelled')
-            if (not spoken and not self.config.auto_fallback) or executed:
+            if monitored_screen or (not spoken and not self.config.auto_fallback) or executed:
                 return result(reply_text('quota_no_replay') if executed else reply_text(reason) if reason in catalog(reply_language) else reply_text('service_error'))
             history=[{'role':m['role'],'content':m['text']} for m in self.messages[:-2] if not m.get('local_only')][-12:]
             for identifier,factory,config in candidates(routing_config,self.key,attachments):
@@ -2004,14 +2085,16 @@ class IslandController(QObject):
                         executed.append(name)
                         return alternate_dispatcher(name,args)
                     answer=checked(alternative,lambda:alternative.reply(text,attachments,alternate_dispatch,cancelled))
-                    return {'answer':answer,'limited':active if reason=='rate_error' else '', 'switched':identifier,'provider':alternative}
+                    return {'answer':answer,'limited':active if reason=='rate_error' else '', 'switched':identifier,'provider':alternative,'ok':True}
                 except InterruptedError:return reply_text('cancelled')
                 except (QuotaReached,Unavailable,ValueError):
                     if executed:return result(reply_text('quota_no_replay'))
                     continue
             return result(reply_text('cancelled') if cancelled.is_set() else reply_text('agents_unavailable'))
         def finished(answer):
+            succeeded=False
             if isinstance(answer,dict):
+                succeeded=answer.get('ok') is True
                 if answer.get('limited'):self.agent_limits[answer['limited']]=True
                 if answer.get('switched'):
                     self.config.active_agent=answer['switched']
@@ -2024,6 +2107,9 @@ class IslandController(QObject):
             self.busy=False
             if not self.voice_ack_pending:self.mood='happy'
             if cancelled.is_set():self.mood='idle';return
+            if not monitored_screen and command is None and not local_request:
+                self.agent_connections[self.config.active_agent or self.config.provider]='ready' if succeeded else 'offline'
+            self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
             expression=expression_for_reply(str(answer))
             if expression!='idle':self.react(expression,2200)
             if command is not None and isinstance(getattr(provider,'history',None),list):
@@ -2041,12 +2127,18 @@ class IslandController(QObject):
         def failed(key):
             self.busy=False
             if cancelled.is_set():return
+            if not monitored_screen and command is None and not local_request:self.agent_connections[self.config.active_agent or self.config.provider]='offline'
             if spoken:self.speak_voice_answer(tr(key,reply_language))
             else:self.show_card(self.text(key))
         self.run_job(reply,finished,'service_error',failed)
 
     def shutdown(self):
         self._closing=True;self.companion_turn=False;self.reaction_timer.stop()
+        self.screen_monitor.stop()
+        self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
+        if not self.chat_store.flush():
+            import logging
+            logging.getLogger('doai').error('Chat history could not be saved before shutdown: %s',self.chat_store.last_error)
         self.hide_guide();self.phone_service.stop()
         if hasattr(self,'study_cancel'):self.study_cancel.set()
         self.study_generation+=1

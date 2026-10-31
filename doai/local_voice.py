@@ -65,7 +65,9 @@ def prepare(language,cancelled):
     if not cancelled.is_set():
         from .services.speech_activity import SpeechActivity
         SpeechActivity()
-    if language in ('kk','auto') and not cancelled.is_set():
+    # Fixed-language live speech uses Whisper. Vosk is loaded lazily for long
+    # Kazakh dictation; warming it here used to delay the wake listener.
+    if language=='auto' and not cancelled.is_set():
         from .services import kazakh_asr
         if kazakh_asr.available():kazakh_asr.prepare()
 
@@ -92,7 +94,7 @@ def transcribe(audio, language, cancelled, hint=None,fast=False,speech_segment=F
     if cancelled.is_set():return ''
     result=_transcribe(audio,language,cancelled,hint=vocabulary_hint(hint) if personal else hint,fast=fast,speech_segment=speech_segment)
     if cancelled.is_set():return ''
-    if not hasattr(result,'language') and language in ('kk','ru','en'):
+    if language in ('kk','ru','en'):
         from .services.voice_text import VoiceText
         result=VoiceText(result,language)
     return correct_transcript(result) if personal else result
@@ -242,6 +244,8 @@ def recognize(language, cancelled, hint=None,wake_name='',on_detect=lambda:None)
 
 def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lambda:None):
     """Decode captured audio once per needed language; never reopen the microphone."""
+    if language in ('kk','ru','en'):
+        return _decode_manual_wake(audio,language,cancelled,wake_name,on_detect)
     from .services.voice import wake_phrase
     decode='ru' if wake_name.strip().casefold() in ('kaito','кайто','қайто') else language
     text=transcribe(audio,decode,cancelled,hint=hint,fast=True,personal=False)
@@ -253,6 +257,20 @@ def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lam
         command=wake_phrase(text,wake_name)
     if command is not None and not cancelled.is_set():
         on_detect()
+        # Kaito's proper-name verifier is independent of command language.
+        # In manual mode every command decode is pinned to the selected language;
+        # no automatic or alternative-language command passes are started.
+        if command and language in ('kk','en') and decode!=language:
+            from .services.voice_text import VoiceText,has_negation
+            from .services.voice import confirmed_kazakh_command
+            from .services.voice_commands import parse_command
+            if has_negation(command):return VoiceText(text,language)
+            accurate=transcribe(audio,language,cancelled,hint=hint,fast=True,personal=False)
+            if cancelled.is_set():return ''
+            refined=confirmed_kazakh_command(accurate,wake_name) if language=='kk' else wake_phrase(accurate,wake_name)
+            if refined is None and parse_command(accurate) is not None:refined=str(accurate)
+            if refined is None:return VoiceText(wake_name,language)
+            return VoiceText(wake_name+', '+refined,language)
         if command:
             from .services.voice_commands import parse_command
             from .services.voice_text import VoiceText,has_negation
@@ -291,3 +309,49 @@ def decode_wake_audio(audio,language,cancelled,wake_name,hint=None,on_detect=lam
             refined=wake_phrase(accurate,wake_name)
             return wake_name+', '+refined if refined is not None else wake_name
     return text
+
+
+def _decode_manual_wake(audio,language,cancelled,wake_name,on_detect):
+    """Verify a name, then decode commands only in the chosen speech language.
+
+    Kaito is a proper name missing from older Kazakh vocabularies. Russian may
+    verify that name, but its command text is never used as a positive command
+    in Kazakh mode. No automatic language detection or translation occurs.
+    """
+    import re
+    from .services.voice import wake_phrase,confirmed_kazakh_command
+    from .services.voice_text import VoiceText,has_negation
+    from .services.voice_commands import parse_command
+    kaito=wake_name.strip().casefold() in ('kaito','кайто','қайто')
+    verifier='ru' if kaito and language=='kk' else language
+    # A vocabulary prompt changed clear «ютуб аш» into English "YouTube Bash"
+    # and ordinary «қайта қос» into Kaito in fixture tests. Start unprompted.
+    text=transcribe(audio,verifier,cancelled,fast=True,personal=False)
+    command=wake_phrase(text,wake_name)
+    unprompted_negative=str(text) if has_negation(text) else ''
+    if command is None and kaito and verifier=='ru' and re.match(r'^\s*(?:кайдо|кайду|кейдо|кейду)(?=$|[\s,.!?:;])',str(text),re.I):
+        # Retry only an independently heard, separated near-spelling of the
+        # name. Never prompt ordinary «қайта/қайда» into becoming a wake word.
+        text=transcribe(audio,verifier,cancelled,hint='Kaito, Кайто, YouTube, Ютуб, Google, Spotify',fast=True,personal=False)
+        command=wake_phrase(text,wake_name)
+    if cancelled.is_set():return ''
+    if command is None:return VoiceText(text,language)
+    on_detect()
+    if not command:return VoiceText(wake_name,language)
+    if unprompted_negative:return VoiceText(wake_name+', '+unprompted_negative,language)
+    if has_negation(command):return VoiceText(wake_name+', '+command,language)
+    if verifier!=language:
+        selected=transcribe(audio,language,cancelled,fast=True,personal=False)
+        if cancelled.is_set():return ''
+        refined=confirmed_kazakh_command(selected,wake_name)
+        # The name was independently verified. Whisper can omit that name
+        # from a complete question; keep the question rather than discard it.
+        command=str(selected).strip() if refined is None else refined
+    if not command:return VoiceText(wake_name,language)
+    if has_negation(command):return VoiceText(wake_name+', '+command,language)
+    brand=re.search(r'\b(?:you\s*tube|ютуб|ютюб|ютьюб|google|гугл|spotify|спотифай)',command,re.I)
+    question=re.search(r'\b(?:what|why|how|which|что|как|почему|зачем|какой|қалай|неге|қандай|кім|қашан|деген)\b',command,re.I)
+    if brand and len(command.split())<=4 and not question:
+        ambiguous=re.search(r'(?:\b(?:tash|thash|tas|таш)\b|(?:ютуб|youtube)[-]?таш\b)',command,re.I)
+        if ambiguous or parse_command(command) is None:return VoiceText(wake_name,language)
+    return VoiceText(wake_name+', '+command,language)

@@ -3,6 +3,7 @@ from unittest.mock import Mock,patch
 import numpy as np
 import pytest
 from doai import local_voice
+from doai.services.voice import wake_phrase
 
 @pytest.fixture(autouse=True)
 def fake_speech_activity():
@@ -17,7 +18,8 @@ def test_long_leading_silence_is_not_sent_to_decoder():
         return np.full((1600,1),.006 if 40<=index[0]<46 else 0,dtype=np.float32),False
     stream.read.side_effect=read;heard=Mock()
     with patch('sounddevice.InputStream',return_value=stream),patch('doai.local_voice.time.monotonic',side_effect=lambda:clock[0]),patch('doai.local_voice.transcribe',return_value='Кайто') as decode:
-        assert local_voice.recognize('kk',Event(),wake_name='Kaito',on_detect=heard)=='Кайто'
+        result=local_voice.recognize('kk',Event(),wake_name='Kaito',on_detect=heard)
+        assert wake_phrase(result,'Kaito')=='' and result.language=='kk'
     audio=decode.call_args.args[0]
     assert len(audio)<16000*2 and decode.call_args.kwargs['fast']
     assert decode.call_args.args[1]=='ru'
@@ -30,5 +32,5 @@ def test_recognized_russian_command_does_not_wait_for_second_language_decode():
         return np.full((1600,1),.02 if index[0]<8 else 0,dtype=np.float32),False
     stream.read.side_effect=read
     with patch('sounddevice.InputStream',return_value=stream),patch('doai.local_voice.time.monotonic',side_effect=lambda:clock[0]),patch('doai.local_voice.transcribe',return_value='Кайто, открой Ютуб') as decode:
-        result=local_voice.recognize('kk',Event(),wake_name='Kaito')
-    assert result=='Кайто, открой Ютуб' and decode.call_count==1
+        result=local_voice.recognize('ru',Event(),wake_name='Kaito')
+    assert wake_phrase(result,'Kaito')=='открой Ютуб' and result.language=='ru' and decode.call_count==1

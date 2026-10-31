@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from ..config import data_dir
 
-SKINS = ('orbit', 'seed', 'ribbon', 'cat', 'ghost', 'moth', 'nova')
+from .skin_catalog import SKINS,brand_skin
 VOICE_MODES = ('inherit', 'system', 'natural', 'clone')
 _LOCK = RLock()
 
@@ -18,7 +18,7 @@ def normalize_preferences(value):
     personality = value.get('personality', '')
     voice = value.get('voice', 'inherit')
     gender = value.get('gender', 'female')
-    skin = value.get('skin', 'orbit')
+    skin = value.get('skin', 'agent')
     share_memory = value.get('share_memory', False)
     if (not isinstance(personality, str) or len(personality) > 1200
             or voice not in VOICE_MODES or gender not in ('female', 'male') or skin not in SKINS
@@ -99,6 +99,7 @@ def effective_config(config, agent_id, preferences=None):
     result.natural_voice_gender = 'female'
     if value is None:
         result.mascot_skin = config.agent_skins.get(agent_id, config.mascot_skin)
+        if result.mascot_skin=='agent':result.mascot_skin=brand_skin((profile or {}).get('brand') or (profile or {}).get('name') or agent_id.removeprefix('catalog_'))
         return result
     if style['personality']:
         result.personality = style['personality']
@@ -109,5 +110,6 @@ def effective_config(config, agent_id, preferences=None):
     if result.tts_voice == 'clone' and not result.voice_reference:
         result.tts_voice = 'system'
     result.natural_voice_gender = style['gender']
-    result.mascot_skin = style['skin']
+    result.mascot_skin = config.agent_skins.get(agent_id,style['skin'])
+    if result.mascot_skin=='agent':result.mascot_skin=brand_skin((profile or {}).get('brand') or (profile or {}).get('name') or agent_id.removeprefix('catalog_'))
     return result

@@ -88,7 +88,7 @@ def test_disabling_and_reenabling_wake_discards_old_acknowledgement(bridge):
 
 
 def test_voice_question_is_spoken_when_checkbox_is_off(bridge):
-    b=bridge;b.config.speak_answers=False;b.speak=Mock();jobs=[];b.run_job=lambda *args:jobs.append(args)
+    b=bridge;b.config.speech_language='en';b.config.speak_answers=False;b.speak=Mock();jobs=[];b.run_job=lambda *args:jobs.append(args)
     b.provider=Mock(last_error_type='',supports_stream=False);b.provider.reply.return_value='The answer is four.'
     b.send('What is two plus two?',spoken=True)
     work,done=jobs.pop(0)[:2];done(work())

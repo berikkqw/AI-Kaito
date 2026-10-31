@@ -20,8 +20,29 @@ from ..platform_win import read_secret, write_secret
 
 
 class LoginRequired(Exception):
-    def __init__(self, stage='login', qr=''):
-        self.stage, self.qr = stage, qr
+    def __init__(self, stage='login', qr='', error='', retry_after=0):
+        self.stage, self.qr, self.error, self.retry_after = stage, qr, error, retry_after
+
+
+class MessengerFailure(Exception):
+    def __init__(self, code, retry_after=0):
+        self.code, self.retry_after = code, retry_after
+        super().__init__(code)
+
+
+def instagram_failure(error):
+    """Typed failures only: never surface response bodies or account secrets."""
+    name=type(error).__name__
+    if name=='TwoFactorRequired':return LoginRequired('twofactor',error='messenger_twofactor')
+    if name in ('BadPassword','BadCredentials'):return LoginRequired('login',error='messenger_bad_credentials')
+    if name in ('LoginRequired','ClientLoginRequired'):return LoginRequired('login',error='messenger_session_expired')
+    if any(value in name for value in ('Challenge','Captcha','RecoveryForm','NewPasswordForm')):
+        return LoginRequired('challenge',error='messenger_challenge')
+    if name in ('PleaseWaitFewMinutes','RateLimitError','FeedbackRequired'):
+        return MessengerFailure('messenger_rate_limited',300)
+    if name in ('ClientConnectionError','ConnectTimeout','ReadTimeout','Timeout','ConnectionError','ProxyError'):
+        return MessengerFailure('messenger_network_timeout',15)
+    return MessengerFailure('messenger_connection_error')
 
 
 def secret_path(service):
@@ -104,28 +125,53 @@ class TelegramClient:
 
 
 class InstagramClient:
-    def __init__(self): self.client=None
+    def __init__(self):
+        self.client=None;self.pending={};self.saved_username=''
 
     def connect(self, fields):
         from instagrapi import Client
-        from instagrapi.exceptions import TwoFactorRequired, ChallengeRequired
-        settings=load('instagram')
+        saved=load('instagram')
+        settings=saved.get('settings',saved)
+        self.saved_username=str(saved.get('username','')) if 'settings' in saved else self.saved_username
+        username=str(fields.get('username','')).strip()
+        password=str(fields.get('password',''))
+        code=str(fields.get('code','')).strip().replace(' ','')
+        if code and (not code.isdigit() or not 6<=len(code)<=8):
+            raise LoginRequired('twofactor',error='messenger_invalid_code')
+        old_username=self.pending.get('username') or getattr(self.client,'username','') or self.saved_username
+        fresh=bool(fields.get('reset') or (username and password and not self.pending) or (username and settings and not old_username) or (username and old_username and username.casefold()!=str(old_username).casefold()))
+        if fresh:
+            self.close();self.client=None;self.pending={};settings={}
         if not self.client:
+            # request_timeout is the SDK's deliberate per-request sleep, not a
+            # network timeout. Keep modest pacing; network retries stay bounded.
             self.client=Client(request_timeout=1, session_retry_total=0)
             self.client.read_timeout=15
             self.client.logger.disabled=True
             # Never attempt to solve an Instagram security challenge automatically.
             self.client.handle_exception=lambda client, exc: (_ for _ in ()).throw(exc)
             if settings: self.client.set_settings(settings)
-        if not fields.get('username'):
-            if not settings: raise LoginRequired()
-            self.client.direct_threads(amount=1)
-            return
         try:
-            self.client.login(fields['username'], fields.get('password',''), verification_code=fields.get('code',''))
-        except TwoFactorRequired: raise LoginRequired('twofactor') from None
-        except ChallengeRequired: raise LoginRequired('challenge') from None
-        save('instagram', self.client.get_settings())
+            if username and password:
+                self.pending=dict(username=username,password=password)
+            if self.pending and (username or password or code or fields.get('retry')):
+                self.client.login(self.pending['username'],self.pending['password'],verification_code=code)
+            elif settings:
+                # Saved cookie validation is read-only. Never guess a password
+                # or silently relogin after an expired/blocked session.
+                self.client.direct_threads(amount=1)
+            else:
+                raise LoginRequired('login')
+        except LoginRequired:raise
+        except Exception as error:
+            failure=(LoginRequired('twofactor',error='messenger_code_rejected')
+                     if code and self.pending and type(error).__name__ in ('BadCredentials','BadPassword')
+                     else instagram_failure(error))
+            if isinstance(failure,LoginRequired) and failure.stage=='login':self.pending={}
+            raise failure from None
+        current=self.pending.get('username') or username or self.saved_username
+        save('instagram',dict(version=1,username=current,settings=self.client.get_settings()))
+        self.saved_username=current;self.pending={}
 
     def chats(self):
         rows=[]
@@ -146,6 +192,7 @@ class InstagramClient:
         return message(m.id,m.text or text,True)
 
     def close(self):
+        self.pending={}
         if self.client:
             self.client.private.close();self.client.public.close()
 
@@ -154,7 +201,36 @@ class WhatsAppClient:
     def __init__(self):
         self.process=None
         self.http=requests.Session();self.http.trust_env=False
-        self.base='';self.device='doai'
+        self.base='';self.device='doai';self.contacts={};self.contacts_at=float('-inf')
+
+    @staticmethod
+    def contact_key(value):
+        value=str(value or '').strip()
+        if '@' not in value:return value
+        user,server=value.rsplit('@',1)
+        # Device-qualified PN JIDs identify the same saved contact. LIDs and
+        # groups are separate namespaces; never turn their digits into phones.
+        if server in ('s.whatsapp.net','c.us'):return user.split(':',1)[0]+'@s.whatsapp.net'
+        return value
+
+    def refresh_contacts(self):
+        if time.monotonic()-self.contacts_at<60:return
+        self.contacts_at=time.monotonic()
+        try:
+            data=self.request('GET','/user/my/contacts')
+            entries=data if isinstance(data,list) else data.get('data',data.get('contacts',[])) or []
+            contacts={}
+            for item in entries:
+                if not isinstance(item,dict):continue
+                label=str(item.get('full_name') or item.get('name') or item.get('push_name') or '').strip()
+                if not label:continue
+                for key in ('jid','id','lid','phone_jid'):
+                    identifier=self.contact_key(item.get(key))
+                    if identifier:contacts[identifier]=label[:200]
+            self.contacts=contacts
+        except (requests.RequestException,RuntimeError,ValueError,TypeError,AttributeError):
+            # Chat sync remains usable when an older gateway lacks contacts.
+            pass
 
     def request(self, method, path, body=None):
         r=self.http.request(method,self.base+path,json=body,timeout=45 if path.endswith('/login') else 15,allow_redirects=False)
@@ -198,9 +274,15 @@ class WhatsAppClient:
             raise LoginRequired('qr','data:image/png;base64,'+base64.b64encode(png).decode())
 
     def chats(self):
+        self.refresh_contacts()
         data=self.request('GET','/chats?limit=30')
         entries=data if isinstance(data,list) else (data.get('data',data.get('chats',[])) or [])
-        return [dict(row(c.get('jid',c.get('id','')),c.get('name') or c.get('jid',''),c.get('last_message_time','') or '',0), activity=c.get('last_message_time','')) for c in entries]
+        result=[]
+        for c in entries:
+            identifier=c.get('jid',c.get('id',''))
+            label=self.contacts.get(self.contact_key(identifier)) or c.get('name') or c.get('display_name') or identifier
+            result.append(dict(row(identifier,label,c.get('last_message') or c.get('last_message_time','') or '',0),activity=c.get('last_message_time','')))
+        return result
 
     def messages(self, chat):
         data=self.request('GET','/chat/'+quote(chat,safe='')+'/messages?limit=40')

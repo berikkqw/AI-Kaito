@@ -1,4 +1,10 @@
-# Do AI Island 0.24.0
+# Do AI Island 0.29.0
+
+Run `dist/companion-029/DoAI/DoAI.exe`. Keep its complete folder. Current setup and behavior are documented at the top of [README.md](README.md), including manual KK/RU/EN speech, colored vector skins, independent chats, opt-in local screen context, and QR-free iPhone pairing.
+
+For live commands, version 0.29 uses the selected-language Whisper path (the small GPU model when available). Vosk remains a lazy dictation fallback. Speech endpoint latency is roughly 400 ms at the current audio block size; decoding and speech synthesis add their own time. The older measurements and configuration below describe 0.24 and are retained for development history.
+
+## Historical notes: 0.24
 
 Run `dist/companion-024/DoAI/DoAI.exe` after fully quitting the old process. Keep models, voice-runtime and _internal beside the executable.
 

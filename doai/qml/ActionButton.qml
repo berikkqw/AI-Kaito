@@ -2,12 +2,13 @@ import QtQuick
 import QtQuick.Controls
 Button {
     id:root
-    property color accent:win.ink
+    property color accent:win.accent
     property bool primary:false
+    property bool tinted:false
     property bool iconOnly:true
     property string symbol:win.symbolFor(text)
-    readonly property color foreground:primary?win.surface:win.ink
-    readonly property int motion:win.s.reduceMotion?0:120
+    readonly property color foreground:primary||tinted?accent:win.ink
+    readonly property int motion:win.s.reduceMotion?0:150
     implicitWidth:iconOnly?30:Math.max(42,label.implicitWidth+26+(symbol.length?22:0))
     implicitHeight:30;leftPadding:0;rightPadding:0
     hoverEnabled:true;focusPolicy:Qt.StrongFocus
@@ -22,10 +23,10 @@ Button {
         }
     }
     background:Rectangle {
-        color:root.primary?win.ink:root.down||root.hovered?win.hoverFill:root.iconOnly?"transparent":win.raised
+        color:root.primary?win.tint(root.accent,root.down?0.3:root.hovered?0.24:0.17):root.down||root.hovered?win.hoverFill:root.iconOnly?"transparent":win.raised
         radius:Math.min(height/2,root.iconOnly?14:12);antialiasing:true
-        border.width:root.activeFocus||!root.iconOnly?1:0
-        border.color:root.activeFocus?(root.primary?win.muted:win.ink):root.primary?win.ink:win.line
+        border.width:root.activeFocus||root.primary||!root.iconOnly?1:0
+        border.color:root.activeFocus?root.accent:root.primary?win.tint(root.accent,0.32):win.line
         Behavior on color { ColorAnimation { duration:root.motion } }
         Behavior on border.color { ColorAnimation { duration:root.motion } }
     }

@@ -3,35 +3,64 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ScrollView {
     id:root;clip:true;property bool adding:false
-    ColumnLayout { width:root.availableWidth;spacing:8
-        Row {
-            spacing:6
-            ActionButton { iconOnly:false;symbol:"agents";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
-            ActionButton { iconOnly:false;symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");onClicked:root.adding=!root.adding }
-            ActionButton { iconOnly:false;symbol:"plus";text:"Grok API";onClicked:{root.adding=true;kind.currentIndex=0;name.text="Grok API";endpoint.text="https://api.x.ai/v1";modelName.text="grok-4.7"} }
+    readonly property var selected:win.agentItems.find(function(a){return a.id===(win.focusedAgentId||win.s.activeAgent)})||win.activeAgentRow
+    function quotaHint(a){var rows=[a.name,win.statusText(a)];if(!a.limited){if(a.usage>=0)rows.push(win.duration(300)+": "+Math.round(100-a.usage)+"%");if(a.weekly>=0)rows.push(win.duration(10080)+": "+Math.round(100-a.weekly)+"%");if(a.usage<0&&a.weekly<0)rows.push(a.id==="ollama"?win.t("Жергілікті модель · API лимиті жоқ","Локальная модель · без API-лимита","Local model · no API quota"):win.tr("quota_unknown"))}return rows.join(" · ")}
+    ColumnLayout { width:root.availableWidth;spacing:9
+        RowLayout { Layout.fillWidth:true;spacing:5
+            BrandLogo { agent:root.selected;Layout.preferredWidth:23;Layout.preferredHeight:23 }
+            Rectangle { width:6;height:6;radius:3;color:win.statusColor(root.selected) }
+            ActionButton { visible:!root.adding;symbol:"settings";text:win.tr("agent_style");onClicked:{win.focusedAgentId=root.selected.id;win.act("agent_style")} }
+            ActionButton { visible:!root.adding;symbol:"chat";text:win.t("Жаңа чат","Новый чат","New chat");enabled:root.selected.kind!=="launcher";onClicked:win.act("chat_new",{agent:root.selected.id,mode:"general"}) }
+            ActionButton { visible:!root.adding&&(root.selected.id==="claude_cli"||root.selected.catalogId==="codex");symbol:"info";text:win.tr("usage_title");onClicked:win.act("plan",{source:root.selected.catalogId==="codex"?"codex":"claude"}) }
+            ActionButton { visible:!root.adding&&root.selected.id==="claude_cli";symbol:"external";text:win.tr("agent_login");onClicked:win.act("launch_agent",{id:root.selected.id}) }
+            ActionButton { visible:!root.adding&&root.selected.kind!=="chat"&&!root.selected.web;symbol:"trash";text:win.tr("remove");onClicked:win.act(root.selected.catalogId?"catalog_toggle":"remove_agent",{id:root.selected.catalogId||root.selected.id}) }
+            Item { Layout.fillWidth:true }
             ActionButton { visible:!root.adding;symbol:"refresh";text:win.tr("fallback_hint");primary:win.s.autoFallback;onClicked:win.act("auto_fallback",{enabled:!win.s.autoFallback}) }
-            ActionButton { visible:!root.adding;symbol:"claude";text:win.tr("tab_claude");onClicked:win.act("tab",{tab:"claude"}) }
+            ActionButton { symbol:"agents";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
+            ActionButton { symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");primary:root.adding;onClicked:root.adding=!root.adding }
         }
-        Repeater { model:win.agentItems
-            Rectangle { required property var modelData;visible:!root.adding;Layout.fillWidth:true;Layout.preferredHeight:48;radius:18;color:win.raised;border.color:win.s.activeAgent===modelData.id?win.muted:win.line;border.width:1
-                RowLayout { anchors.fill:parent;anchors.margins:8;spacing:6
-                    BrandLogo { agent:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18 }
-                    Mascot { Layout.preferredWidth:24;Layout.preferredHeight:24;skin:win.s.agentSkins[modelData.id]||"orbit";animate:false;mood:"idle" }
-                    Text { text:modelData.name;textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;font.weight:Font.Medium;elide:Text.ElideRight;Layout.fillWidth:true;Layout.minimumWidth:0 }
-                    ActionButton { symbol:"settings";text:win.tr("agent_style");onClicked:{win.focusedAgentId=modelData.id;win.act("agent_style")} }
-                    RoundedCombo { Layout.preferredWidth:80;model:["orbit","seed","ribbon","cat","ghost","moth","nova"];currentIndex:Math.max(0,model.indexOf(win.s.agentSkins[modelData.id]||"orbit"));onActivated:win.act("skin",{id:modelData.id,skin:currentText}) }
-                    Text { text:modelData.limited?"!":modelData.usage<0?"—":Math.round(100-modelData.usage)+"%";color:win.ink;font.pixelSize:12
-                        HoverHandler { id:quotaHover }
-                        CompactTip { visible:quotaHover.hovered;text:modelData.limited?win.tr("quota_reached"):modelData.usage<0?win.tr("quota_unknown"):win.tr("remaining")+": "+Math.round(100-modelData.usage)+"%" }
+        GridLayout { visible:!root.adding;Layout.fillWidth:true;columns:4;columnSpacing:7;rowSpacing:7
+            Repeater { model:win.agentItems
+                Button { id:agentTile;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:110;implicitHeight:82;hoverEnabled:true
+                    readonly property real remaining:win.remaining(modelData)
+                    readonly property color brand:win.brandColor(modelData)
+                    readonly property bool selected:win.s.activeAgent===modelData.id
+                    Accessible.name:root.quotaHint(modelData)
+                    background:Rectangle { radius:19;color:win.raised;border.width:agentTile.activeFocus||agentTile.selected?1.5:1;border.color:agentTile.activeFocus||agentTile.selected?win.tint(agentTile.brand,0.7):win.line
+                        Rectangle { anchors.fill:parent;radius:parent.radius;color:win.tint(agentTile.brand,agentTile.down?0.19:agentTile.hovered?0.13:agentTile.selected?0.075:0.025)
+                            Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:160 } }
+                        }
                     }
-                    ActionButton { width:32;height:32;symbol:modelData.kind==="launcher"?"play":"check";text:win.tr(modelData.kind==="launcher"?"open":"activate");primary:win.s.activeAgent===modelData.id;onClicked:win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id}) }
-                    ActionButton { visible:modelData.id==="claude_cli"||modelData.catalogId==="codex";symbol:"info";text:win.tr("usage_title");onClicked:win.act("plan",{source:modelData.catalogId==="codex"?"codex":"claude"}) }
-                    ActionButton { visible:modelData.id==="claude_cli";symbol:"claude";text:win.tr("agent_login");onClicked:win.act("launch_agent",{id:modelData.id}) }
-                    ActionButton { visible:modelData.kind!=="chat"&&!modelData.web;symbol:"trash";text:win.tr("remove");onClicked:win.act(modelData.catalogId?"catalog_toggle":"remove_agent",{id:modelData.catalogId||modelData.id}) }
+                    contentItem:Item {
+                        BrandLogo { agent:modelData;anchors.horizontalCenter:parent.horizontalCenter;y:9;width:29;height:29;scale:agentTile.down?0.92:1
+                            Behavior on scale { NumberAnimation { duration:win.s.reduceMotion?0:140;easing.type:Easing.OutCubic } }
+                        }
+                        Rectangle { x:parent.width-13;y:9;width:6;height:6;radius:3;color:win.statusColor(modelData) }
+                        RowLayout { anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:10;spacing:6
+                            Rectangle { Layout.fillWidth:true;height:4;radius:2;color:win.line
+                                Rectangle { width:parent.width*Math.max(0,agentTile.remaining)/100;height:4;radius:2;color:win.quotaColor(agentTile.remaining)
+                                    Behavior on width { NumberAnimation { duration:win.s.reduceMotion?0:240;easing.type:Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:200 } }
+                                }
+                            }
+                            Text { text:win.quotaText(modelData);color:win.quotaColor(agentTile.remaining);font.pixelSize:11;font.weight:Font.DemiBold;Layout.minimumWidth:26;horizontalAlignment:Text.AlignRight }
+                        }
+                    }
+                    onClicked:{win.focusedAgentId=modelData.id;win.act(modelData.kind==="launcher"?"launch_agent":"select_agent",{id:modelData.id})}
+                    CompactTip { visible:agentTile.hovered;text:root.quotaHint(modelData) }
                 }
             }
         }
-        Text { text:win.s.agentStatus;color:win.ink;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true;visible:text.length>0 }
+        Text { text:win.s.agentStatus;color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true;visible:text.length>0 }
+        RowLayout { visible:root.adding;Layout.fillWidth:true
+            Text { text:win.tr("add_agent");color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;Layout.fillWidth:true }
+            Button { id:grokPreset;implicitWidth:35;implicitHeight:30;hoverEnabled:true;Accessible.name:"Grok API"
+                background:Rectangle { radius:12;color:grokPreset.hovered?win.hoverFill:win.raised;border.color:win.line }
+                contentItem:Item { BrandLogo { agent:({id:"grok_web"});anchors.centerIn:parent;width:19;height:19 } }
+                onClicked:{kind.currentIndex=0;name.text="Grok API";endpoint.text="https://api.x.ai/v1";modelName.text="grok-4.7"}
+                CompactTip { visible:grokPreset.hovered;text:"Grok API" }
+            }
+        }
         RoundedField { visible:root.adding;id:name;placeholderText:win.tr("name");Layout.fillWidth:true }
         Text { visible:root.adding&&endpoint.text.indexOf("api.x.ai")>=0;text:win.tr("grok_api_hint");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true }
         RoundedCombo { visible:root.adding;id:kind;textRole:"label";valueRole:"value";model:[{label:win.tr("agent_api"),value:"compatible"},{label:win.tr("agent_app"),value:"launcher"}];Layout.fillWidth:true }
