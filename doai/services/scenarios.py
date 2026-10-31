@@ -55,6 +55,15 @@ def normalize_step(step):
     if not isinstance(step, dict):
         raise ValueError('invalid_routine_step')
     kind = step.get('kind')
+    if kind == 'application':
+        allowed={'notepad','calculator','explorer','paint','chrome','edge','word','excel','vscode'}
+        value=str(step.get('value','')).strip().lower()
+        if value not in allowed:raise ValueError('invalid_routine_step')
+        return {'kind':kind,'value':value}
+    if kind == 'document':
+        value=Path(str(step.get('value',''))).expanduser()
+        if not value.is_absolute() or value.suffix.lower() not in ('.pdf','.docx','.xlsx','.pptx','.txt','.md','.png','.jpg','.jpeg'):raise ValueError('invalid_routine_step')
+        return {'kind':kind,'value':str(value.resolve())}
     if kind == 'open_url':
         return {'kind': kind, 'value': safe_url(step.get('value'))}
     if kind == 'volume':
@@ -112,7 +121,8 @@ def preview_steps(routine, language='kk'):
         'ru': ('Открыть сайт: {}', 'Громкость: {}%', 'Таймер: {} мин'),
         'en': ('Open website: {}', 'Volume: {}%', 'Timer: {} min'),
     }.get(language, ('Open website: {}', 'Volume: {}%', 'Timer: {} min'))
-    return [labels[('open_url', 'volume', 'timer').index(step['kind'])].format(step['value'])
+    extra={'kk':('Қолданба: ','Файл: '),'ru':('Приложение: ','Файл: '),'en':('App: ','File: ')}.get(language,('App: ','File: '))
+    return [((extra[0] if step['kind']=='application' else extra[1])+step['value']) if step['kind'] in ('application','document') else labels[('open_url', 'volume', 'timer').index(step['kind'])].format(step['value'])
             for step in normalize_routine(routine)['steps']]
 
 

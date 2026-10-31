@@ -119,9 +119,9 @@ class CommandService(QObject):
         if cancelled is not None and cancelled.is_set():raise InterruptedError()
         from .action_history import record_action
         language=language or self.bridge.config.language
-        names={'website':'open_website','application':'open_application','volume':'set_volume',
+        names={'document':'open_file','website':'open_website','application':'open_application','volume':'set_volume',
                'mute':'mute','timer':'set_timer','timer_stop':'timer_stop','music':'media_control','track':'play_music'}
-        keys={'website':'url','application':'app_name','volume':'value'}
+        keys={'document':'path','website':'url','application':'app_name','volume':'value'}
         name=names.get(command.kind,command.kind)
         args={keys.get(command.kind,'value'):command.value}
         return record_action(name,args,lambda:self._execute(command,cancelled,language),
@@ -136,6 +136,10 @@ class CommandService(QObject):
         try:
             if command.kind=='website':
                 platform_win.open_website(command.value);answer=say('command_opened',target=urlparse(command.value).hostname)
+            elif command.kind=='document':
+                from .scenarios import normalize_step
+                checked=normalize_step({'kind':'document','value':command.value})
+                platform_win.open_file(checked['value']);answer=say('command_opened',target=checked['value'])
             elif command.kind=='application':
                 platform_win.open_application(command.value);answer=say('command_opened',target=command.value)
             elif command.kind=='volume':

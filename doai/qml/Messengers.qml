@@ -10,6 +10,14 @@ Rectangle {
     readonly property int unreadCount:(m.chats||[]).reduce(function(total,row){return total+(row.unread||0)},0)
     readonly property bool challenge:service==="instagram"&&m.stage==="challenge"
     readonly property bool secondFactor:m.stage==="code"||m.stage==="twofactor"
+    Popup { id:tones;width:180;padding:8;x:root.width-width-8;y:42;onVisibleChanged:win.dialogOpen=visible
+        background:Rectangle { radius:16;color:win.raised;border.color:win.line }
+        contentItem:Column { spacing:4
+            Repeater { model:[{id:"short",label:win.t("Қысқа","Кратко","Short")},{id:"friendly",label:win.t("Достық","Дружелюбно","Friendly")},{id:"formal",label:win.t("Ресми","Официально","Formal")}]
+                ActionButton { required property var modelData;width:164;symbol:"pen";iconOnly:false;text:modelData.label;onClicked:{tones.close();win.act("reply_draft",{service:root.service,tone:modelData.id})} }
+            }
+        }
+    }
     function send(){if(!m.busy&&reply.text.trim().length)win.act("messenger_send",{service:service,chat:m.chat,text:reply.text})}
     function connect(){win.act("messenger_connect",{service:service,api_id:api.text,api_hash:hash.text,phone:service==="telegram"?user.text:"",username:service==="instagram"?user.text:"",password:password.text,code:code.text});password.clear();code.clear()}
     Rectangle { x:1;y:1;width:parent.width-2;height:72;radius:21;gradient:Gradient { GradientStop { position:0;color:win.tint(root.brandColor,0.11) } GradientStop { position:1;color:"transparent" } } }
@@ -20,6 +28,7 @@ Rectangle {
                 Icon { anchors.centerIn:parent;name:root.service;width:17;height:17;color:root.brandColor }
             }
             Text { text:m.chat?m.title:root.brand;Layout.fillWidth:true;elide:Text.ElideRight;color:win.ink;font.weight:Font.DemiBold;font.pixelSize:13;textFormat:Text.PlainText }
+            ActionButton { visible:!!m.chat;width:27;height:27;symbol:"pen";text:win.t("Жауап жобасы","Черновик ответа","Draft reply");enabled:!win.s.busy&&!win.s.study.busy;onClicked:tones.open() }
             ActionButton { visible:!!m.chat;width:27;height:27;symbol:"heart";text:win.t("Маңызды чат","Важный чат","Important chat");primary:(win.s.focusImportantChats||[]).indexOf(service+":"+m.chat)>=0;onClicked:win.act("focus_chat",{service:service,chat:m.chat}) }
             Rectangle { width:6;height:6;radius:3;color:m.busy?win.caution:m.status==="connected"?win.positive:m.error?win.negative:win.muted }
             Text { visible:!m.chat&&root.unreadCount>0;text:root.unreadCount;horizontalAlignment:Text.AlignRight;color:root.brandColor;font.pixelSize:11;font.weight:Font.DemiBold }

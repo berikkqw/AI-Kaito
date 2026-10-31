@@ -75,14 +75,14 @@ def test_invalid_screen_selections_are_rejected(selection):
 def test_screen_helper_sends_only_selected_crop_on_explicit_action(bridge):
     import base64
     b=bridge;b.screen_picture=QPixmap(1000,600);b.screen_picture.fill(QColor('white'))
-    b.screen_preview='synthetic';b.send=Mock()
+    b.screen_preview='synthetic';b.explain_selection=Mock()
     assert not b.attachments
     b.analyze_screen(dict(x=.1,y=.2,width=.3,height=.4,operation='translate'))
     assert b.screen_picture is None and b.screen_preview==''
     img=QImage.fromData(QByteArray(base64.b64decode(b.attachments[0]['source']['data'])))
     # Scaling preserves the selected crop's 300:240 aspect ratio.
     assert img.width()/img.height()==pytest.approx(300/240,abs=.01)
-    assert b.send.call_args.args[0]==screen_prompt('translate','kk')
+    assert b.explain_selection.call_args.args[0]==screen_prompt('translate','kk')
 
 
 def test_capture_requires_confirmation_and_does_not_start_on_page_open(bridge):

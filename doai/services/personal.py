@@ -187,3 +187,13 @@ class PersonalStore:
             self.action("task_save", {"title": task.group(1).strip()})
             return wording(language, "Жоспарға қостым.", "Добавил в план.", "Added to your plan.")
         return None
+
+
+def daily_review(language='kk'):
+    done=database.completed_today();pending=[row for row in database.list_tasks() if row['status']!='done']
+    title=wording(language,'Күндік қорытынды','Итоги дня','Daily review')
+    completed=wording(language,'Бүгін аяқталған','Завершено сегодня','Completed today')
+    remaining=wording(language,'Қалған тапсырмалар','Оставшиеся задачи','Remaining tasks')
+    return (f"{title}\n{completed}: {len(done)}\n"+'\n'.join('✓ '+r['title'] for r in done[:12])
+            +f"\n{remaining}: {len(pending)}\n"+'\n'.join('• '+r['title'] for r in pending[:12])
+            +'\n'+wording(language,'Тек қолданбада белгіленген тапсырмалар есептеледі.','Учитываются только задачи, отмеченные в приложении.','Only tasks tracked in the app are included.'))

@@ -1,3 +1,7 @@
+## Current release: 0.34.0
+
+Run `dist/companion-034/DoAI/DoAI.exe`. See README.md for learning cards, folder search, routines, reply drafts and manual request recovery.
+
 # Do AI Island 0.33.0
 
 Run `dist/companion-033/DoAI/DoAI.exe`. Keep its complete folder. Current setup and behavior are documented at the top of [README.md](README.md), including 14 transparent chibi heads with continuous mouth, gaze, blink and petting animation, manual KK/RU/EN speech, independent chats, opt-in local screen context, and native trusted iPhone USB/Wi-Fi access. Native phone access covers explicit device/app metadata and selected media downloads, not screen mirroring or the complete iOS filesystem. The optional browser transfer remains separate.

@@ -1,8 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 ColumnLayout {
     id:root;objectName:"routinesPage";spacing:7
+    property int fileStep:-1
+    FileDialog { id:stepFile;nameFilters:["Documents (*.pdf *.docx *.xlsx *.pptx *.txt *.md *.png *.jpg *.jpeg)"];onVisibleChanged:win.dialogOpen=visible;onAccepted:{if(root.fileStep>=0&&root.fileStep<root.draftSteps.length)root.update(root.fileStep,"value",decodeURIComponent(selectedFile.toString().replace(/^file:\/\/\//,"")))} }
     property bool editing:false
     property string editId:""
     property var draftSteps:[]
@@ -30,9 +33,12 @@ ColumnLayout {
     function sameSteps(saved,draft){
         if(saved.length!==draft.length)return false
         for(var i=0;i<saved.length;i++){
-            var value=draft[i].kind==="open_url"?String(draft[i].value).trim():Number(draft[i].value)
+            var value=["open_url","application","document"].indexOf(draft[i].kind)>=0?String(draft[i].value).trim():Number(draft[i].value)
             if(draft[i].kind==="open_url"&&value.indexOf("://")<0)value="https://"+value
-            if(saved[i].kind!==draft[i].kind||saved[i].value!==value)return false
+            var expected=saved[i].value
+            if(draft[i].kind==="document"){value=value.replace(/\\/g,"/").toLowerCase();expected=String(expected).replace(/\\/g,"/").toLowerCase()}
+            if(draft[i].kind==="application")value=value.toLowerCase()
+            if(saved[i].kind!==draft[i].kind||expected!==value)return false
         }
         return true
     }
@@ -44,9 +50,10 @@ ColumnLayout {
     }
     function update(index,key,value){var rows=draftSteps.slice();rows[index]=Object.assign({},rows[index]);rows[index][key]=value;draftSteps=rows}
     function remove(index){var rows=draftSteps.slice();rows.splice(index,1);draftSteps=rows}
-    function stepText(step){return step.kind==="open_url"?step.value:step.kind==="volume"?say("Дыбыс","Громкость","Volume")+" "+step.value+"%":say("Таймер","Таймер","Timer")+" "+step.value+" "+say("минут","мин","min")}
+    function stepText(step){return ["open_url","application","document"].indexOf(step.kind)>=0?step.value:step.kind==="volume"?say("Дыбыс","Громкость","Volume")+" "+step.value+"%":say("Таймер","Таймер","Timer")+" "+step.value+" "+say("минут","мин","min")}
     RowLayout { Layout.fillWidth:true
         Text { text:root.say("Сценарийлер","Сценарии","Routines");color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;Layout.fillWidth:true }
+        ActionButton { visible:!root.editing;symbol:"work";text:root.say("Жұмысқа кірісейік","Приступим к работе","Let’s get to work");onClicked:{root.edit(null);name.text=root.say("Жұмысқа кірісейік","Приступим к работе","Let’s get to work");trigger.text=name.text;root.draftSteps=[{kind:"application",value:"notepad"},{kind:"timer",value:25}]} }
         ActionButton { symbol:root.editing?"close":"plus";text:root.editing?win.tr("cancel"):root.say("Қосу","Добавить","Add");onClicked:root.editing?root.editing=false:root.edit(null) }
         ActionButton { visible:root.editing;symbol:"check";iconOnly:false;text:win.tr("save");primary:true;enabled:name.text.trim().length>0&&root.draftSteps.length>0&&!root.saving;onClicked:root.save() }
     }
@@ -57,10 +64,12 @@ ColumnLayout {
             Repeater { model:root.draftSteps
                 Rectangle { required property var modelData;required property int index;Layout.fillWidth:true;Layout.preferredHeight:44;radius:14;color:win.raised;border.color:win.line
                     RowLayout { anchors.fill:parent;anchors.margins:6;spacing:6
-                        RoundedCombo { property var kinds:["open_url","volume","timer"];model:[root.say("Сайт","Сайт","Website"),root.say("Дыбыс","Звук","Volume"),root.say("Таймер","Таймер","Timer")];currentIndex:kinds.indexOf(modelData.kind);Layout.preferredWidth:104;onActivated:{var kind=kinds[currentIndex];var value=kind==="open_url"?"https://":kind==="volume"?20:25;var rows=root.draftSteps.slice();rows[index]={kind:kind,value:value};root.draftSteps=rows} }
-                        RoundedField { visible:modelData.kind==="open_url";text:String(modelData.value);Layout.fillWidth:true;placeholderText:"https://…";onTextEdited:root.draftSteps[index].value=text }
-                        RoundedSpinBox { visible:modelData.kind!=="open_url";from:modelData.kind==="volume"?0:1;to:modelData.kind==="volume"?100:1440;value:modelData.kind==="open_url"?0:Number(modelData.value);Layout.fillWidth:true;onValueModified:root.draftSteps[index].value=value }
-                        Text { visible:modelData.kind!=="open_url";text:modelData.kind==="volume"?"%":root.say("мин","мин","min");color:win.muted;font.pixelSize:11 }
+                        RoundedCombo { property var kinds:["open_url","volume","timer","application","document"];model:[root.say("Сайт","Сайт","Website"),root.say("Дыбыс","Звук","Volume"),root.say("Таймер","Таймер","Timer"),root.say("Қолданба","Приложение","App"),root.say("Құжат","Документ","Document")];currentIndex:kinds.indexOf(modelData.kind);Layout.preferredWidth:104;onActivated:{var kind=kinds[currentIndex];var value=kind==="open_url"?"https://":kind==="volume"?20:kind==="application"?"notepad":kind==="document"?"":25;var rows=root.draftSteps.slice();rows[index]={kind:kind,value:value};root.draftSteps=rows} }
+                        RoundedField { visible:modelData.kind==="open_url"||modelData.kind==="document";text:String(modelData.value);Layout.fillWidth:true;placeholderText:"https://…";onTextEdited:root.draftSteps[index].value=text }
+                        ActionButton { visible:modelData.kind==="document";symbol:"folder";text:win.tr("open");onClicked:{root.fileStep=index;stepFile.open()} }
+                        RoundedCombo { visible:modelData.kind==="application";Layout.fillWidth:true;model:["notepad","calculator","explorer","paint","chrome","edge","word","excel","vscode"];currentIndex:Math.max(0,model.indexOf(String(modelData.value)));onActivated:root.draftSteps[index].value=model[currentIndex] }
+                        RoundedSpinBox { visible:modelData.kind==="volume"||modelData.kind==="timer";from:modelData.kind==="volume"?0:1;to:modelData.kind==="volume"?100:1440;value:["volume","timer"].indexOf(modelData.kind)>=0?Number(modelData.value):0;Layout.fillWidth:true;onValueModified:root.draftSteps[index].value=value }
+                        Text { visible:modelData.kind==="volume"||modelData.kind==="timer";text:modelData.kind==="volume"?"%":root.say("мин","мин","min");color:win.muted;font.pixelSize:11 }
                         ActionButton { symbol:"trash";text:win.tr("delete");onClicked:root.remove(index) }
                     }
                 }

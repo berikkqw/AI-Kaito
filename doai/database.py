@@ -27,6 +27,7 @@ def connect():
                 id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
                 priority TEXT NOT NULL, deadline TEXT, duration INTEGER NOT NULL,
                 status TEXT NOT NULL, category TEXT NOT NULL, created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS task_events (task_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, happened_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS memory (
                 id TEXT PRIMARY KEY, title TEXT NOT NULL UNIQUE, text TEXT NOT NULL,
                 created_at TEXT NOT NULL);
@@ -85,6 +86,8 @@ def update_task(id: str, **changes) -> dict:
         item.update(changes)
         values = task_values(*(item[key] for key in ("title", "description", "priority", "deadline", "duration", "status", "category")))
         db.execute("UPDATE tasks SET title=?,description=?,priority=?,deadline=?,duration=?,status=?,category=? WHERE id=?", (*values, id))
+        if item["status"] != row["status"]:
+            db.execute("INSERT INTO task_events VALUES (?,?,?,?)", (id, values[0], item["status"], now().isoformat()))
         if any(item[key] != row[key] for key in ("title", "deadline", "status")):
             schedule_deadline(db, id, values[0], values[3], values[5])
         return dict(db.execute("SELECT * FROM tasks WHERE id=?", (id,)).fetchone())
@@ -102,6 +105,7 @@ def list_tasks(status: str = "all") -> list[dict]:
 def delete_task(id: str) -> dict:
     with connect() as db:
         db.execute("DELETE FROM reminders WHERE task_id=?", (id,))
+        db.execute("DELETE FROM task_events WHERE task_id=?", (id,))
         count = db.execute("DELETE FROM tasks WHERE id=?", (id,)).rowcount
         return {"deleted": bool(count)}
 
@@ -194,3 +198,14 @@ def context(include_history: bool = False) -> str:
     if include_history:
         payload["recent_conversation"] = history()[-6:]
     return json.dumps(payload, ensure_ascii=False, default=str)[:30000]
+
+
+def completed_today():
+    today=now().astimezone().date()
+    with connect() as db:
+        rows=db.execute("SELECT e.* FROM task_events e JOIN tasks t ON t.id=e.task_id WHERE e.status='done' AND t.status='done' ORDER BY happened_at DESC LIMIT 2000").fetchall()
+    seen=set();result=[]
+    for row in rows:
+        if row['task_id'] not in seen and datetime.fromisoformat(row['happened_at']).astimezone().date()==today:
+            seen.add(row['task_id']);result.append(dict(row))
+    return result

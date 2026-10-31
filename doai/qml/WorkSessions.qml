@@ -6,6 +6,7 @@ ColumnLayout {
     function t(kk,ru,en){return win.s.language==="kk"?kk:win.s.language==="ru"?ru:en}
     RowLayout { Layout.fillWidth:true
         Text { text:root.t("Тоқтаған жеріміз","Где остановились","Where we left off");color:win.ink;font.pixelSize:14;font.weight:Font.DemiBold;Layout.fillWidth:true }
+        ActionButton { symbol:"check";text:root.t("Күн қорытындысы","Итоги дня","Daily review");onClicked:win.act("daily_review") }
         ActionButton { symbol:root.editing?"close":"plus";text:root.t("Сақтау","Сохранить этап","Save checkpoint");onClicked:root.editing=!root.editing }
         ActionButton { visible:root.editing;symbol:"check";text:win.tr("save");enabled:title.text.trim().length>0&&done.text.trim().length>0;onClicked:{win.act("checkpoint_save",{title:title.text,done:done.text,next:next.text});root.editing=false} }
     }

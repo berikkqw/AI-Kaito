@@ -58,6 +58,11 @@ Rectangle {
             }
         }
         Text { visible:!!win.s.agentStatus;text:win.s.agentStatus||"";color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
+        RowLayout { visible:win.s.retryReady;Layout.fillWidth:true
+            Text { text:win.t("Сұрау осы сеанста сақталды. Байланыс болса қайталаңыз.","Запрос сохранён на этот сеанс. Повторите, когда появится связь.","Request kept for this session. Retry when connected.");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
+            ActionButton { symbol:"refresh";text:win.t("Қайталау","Повторить","Retry");enabled:!win.s.busy;onClicked:win.act("retry_pending") }
+            ActionButton { symbol:"close";text:win.tr("cancel");onClicked:win.act("dismiss_retry") }
+        }
         RowLayout { visible:!!win.s.chatHistoryError;Layout.fillWidth:true
             Text { text:win.t("Чат сақталмады. Дисктегі бос орын мен жазу рұқсатын тексеріңіз.","Чат не сохранён. Проверьте место на диске и доступ к записи.","Chat wasn't saved. Check disk space and write access.");color:"#ec6b73";font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
             ActionButton { symbol:"refresh";text:win.t("Қайталау","Повторить","Retry");accent:"#ec6b73";tinted:true;onClicked:win.act("chat_history_retry") }
