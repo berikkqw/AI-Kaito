@@ -27,9 +27,11 @@ ScrollView {
                     readonly property bool selected:win.s.activeAgent===modelData.id
                     Accessible.name:root.quotaHint(modelData)
                     background:Rectangle { radius:19;color:win.raised;border.width:agentTile.activeFocus||agentTile.selected?1.5:1;border.color:agentTile.activeFocus||agentTile.selected?win.tint(agentTile.brand,0.7):win.line
-                        Rectangle { anchors.fill:parent;radius:parent.radius;color:win.tint(agentTile.brand,agentTile.down?0.19:agentTile.hovered?0.13:agentTile.selected?0.075:0.025)
-                            Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:160 } }
+                        Rectangle { anchors.fill:parent;radius:parent.radius;opacity:agentTile.down?.28:agentTile.hovered?.2:agentTile.selected?.15:.07
+                            gradient:Gradient { GradientStop { position:0;color:agentTile.brand } GradientStop { position:1;color:"transparent" } }
+                            Behavior on opacity { NumberAnimation { duration:win.s.reduceMotion?0:160 } }
                         }
+                        GlowFrame { anchors.fill:parent;radius:19;light:agentTile.brand;strength:win.lightStrength*(agentTile.selected?.7:agentTile.hovered?.3:0) }
                     }
                     contentItem:Item {
                         BrandLogo { agent:modelData;anchors.horizontalCenter:parent.horizontalCenter;y:9;width:29;height:29;scale:agentTile.down?0.92:1

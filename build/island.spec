@@ -4,7 +4,7 @@ import os,subprocess
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 root=Path(SPECPATH).parent
-datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml'])
+datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml','ui/characters/*.png'])
 datas+=collect_data_files('instagrapi')+collect_data_files('curl_cffi')
 datas+=collect_data_files('edge_tts')+collect_data_files('certifi')
 # Preserve the bundled Python runtime's SSL policy resource when present.
@@ -23,6 +23,15 @@ pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='DoAI',console=False,upx=False,version=str(root/'build/version_info.txt'),icon=str(root/'doai/ui/icons/app.ico'))
 app=COLLECT(exe,a.binaries,a.datas,name='DoAI',upx=False)
 shutil.copytree(root/'messenger-runtime',Path(app.name)/'messenger-runtime',dirs_exist_ok=True)
+# Apple-device code runs in a separate helper process with its own pinned SDK.
+# Keep these versions separate from the UI/AI dependency environment.
+iphone_runtime=root/'.iphone-deps'
+if not (iphone_runtime/'pymobiledevice3'/'lockdown.py').is_file():
+    raise RuntimeError('Install the pinned native iPhone SDK from third_party/iphone-runtime/requirements.txt into .iphone-deps before building')
+shutil.copytree(iphone_runtime,Path(app.name)/'iphone-runtime',dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+# Dynamic SDK imports require the standard-library plist parser in the sidecar.
+shutil.copy2(Path(sysconfig.get_path('stdlib'))/'plistlib.py',Path(app.name)/'iphone-runtime'/'plistlib.py')
 # Separate console helper: stdout is the Claude hook protocol; it imports no Qt.
 r=Analysis([str(root/'relay/relay.py')],pathex=[str(root)],hiddenimports=['doai.platform_win'],excludes=['PySide6','anthropic','numpy','keyring','faster_whisper'],noarchive=False)
 rpyz=PYZ(r.pure)

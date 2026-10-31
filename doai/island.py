@@ -69,6 +69,8 @@ class IslandController(QObject):
         self.voice_only=False;self.voice_language='kk';self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
         self.wake_capture_pending=False
         self.config = load_config()
+        self.appearance_save_timer=QTimer(self);self.appearance_save_timer.setSingleShot(True);self.appearance_save_timer.setInterval(350)
+        self.appearance_save_timer.timeout.connect(lambda:self.run_job(lambda:save_config(self.config),lambda _:None))
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
         self.level = 3 if not self.config.name else 1
@@ -184,6 +186,9 @@ class IslandController(QObject):
         self.phone_service.requested.connect(self.phone_requested)
         self.phone_service.approved.connect(self.phone_approved)
         self.phone_service.changed.connect(self.changed.emit)
+        from .services.iphone_native import IPhoneNative
+        self.iphone_service=IPhoneNative(self)
+        self.iphone_service.changed.connect(self.changed.emit)
         try:self.dictionary_rows=self.dictionary_store.snapshot()
         except (OSError,ValueError):pass
         try:self.checkpoints=self.work_store.snapshot()
@@ -300,6 +305,7 @@ class IslandController(QObject):
         timer=self.timer_service.snapshot()
         return dict(messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
                     skin=self.effective_config().mascot_skin,skinChoice=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.agent_preferences.get(self.config.active_agent or self.config.provider,{}).get('skin',self.config.mascot_skin)),skinOptions=skin_rows(self.config.language),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
+                    skinColor=self.config.skin_color,glowStrength=self.config.glow_strength,glowSpectrum=self.config.glow_spectrum,
                     chatThreads=self.chat_store.rows(),chatArchive=self.chat_store.rows(closed=True),currentChat=self.chat_store.current,chatMode=self.chat_mode,chatHistoryError=self.chat_store.last_error if self.chat_store.persistent else '',screenMonitor=self.screen_monitor.snapshot(),
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
@@ -349,6 +355,9 @@ class IslandController(QObject):
 
     @Property(QObject,constant=True)
     def phone(self):return self.phone_service
+
+    @Property(QObject,constant=True)
+    def iphone(self):return self.iphone_service
 
     @Property(QObject,constant=True)
     def conversation(self):return self.conversation_service
@@ -556,9 +565,11 @@ class IslandController(QObject):
         if name.startswith('messenger_'):self.messengers.action(name,data)
         elif name=='dictionary_action':self.dictionary_action(data)
         elif name=='history_action':self.history_action(data)
-        elif name in ('dictionary','action_history','study','work','phone','guidance'):
+        elif name in ('dictionary','action_history','study','work','phone','guidance','appearance'):
             self.page=name;self.level=3;self.voice_only=False
             if name=='action_history':self.refresh_history()
+            if name=='phone' and self.integration and not self.iphone_service.state['connected'] and not self.iphone_service.busy:self.iphone_service.refresh()
+        elif name=='appearance_update':self.update_appearance(data)
         elif name=='checkpoint_save':self.checkpoint_save(data)
         elif name=='checkpoint_delete':
             def delete():self.work_store.delete(data.get('id'));return self.work_store.snapshot()
@@ -1021,6 +1032,28 @@ class IslandController(QObject):
         value=effective_config(self.config,identifier or self.config.active_agent or self.config.provider,self.agent_preferences)
         value.chat_mode=self.chat_mode
         return value
+
+    def update_appearance(self,data):
+        """Live, bounded preview; disk writes wait until slider motion stops."""
+        import math,re
+        updates={}
+        if 'skinColor' in data:
+            color=data['skinColor']
+            if not isinstance(color,str) or (color and not re.fullmatch(r'#[0-9a-fA-F]{6}',color)):
+                self.settings_error=self.text('invalid_settings');return
+            updates['skin_color']=color.upper()
+        if 'glowStrength' in data:
+            strength=data['glowStrength']
+            if type(strength) not in (int,float) or not math.isfinite(strength):
+                self.settings_error=self.text('invalid_settings');return
+            updates['glow_strength']=max(0.,min(1.,float(strength)))
+        if 'glowSpectrum' in data:
+            if type(data['glowSpectrum']) is not bool:
+                self.settings_error=self.text('invalid_settings');return
+            updates['glow_spectrum']=data['glowSpectrum']
+        for field,value in updates.items():setattr(self.config,field,value)
+        if updates:
+            self.settings_error='';self.appearance_save_timer.start()
 
     def change_chat(self,operation,data):
         if self.busy or self.recording or self.approval:return
@@ -2134,12 +2167,14 @@ class IslandController(QObject):
 
     def shutdown(self):
         self._closing=True;self.companion_turn=False;self.reaction_timer.stop()
+        if self.appearance_save_timer.isActive():
+            self.appearance_save_timer.stop();save_config(self.config)
         self.screen_monitor.stop()
         self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
         if not self.chat_store.flush():
             import logging
             logging.getLogger('doai').error('Chat history could not be saved before shutdown: %s',self.chat_store.last_error)
-        self.hide_guide();self.phone_service.stop()
+        self.hide_guide();self.phone_service.stop();self.iphone_service.stop()
         if hasattr(self,'study_cancel'):self.study_cancel.set()
         self.study_generation+=1
         self.stop_barge();self.barge_monitor.release()
@@ -2165,6 +2200,9 @@ class IslandController(QObject):
 
 
 def main():
+    if '--iphone-helper' in sys.argv:
+        from .services.iphone_native import helper_main
+        return helper_main()
     if '--phone-smoke-test' in sys.argv:
         from .services.phone_pairing import smoke_test
         return smoke_test()

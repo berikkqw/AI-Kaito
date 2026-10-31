@@ -24,7 +24,7 @@ ApplicationWindow {
     property bool pageResident:false
     readonly property bool monitorOn:!!(s.screenMonitor&&s.screenMonitor.enabled)
     readonly property color monitorColor:s.screenMonitor&&s.screenMonitor.error?negative:sectionColor("screen_help")
-    readonly property int phoneOnline:B.phone.state.onlineCount||0
+    readonly property int phoneOnline:(B.phone.state.onlineCount||0)+(B.iphone.state.connected?1:0)
     readonly property bool sensorsOn:monitorOn||B.camera.state.starting||B.conversation.state.active||s.recording||s.wakeListening||s.bargeListening
     font.family:"Segoe UI";font.pixelSize:13
     readonly property bool dark:s.theme==="system"?Application.styleHints.colorScheme===Qt.Dark:s.theme!=="light"
@@ -36,6 +36,11 @@ ApplicationWindow {
     readonly property color hoverFill:dark?"#252832":"#E9ECF3"
     readonly property var activeAgentRow:agentItems.find(function(a){return a.id===s.activeAgent})||({id:s.activeAgent})
     readonly property color accent:sectionColor(s.page||s.tab)
+    readonly property real lightStrength:typeof s.glowStrength==="number"?Math.max(0,Math.min(1,s.glowStrength)):.75
+    property real spectrumHue:.53
+    readonly property var characterStyle:(s.skinOptions||[]).find(function(row){return row.id===s.skin})||({})
+    readonly property color illuminationColor:(characterStyle.primary||accent)
+    NumberAnimation on spectrumHue { from:0;to:1;duration:24000;loops:Animation.Infinite;running:false }
     readonly property color positive:dark?"#5BDBA1":"#178554"
     readonly property color caution:dark?"#F4BE62":"#A56C10"
     readonly property color negative:dark?"#F47786":"#C13750"
@@ -84,7 +89,7 @@ ApplicationWindow {
         panelHeight=Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
         panelLevel=s.level;panelTab=s.tab
         panelMessenger=s.level===3&&["messengers","whatsapp","telegram","instagram"].indexOf(s.tab)>=0&&!s.page
-        panelSource=s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="dictionary"?"Dictionary.qml":s.page==="action_history"?"ActionHistory.qml":s.page==="study"?"Study.qml":s.page==="work"?"WorkSessions.qml":s.page==="phone"?"PhonePairing.qml":s.page==="guidance"?"Guidance.qml":s.page==="personal"?"Personal.qml":s.page==="routines"?"Routines.qml":s.page==="agent_style"?"AgentStyle.qml":s.page==="screen_help"?"ScreenHelp.qml":s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
+        panelSource=s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="dictionary"?"Dictionary.qml":s.page==="action_history"?"ActionHistory.qml":s.page==="study"?"Study.qml":s.page==="work"?"WorkSessions.qml":s.page==="phone"?"PhonePairing.qml":s.page==="guidance"?"Guidance.qml":s.page==="personal"?"Personal.qml":s.page==="routines"?"Routines.qml":s.page==="agent_style"?"AgentStyle.qml":s.page==="screen_help"?"ScreenHelp.qml":s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="appearance"?"Appearance.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
     }
     function releasePanel(){
         if((s.level<=1||(s.voiceOnly&&!s.approval.id))&&!island.morphing&&expandedContent.opacity===0)pageResident=false
@@ -137,7 +142,8 @@ ApplicationWindow {
         onMorphingChanged:if(!morphing)Qt.callLater(win.releasePanel)
         radius:voiceSurface?28:s.level===0?12:s.level===1?18:24;topLeftRadius:0;topRightRadius:0;color:surface;antialiasing:true
         clip:true
-        Rectangle { anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:voiceSurface?34:win.panelOpen?104:36;opacity:voiceSurface?0.09:0.12;visible:s.level>0;gradient:Gradient { GradientStop { position:0;color:win.accent } GradientStop { position:1;color:"transparent" } } }
+        Rectangle { anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:voiceSurface?62:win.panelOpen?140:40;opacity:win.lightStrength*(dark?.22:.16);visible:s.level>0;gradient:Gradient { GradientStop { position:0;color:win.illuminationColor } GradientStop { position:.6;color:win.tint(win.illuminationColor,.2) } GradientStop { position:1;color:"transparent" } } }
+        GlowFrame { anchors.fill:parent;radius:island.radius;topFlat:true;light:win.illuminationColor;strength:win.lightStrength*(voiceSurface?1:.8) }
         Rectangle { anchors.fill:parent;anchors.margins:1.5;anchors.topMargin:-1;radius:parent.radius-1.5;topLeftRadius:0;topRightRadius:0;color:"transparent";border.color:voiceSurface?(dark?"#3C3C3C":"#C5C5C5"):line;border.width:1;antialiasing:true }
         onRadiusChanged:win.maskNow();onWidthChanged:win.maskNow();onHeightChanged:win.maskNow();onXChanged:win.maskNow();onYChanged:win.maskNow()
         Behavior on width { NumberAnimation { id:widthMotion;duration:s.reduceMotion?0:420;easing.type:Easing.InOutCubic } }
@@ -176,6 +182,7 @@ ApplicationWindow {
                 ActionButton { width:26;height:24;symbol:"home";text:tr("tab_home");primary:s.tab==="home"&&!s.page;onClicked:act("tab",{tab:"home"}) }
                 ActionButton { width:26;height:24;symbol:"chat";text:tr("tab_chat");primary:s.tab==="chat"&&!s.page;onClicked:{act("tab",{tab:"chat"});win.focusComposer()} }
                 ActionButton { width:26;height:24;symbol:"plus";text:tr("addons");onClicked:act("addons") }
+                ActionButton { width:26;height:24;symbol:"spark";text:win.t("Кейіпкерлер","Персонажи","Characters");accent:win.illuminationColor;tinted:true;primary:s.page==="appearance";onClicked:act("appearance") }
                 Item { Layout.fillWidth:true }
                 ActionButton { objectName:"screenMonitorIndicator";visible:monitorOn;width:26;height:24;symbol:"screen";accent:win.monitorColor;primary:true;text:win.t("Экран бақылауы · тоқтату","Наблюдение за экраном · остановить","Screen watching · stop");onClicked:act("screen_monitor_stop") }
                 ActionButton { width:24;height:24;symbol:"pin";text:tr("keep_open");primary:s.pinned;onClicked:act("pin") }
@@ -185,7 +192,7 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"volume";text:tr("volume");onClicked:act("volume_panel") }
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
-            Rectangle { x:14;y:36;width:parent.width-28;height:1;color:win.tint(win.accent,0.18) }
+            Rectangle { x:14;y:36;width:parent.width-28;height:1;opacity:.18+win.lightStrength*.45;gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:"transparent" } GradientStop { position:.22;color:win.illuminationColor } GradientStop { position:.78;color:win.illuminationColor } GradientStop { position:1;color:"transparent" } } }
             Item { id:body;x:10;y:42;width:parent.width-20;height:parent.height-y-(win.panelLevel===3?44:10)
                 Loader { id:pageLoader;objectName:"islandPageLoader";anchors.fill:parent;asynchronous:true;active:win.pageResident&&!win.panelMessenger
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
@@ -195,6 +202,7 @@ ApplicationWindow {
             }
             Loader { anchors.fill:body;active:true;source:"Messengers.qml";visible:win.panelMessenger }
             Rectangle { id:tabs;x:10;y:parent.height-39;width:parent.width-20;height:34;radius:17;color:raised;border.color:win.tint(win.accent,0.2);border.width:1;visible:win.panelLevel===3
+                GlowFrame { anchors.fill:parent;radius:17;light:win.illuminationColor;strength:win.lightStrength*.45 }
                 Flickable { id:dockView;anchors.fill:parent;anchors.margins:3;contentWidth:Math.max(width,tabRow.implicitWidth);contentHeight:28;clip:true;boundsBehavior:Flickable.StopAtBounds
                     Row { id:tabRow;spacing:5;x:Math.max(0,(dockView.width-implicitWidth)/2)
                         Repeater { model:win.dockItems

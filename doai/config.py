@@ -68,6 +68,9 @@ class Config:
     release_manifest_url: str = ''
     release_public_key: str = ''
     mascot_skin: str = 'agent'
+    skin_color: str = ''
+    glow_strength: float = 0.75
+    glow_spectrum: bool = False
     agent_skins: dict = field(default_factory=dict)
     dock_tabs: list = field(default_factory=lambda:['chat','agents','music','timer','mail'])
     messenger_services: list = field(default_factory=list)
@@ -122,6 +125,9 @@ def load_config(path: Path | None = None) -> Config:
         defaults.catalog_agents=list(dict.fromkeys(v for v in defaults.catalog_agents if isinstance(v,str) and v in valid_catalog))
         from .services.skin_catalog import VALID_SKINS
         defaults.mascot_skin=defaults.mascot_skin if defaults.mascot_skin in VALID_SKINS else 'agent'
+        defaults.skin_color=defaults.skin_color.upper() if re.fullmatch(r'#[0-9a-fA-F]{6}',defaults.skin_color) else ''
+        strength=raw.get('glow_strength',0.75)
+        defaults.glow_strength=max(0.,min(1.,float(strength))) if type(strength) in (int,float) and math.isfinite(strength) else 0.75
         defaults.agent_skins={k:v for k,v in defaults.agent_skins.items() if isinstance(k,str) and v in VALID_SKINS} if isinstance(defaults.agent_skins,dict) else {}
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", defaults.avatar_color):
             defaults.avatar_color = "#FFFFFF"

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 ScrollView {
     id:root;clip:true
     ColumnLayout { width:root.availableWidth;spacing:8
+        ActionButton { Layout.fillWidth:true;implicitHeight:43;iconOnly:false;symbol:"spark";text:win.t("Кейіпкер, түс және жарық","Персонаж, цвет и свечение","Character, color & illumination");accent:win.illuminationColor;primary:true;onClicked:win.act("appearance") }
         Flow { Layout.fillWidth:true;spacing:6
             Repeater { model:["dictionary","action_history","study","work","phone"]
                 ActionButton { required property string modelData;iconOnly:false;symbol:modelData;text:win.tr("tab_"+modelData);onClicked:win.act(modelData) }

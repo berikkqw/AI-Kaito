@@ -34,13 +34,15 @@ ColumnLayout {
         personality.text=style.personality||""
         voice.currentIndex=Math.max(0,voice.modes.indexOf(style.voice||"inherit"))
         gender.currentIndex=style.gender==="male"?1:0
-        selectedSkin=style.skin||(win.s.agentSkins||{})[identifier]||win.s.skinChoice||"agent"
+        selectedSkin=(win.s.agentSkins||{})[identifier]||style.skin||win.s.skinChoice||"agent"
+        if(!skinOptions.some(function(row){return row.id===selectedSkin}))selectedSkin="gojo"
     }
     Component.onCompleted:{var id=win.focusedAgentId||win.s.activeAgent;var ix=win.agentItems.findIndex(function(a){return a.id===id});agent.currentIndex=Math.max(0,ix);if(win.agentItems.length)load(win.agentItems[agent.currentIndex].id)}
     RowLayout { Layout.fillWidth:true
         RoundedCombo { id:agent;objectName:"styleAgentSelector";Layout.fillWidth:true;model:win.agentItems;textRole:"name";valueRole:"id";onActivated:root.load(currentValue) }
         ActionButton { symbol:"check";iconOnly:false;text:win.tr("save");primary:true;enabled:root.selectedId.length>0;onClicked:win.act("agent_style_save",{id:root.selectedId,personality:personality.text,voice:voice.modes[voice.currentIndex],gender:gender.currentIndex===1?"male":"female",skin:root.selectedSkin,share_memory:shareMemory.checked}) }
         ActionButton { symbol:"refresh";text:root.say("Әдепкі баптау","Сбросить стиль","Reset style");enabled:root.selectedId.length>0;onClicked:{root.resetting=true;win.act("agent_style_reset",{id:root.selectedId})} }
+        ActionButton { symbol:"spark";accent:win.illuminationColor;tinted:true;text:root.say("Кейіпкерлер","Персонажи","Characters");onClicked:win.act("appearance") }
     }
     ScrollView { id:scroll;objectName:"agentStyleScroll";Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
         ColumnLayout { width:scroll.availableWidth-5;spacing:9

@@ -1,27 +1,28 @@
-from doai.services.skin_catalog import GENERIC_SKINS,BRANDED_SKINS,SKINS,VALID_SKINS,brand_skin,skin_rows
+from pathlib import Path
+from doai.services.skin_catalog import ANIME_SKINS,skin_rows,brand_skin
 
-
-def test_all_choices_are_unique_and_localized():
-    assert len(GENERIC_SKINS)==17
-    assert len(BRANDED_SKINS)==8
-    assert len(SKINS)==len(VALID_SKINS)==26
+def test_only_user_characters_are_visible():
+    assert len(ANIME_SKINS)==13
     for language in ('kk','ru','en'):
         rows=skin_rows(language)
-        assert tuple(row['id'] for row in rows)==SKINS
-        assert all(row['label'] and row['primary'].startswith('#') and row['secondary'].startswith('#') for row in rows)
-        assert sum(row['brand'] for row in rows)==8
+        assert tuple(r['id'] for r in rows)==ANIME_SKINS
+        assert all(r['label'] and not r['brand'] for r in rows)
+        assert all((Path('doai/ui/characters')/(r['id']+'.png')).is_file() for r in rows)
 
-
-def test_provider_identities_do_not_depend_on_account_access():
-    assert brand_skin('claude_cli')=='claude'
-    assert brand_skin('anthropic')=='claude'
-    assert brand_skin('grok_web')=='grok'
-    assert brand_skin('codex')=='openai'
-    assert brand_skin('copilot')=='github'
-    assert brand_skin('ollama')=='ollama'
-    assert brand_skin('unknown-custom-provider')=='orbit'
-
+def test_legacy_agent_identity_has_new_portrait():
+    assert brand_skin('ollama')=='gojo'
 
 def test_catalog_rows_are_fresh_copies():
     rows=skin_rows('en');rows[0]['label']='changed'
-    assert skin_rows('en')[0]['label']=='Agent identity'
+    assert skin_rows('en')[0]['label']=='Naruto'
+
+
+def test_portraits_have_transparent_background_and_visible_subject():
+    from PIL import Image
+    for name in ANIME_SKINS:
+        with Image.open(Path('doai/ui/characters')/(name+'.png')) as image:
+            assert image.mode=='RGBA'
+            alpha=image.getchannel('A')
+            assert alpha.getextrema()==(0,255)
+            assert alpha.getpixel((0,0))==0
+            assert image.width>=512 and image.height>=512

@@ -66,7 +66,7 @@ ApplicationWindow {
  function tint(color,alpha){return Qt.rgba(color.r,color.g,color.b,alpha)}
  function tr(key){s.language;return B.text(key)}
  function symbolFor(text){return "link"}
- PhonePairing { anchors.fill:parent;anchors.margins:6 }
+ PhoneWebTransfer { anchors.fill:parent;anchors.margins:6 }
 }'''
 engine.loadData(source.encode(),QUrl.fromLocalFile(str(ROOT/'doai/qml/PhoneFixture.qml')))
 assert engine.rootObjects(),warnings

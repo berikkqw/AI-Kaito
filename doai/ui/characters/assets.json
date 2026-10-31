@@ -1,0 +1,72 @@
+{
+  "mode": "Built-in imagegen edit",
+  "purpose": "Remove exterior white background from the 13 user-supplied anime heads; preserve character appearance and colors.",
+  "prompt": "Remove ONLY the white exterior background of this supplied chibi anime head. Preserve the exact character, hair silhouette, original expression, eyes, accessories, colors and all existing detail. Output one square transparent PNG cutout of the complete head including hair and existing scarf/collar; do not crop hair, do not add body, glow, border, shadow or text. White hair and eye highlights must stay opaque. No redesign.",
+  "assets": [
+    {
+      "id": "gojo",
+      "file": "gojo.png",
+      "sha256": "5e56dd377956b7cf35d9537cc61929fc585b2e564055abcd380a91ddd97cc9fd"
+    },
+    {
+      "id": "itachi",
+      "file": "itachi.png",
+      "sha256": "95e0ff39a24c27a65a8ae8ff00b8db83ddaf886f55c509798bb1d66443de9b05"
+    },
+    {
+      "id": "kakashi",
+      "file": "kakashi.png",
+      "sha256": "b8445fb7db040e58e2eddb99c4ced729c3c5ffe9a95c22e113826b89528e16ea"
+    },
+    {
+      "id": "l",
+      "file": "l.png",
+      "sha256": "cec6f720887c7e3c39977d533e1ac06250575ab0b832c2aebfb18a2771746205"
+    },
+    {
+      "id": "levi",
+      "file": "levi.png",
+      "sha256": "6362ceea948589c11bc83b9e41fb957408cc56fcb8fc28e57f993d03bea47917"
+    },
+    {
+      "id": "light",
+      "file": "light.png",
+      "sha256": "3a12ad9d1028386bf0be8e7f382c88576b9adce471e0b33a60b217ac9ec62915"
+    },
+    {
+      "id": "megumi",
+      "file": "megumi.png",
+      "sha256": "c607363dc637584d2cba072181d3f6472d8222616bf4d349c5c35d5743845a30"
+    },
+    {
+      "id": "mikasa",
+      "file": "mikasa.png",
+      "sha256": "c2a909ba1fda4bd135b5b4a55b1f687a6f6cb0af9555c64bd1b82daca2984fc6"
+    },
+    {
+      "id": "naruto",
+      "file": "naruto.png",
+      "sha256": "93c60edaf9a7568f304cc8240dd1d174531bb6d668d73be7d9cf45a6b23f5de8"
+    },
+    {
+      "id": "nobara",
+      "file": "nobara.png",
+      "sha256": "49530fbb18276fbbd201220bc3e9602e858081fb64641e0343972c32937bfe4c"
+    },
+    {
+      "id": "sakura",
+      "file": "sakura.png",
+      "sha256": "5770e3ecf71464f1ba182f8f6c5442f2993de777838549891d2d0f8b3d509449"
+    },
+    {
+      "id": "sasuke",
+      "file": "sasuke.png",
+      "sha256": "a4bc552458af451d49b4b0f6494940c0c0bc53a3ca4e8b7dce61b23dfa8e5490"
+    },
+    {
+      "id": "yuji",
+      "file": "yuji.png",
+      "sha256": "c7fd5b13b57b803b41856dd4bff2030ecb7ca97d77e6a7f6b323e970a1baabd7"
+    }
+  ]
+}

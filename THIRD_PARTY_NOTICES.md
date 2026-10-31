@@ -1,5 +1,9 @@
 # Third-party components
 
+Do AI 0.30 adds the unmodified pymobiledevice3 11.49.1 SDK (GPL-3.0) and its pinned dependencies in the isolated `iphone-runtime` folder. Upstream source, exact installed versions, setup and supported access are documented in `third_party/iphone-runtime/`; the release preserves package source files, supplied licenses and a separate inventory in `licenses/iphone-runtime`. Apple drivers are supplied by Apple and are not bundled. Do AI is not affiliated with Apple or 3uTools.
+
+The 13 anime head portraits were supplied by the user; transparent background variants were prepared for this local application. Character names and underlying designs belong to their respective rights holders. Original user images remain separate from the transparent runtime PNGs; no affiliation or endorsement is implied.
+
 Do AI 0.21 adds Qt WebEngine (Chromium) for user-operated web chats. Its libraries, helper process and resources remain separate in `_internal/PySide6/`. Qt wheel license texts are collected into `licenses/`; Chromium third-party credits are also provided by the engine's built-in `chrome://credits` page. WhatsApp, Telegram and Instagram content and sessions are loaded from their respective services and are not bundled with Do AI.
 
 Do AI 0.13 includes the OpenVoice V2 conversion model and a subset of the MIT-licensed OpenVoice source (Copyright 2024 MyShell.ai). The original notice is in `voice_engine/vendor/openvoice/LICENSE` and `voice-runtime/engine/vendor/openvoice/LICENSE`. `voice_engine/worker.py` adapts the public OpenVoice spectrogram and conversion procedure. Source commits, model revisions and file hashes are recorded in `voice_engine/sources.json`.
