@@ -1,3 +1,7 @@
+## Do AI 0.32 — continuous facial animation
+
+Speech amplitude now controls a continuous mouth deformation. The eyes follow the pointer with easing and blink without replacing the entire portrait. Petting eases into a soft expression and head tilt. Kakashi keeps his mask. Reduced-motion mode remains supported. Run `dist/companion-032/DoAI/DoAI.exe`. Shader source is `doai/qml/face.frag`; rebuild its portable Qt shader with `python tools/build_face_shader.py`. Validation: `tools/check_live_face.py`, `tools/check_mascot_gallery.py`, and `tools/check_appearance.py`.
+
 # Do AI 0.31 — жұмсақ chibi бастар және жеке мінез
 
 `dist/companion-031/DoAI/DoAI.exe` — негізгі нұсқа; толық папканы сақтаңыз.

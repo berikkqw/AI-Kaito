@@ -21,9 +21,20 @@ Item {
  property real bounce:0
  property real power:0
  property bool blink:false
- property bool mouthOpen:false
+ property real jaw: speaking ? Math.min(1,Math.max(0,speechLevel)*2.2) : 0
+ Behavior on jaw { enabled:root.live; NumberAnimation { id:jawEase; duration:root.live?85:0; easing.type:Easing.OutCubic } }
+ property real lookX: Math.max(-1,Math.min(1,gazeX))
+ property real lookY: Math.max(-1,Math.min(1,gazeY))
+ Behavior on lookX { enabled:root.live; NumberAnimation { id:lookEaseX; duration:root.live?170:0; easing.type:Easing.OutCubic } }
+ Behavior on lookY { enabled:root.live; NumberAnimation { id:lookEaseY; duration:root.live?170:0; easing.type:Easing.OutCubic } }
+ property real eyelid:blink?1:0
+ Behavior on eyelid { enabled:root.live; NumberAnimation { id:lidEase; duration:root.live?(root.blink?85:135):0; easing.type:Easing.InOutSine } }
+ property real affection:delighted?1:0
+ Behavior on affection { enabled:root.live; NumberAnimation { id:petEase; duration:root.live?420:0;easing.type:Easing.InOutSine } }
+ readonly property var facePoints:({eren:[.511,.817,.514,.831,.342,.718],gojo:[.511,.828,.511,.821,.363,.752],itachi:[.502,.848,.505,.807,.350,.766],kakashi:[.51,.85,.51,.85,.369,.738],l:[.520,.858,.498,.814,.368,.761],levi:[.517,.848,.516,.807,.358,.761],light:[.509,.852,.509,.849,.341,.744],megumi:[.514,.851,.515,.818,.372,.745],mikasa:[.518,.848,.518,.801,.335,.746],naruto:[.525,.810,.525,.842,.357,.734],nobara:[.527,.809,.533,.801,.371,.717],sakura:[.512,.825,.519,.816,.360,.739],sasuke:[.507,.827,.507,.824,.350,.742],yuji:[.527,.850,.524,.830,.374,.760]})
+ readonly property var rightEyes:({eren:[.681,.718],gojo:[.656,.751],itachi:[.653,.761],kakashi:[.65,.74],l:[.670,.758],levi:[.657,.761],light:[.674,.744],megumi:[.650,.743],mikasa:[.682,.733],naruto:[.679,.714],nobara:[.672,.702],sakura:[.659,.734],sasuke:[.661,.740],yuji:[.683,.747]})
+ readonly property var face:facePoints[resolvedSkin]
  property bool transformed:false
- property bool idleGlance:false
  readonly property bool live:animate&&visible
  readonly property bool delighted:mood==="happy"||mood==="laughing"
  readonly property bool offended:mood==="offended"
@@ -33,7 +44,7 @@ Item {
  readonly property var profile:profiles[resolvedSkin]
  readonly property url atlas:"../ui/characters/chibi/"+resolvedSkin+".png"
  readonly property bool signature:mood==="special"||transformed
- readonly property int currentFrame:signature?7:delighted?1:offended?2:mood==="thinking"?3:mood==="sleepy"?4:speaking?(mouthOpen?6:0):blink?5:idleGlance?3:0
+ readonly property int currentFrame:signature?7:delighted?1:offended?2:mood==="thinking"?3:mood==="sleepy"?4:0
  property int displayedFrame:0
  property int previousFrame:0
  property real blend:1
@@ -41,18 +52,15 @@ Item {
  function chooseFrame(){previousFrame=displayedFrame;displayedFrame=currentFrame;if(live){blend=0;fade.restart()}else blend=1}
  onCurrentFrameChanged:chooseFrame()
  Component.onCompleted:chooseFrame()
- onSpeechLevelChanged:{if(speechLevel>.10)mouthOpen=true;else if(speechLevel<.04)mouthOpen=false}
  onMoodChanged:{transformed=false;specialStart.stop();specialEnd.stop();if(mood==="offended"&&animate&&visible)specialStart.restart();if(animate&&visible)reaction.restart()}
- onSkinChanged:{transformed=false;specialStart.stop();specialEnd.stop();blink=false;idleGlance=false}
+ onSkinChanged:{transformed=false;specialStart.stop();specialEnd.stop();blink=false}
  onReactionSerialChanged:{if(live)reaction.restart();if(offended&&live)specialStart.restart()}
- onLiveChanged:if(!live){reaction.stop();fade.stop();blend=1;bounce=0;blink=false;idleGlance=false;transformed=false;specialStart.stop();specialEnd.stop()}
- NumberAnimation { id:fade;target:root;property:"blend";to:1;duration:root.speaking?70:140;easing.type:Easing.OutCubic }
+ onLiveChanged:if(!live){jawEase.complete();lookEaseX.complete();lookEaseY.complete();lidEase.complete();petEase.complete();reaction.stop();fade.stop();blend=1;bounce=0;blink=false;transformed=false;specialStart.stop();specialEnd.stop()}
+ NumberAnimation { id:fade;target:root;property:"blend";to:1;duration:360;easing.type:Easing.OutCubic }
  Timer { id:specialStart;interval:420;onTriggered:{root.transformed=true;specialEnd.restart()} }
  Timer { id:specialEnd;interval:1500;onTriggered:root.transformed=false }
  Timer { interval:root.profile[2];repeat:true;running:root.live&&!root.signature&&!root.delighted&&!root.offended;onTriggered:{root.blink=true;blinkEnd.restart()} }
- Timer { id:blinkEnd;interval:130;onTriggered:root.blink=false }
- Timer { interval:9000+root.profile[2];repeat:true;running:root.live&&root.mood==="idle";onTriggered:{root.idleGlance=true;glanceEnd.restart()} }
- Timer { id:glanceEnd;interval:1150;onTriggered:root.idleGlance=false }
+ Timer { id:blinkEnd;interval:115;onTriggered:root.blink=false }
  SequentialAnimation on breath { loops:Animation.Infinite;running:root.live;NumberAnimation{to:1;duration:root.profile[3];easing.type:Easing.InOutSine} NumberAnimation{to:0;duration:root.profile[3];easing.type:Easing.InOutSine} }
  NumberAnimation on power { from:0;to:1;duration:1800;loops:Animation.Infinite;running:root.live&&root.signature }
  SequentialAnimation { id:reaction;loops:root.delighted&&root.profile[0]>1?2:1
@@ -64,12 +72,25 @@ Item {
   property int frame:0
   property url sheet
   clip:true
-  Image { width:parent.width*4;height:parent.height*2;x:-(parent.frame%4)*parent.width;y:-Math.floor(parent.frame/4)*parent.height;source:parent.sheet;fillMode:Image.Stretch;sourceSize:Qt.size(root.width>140?2048:1024,root.width>140?1024:512);smooth:true;mipmap:true;asynchronous:false;cache:true }
+  Image { id:texture;visible:false;width:parent.width*4;height:parent.height*2;x:-(parent.frame%4)*parent.width;y:-Math.floor(parent.frame/4)*parent.height;source:parent.sheet;fillMode:Image.Stretch;sourceSize:Qt.size(root.width>140?2048:1024,root.width>140?1024:512);smooth:true;mipmap:true;asynchronous:false;cache:true }
+  ShaderEffect {
+   anchors.fill:parent
+   property var source:texture
+   property real frame:parent.frame
+   property real jaw:root.jaw
+   property real eyelid:parent.frame===0?root.eyelid:0
+   property real lookX:root.lookX
+   property real lookY:root.lookY
+   property vector4d landmarks:Qt.vector4d(root.face[0],root.face[1],root.face[2],root.face[3])
+   property vector4d eyes:Qt.vector4d(root.face[4],root.face[5],root.rightEyes[root.resolvedSkin][0],root.rightEyes[root.resolvedSkin][1])
+   property real masked:root.resolvedSkin==="kakashi"?1:0
+   fragmentShader:"face.frag.qsb"
+  }
  }
  Item { id:portrait;anchors.centerIn:parent;width:parent.width*.90;height:parent.height*.90
-  transform:Translate { x:Math.max(-1,Math.min(1,root.gazeX))*portrait.width*.025;y:Math.max(-1,Math.min(1,root.gazeY))*portrait.height*.015-(root.live?root.breath*root.profile[0]*portrait.height*.012:0) }
-  rotation:root.live?(root.offended?root.bounce*root.profile[1]:(root.mood==="thinking"&&root.resolvedSkin==="l"?14:root.gazeX*root.profile[1]*.25)+root.bounce*root.profile[1]*.6):0
-  scale:root.live?1+root.breath*.009*root.profile[0]+root.bounce*.025*root.profile[0]:1
+  transform:Translate { x:root.lookX*portrait.width*.025;y:root.lookY*portrait.height*.015-(root.live?root.breath*root.profile[0]*portrait.height*.012:0) }
+  rotation:root.live?(root.offended?root.bounce*root.profile[1]:(root.mood==="thinking"&&root.resolvedSkin==="l"?14:root.lookX*root.profile[1]*.25+root.affection*root.profile[1]*.45)+root.bounce*root.profile[1]*.6):0
+  scale:root.live?1+root.breath*.009*root.profile[0]+root.bounce*.025*root.profile[0]+root.affection*.018:1
   HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.previousFrame;opacity:1-root.blend;visible:opacity>0 }
   HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.displayedFrame;opacity:root.blend }
  }
@@ -83,10 +104,10 @@ Item {
    else {c.beginPath();c.ellipse(w*.06,h*.1,w*.88,h*.75);c.globalAlpha=.25+.25*Math.sin(p*Math.PI*2);c.stroke()}
   }
  }
- Text { anchors.right:parent.right;anchors.top:parent.top;text:root.delighted?"♥":"";color:"#F698B4";font.pixelSize:Math.max(10,parent.width*.16);opacity:root.delighted?1:0;Behavior on opacity {NumberAnimation{duration:root.live?140:0}} }
+ Text { anchors.right:parent.right;anchors.top:parent.top;text:root.delighted?"♥":"";color:"#F698B4";font.pixelSize:Math.max(10,parent.width*.16);opacity:root.affection }
  MouseArea { anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton
   property real travel:0;property real lastX:0;property real lastY:0;property double lastPet:0
   onEntered:{travel=0;lastX=mouseX;lastY=mouseY}
-  onPositionChanged:{travel+=Math.abs(mouseX-lastX)+Math.abs(mouseY-lastY);lastX=mouseX;lastY=mouseY;if(travel>width*2&&Date.now()-lastPet>1600){travel=0;lastPet=Date.now();if(typeof win.act==="function")win.act("pet")}}
+  onPositionChanged:{travel+=Math.abs(mouseX-lastX)+Math.abs(mouseY-lastY);lastX=mouseX;lastY=mouseY;if(travel>width*2&&Date.now()-lastPet>1600){travel=0;lastPet=Date.now();if(typeof win!=="undefined"&&typeof win.act==="function")win.act("pet")}}
  }
 }

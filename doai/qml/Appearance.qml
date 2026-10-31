@@ -9,7 +9,7 @@ ColumnLayout {
  }
  RowLayout { Layout.fillWidth:true;Layout.fillHeight:true;spacing:12
   ColumnLayout { Layout.preferredWidth:150;Layout.fillHeight:true
-   Mascot { objectName:"appearancePreview";Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:132;Layout.preferredHeight:132;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+   Mascot { objectName:"appearancePreview";Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:132;Layout.preferredHeight:132;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
     TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
    }
    Text { Layout.fillWidth:true;text:win.t("Түрту · сипау","Нажать · погладить","Tap · pet");horizontalAlignment:Text.AlignHCenter;color:win.muted;font.pixelSize:11 }

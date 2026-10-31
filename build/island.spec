@@ -4,7 +4,7 @@ import os,subprocess
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 root=Path(SPECPATH).parent
-datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml','ui/characters/*.png','ui/characters/chibi/*.png'])
+datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml','qml/*.qsb','qml/*.frag','ui/characters/*.png','ui/characters/chibi/*.png'])
 datas+=collect_data_files('instagrapi')+collect_data_files('curl_cffi')
 datas+=collect_data_files('edge_tts')+collect_data_files('certifi')
 # Preserve the bundled Python runtime's SSL policy resource when present.

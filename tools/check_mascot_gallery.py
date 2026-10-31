@@ -61,7 +61,7 @@ Window {
     def pixels():
         image=window.grabWindow()
         return bytes(image.constBits())
-    out=ROOT/'artifacts/chibi031';out.mkdir(parents=True,exist_ok=True)
+    out=ROOT/'artifacts/chibi032';out.mkdir(parents=True,exist_ok=True)
     checked=[];renderings={}
     try:
         for light in (False,True):
