@@ -109,6 +109,7 @@ class MessengerHub(QObject):
                         if service=='whatsapp' and c['id'] in old:
                             previous=old[c['id']]
                             c['unread']=previous['unread']+int(c.get('activity')!=previous.get('activity') and c['id']!=s['chat'])
+                    if hasattr(self.bridge,'important_chat_update'):self.bridge.important_chat_update(service,old,result['chats'])
                     s['chats']=result['chats']
                     selected=next((c for c in s['chats'] if c['id']==s['chat']),None)
                     if selected:s['title']=selected['name']

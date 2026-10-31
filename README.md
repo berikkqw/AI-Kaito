@@ -1,3 +1,13 @@
+## Do AI 0.33 — living companion
+
+Run `dist/companion-033/DoAI/DoAI.exe`. Fourteen characters have gentle hair/fringe motion, distinct gesture timing and conversational personalities. A first poke surprises, repeated pokes annoy, and petting resets the reaction (reserved characters blush). Idle companions sleep after five minutes; wake-name activation restores listening. Character controls include a shield for Focus, a moon for automatic sleep, and a personal-memory shortcut. Memory supports search, explicit edits and deletion.
+
+Focus suppresses unsolicited startup speech and completion celebrations. Timers, reminders, errors and newly unread messages from chats explicitly marked with the heart show a small amber indicator. Existing consent and tool approval prompts remain intact. Explicit conversations and wake commands still work.
+
+Natural speech uses provider word timestamps and approximate KK/RU/EN grapheme visemes aligned to playback position, gated by decoded audio energy. It is **not phoneme-level forced alignment**. Clone voices and missing timing use an acoustic fallback; system voices retain word-triggered amplitude. Metadata is transient inside the speech job and deleted with its audio. No new voice consent is enabled by this update.
+
+Validation: full regression suite, 14-character mood/theme gallery, localized controls, synthetic audio/pointer motion, and muted three-language online speech with timed mouth shapes.
+
 ## Do AI 0.32 — continuous facial animation
 
 Speech amplitude now controls a continuous mouth deformation. The eyes follow the pointer with easing and blink without replacing the entire portrait. Petting eases into a soft expression and head tilt. Kakashi keeps his mask. Reduced-motion mode remains supported. Run `dist/companion-032/DoAI/DoAI.exe`. Shader source is `doai/qml/face.frag`; rebuild its portable Qt shader with `python tools/build_face_shader.py`. Validation: `tools/check_live_face.py`, `tools/check_mascot_gallery.py`, and `tools/check_appearance.py`.

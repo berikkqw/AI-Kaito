@@ -9,7 +9,7 @@ RowLayout {
         Layout.fillWidth:true;Layout.preferredWidth:310;Layout.fillHeight:true;radius:23;color:win.raised;border.color:win.tint(win.accent,0.22)
         Rectangle { anchors.fill:parent;radius:parent.radius;opacity:win.lightStrength*(win.dark?.2:.14);gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:win.illuminationColor } GradientStop { position:1;color:"transparent" } } }
         GlowFrame { anchors.fill:parent;radius:23;light:win.illuminationColor;strength:win.lightStrength*.55 }
-        Mascot { x:13;anchors.verticalCenter:parent.verticalCenter;width:66;height:66;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+        Mascot { x:13;anchors.verticalCenter:parent.verticalCenter;width:66;height:66;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;speechMouth:win.character.speechMouth;speechRound:win.character.speechRound;speechWide:win.character.speechWide;reactionSerial:win.character.reactionSerial
             TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
         }
         ColumnLayout { x:90;y:13;width:parent.width-103;height:parent.height-26;spacing:6

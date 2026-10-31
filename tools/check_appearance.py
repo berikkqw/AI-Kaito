@@ -19,7 +19,7 @@ engine=QQmlApplicationEngine();warnings=[];engine.warnings.connect(lambda rows:w
 engine.rootContext().setContextProperty('B',b)
 engine.load(QUrl.fromLocalFile(str(ROOT/'doai/qml/Island.qml')))
 assert engine.rootObjects(),warnings
-w=engine.rootObjects()[0];out=ROOT/'artifacts/chibi-ui031';out.mkdir(parents=True,exist_ok=True)
+w=engine.rootObjects()[0];out=ROOT/'artifacts/chibi-ui033';out.mkdir(parents=True,exist_ok=True)
 try:
  for language in ('kk','ru','en'):
   for theme in ('dark','light'):
@@ -31,8 +31,9 @@ try:
  for skin in b.state['skinOptions']:
   b.action('skin',json.dumps({'skin':skin['id']}));QTest.qWait(50)
   assert b.state['skin']==skin['id']
+ b.action('poke','{}');assert b.expression=='surprised'
  b.action('poke','{}');assert b.expression=='offended'
- b.action('pet','{}');assert b.expression=='happy'
+ b.action('pet','{}');assert b.expression in ('happy','shy')
  assert not warnings,'\n'.join(warnings)
  print('14 character selections, 6 localized theme layouts, poke/pet and removed color control verified')
 finally:

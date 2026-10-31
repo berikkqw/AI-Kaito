@@ -12,6 +12,10 @@ layout(std140,binding=0) uniform buf {
     vec4 landmarks;
     vec4 eyes;
     float masked;
+    float hairSway;
+    float mouthRound;
+    float mouthWide;
+    float blush;
 };
 layout(binding=1) uniform sampler2D source;
 vec4 cell(vec2 uv,float f) {
@@ -32,6 +36,10 @@ vec4 eyeWarp(vec4 original,vec2 uv,vec2 center) {
 }
 void main() {
     vec2 uv=qt_TexCoord0;
+    float crown=1.-smoothstep(.28,.62,uv.y);
+    float fringe=smoothstep(.29,.43,abs(uv.x-.51))*(1.-smoothstep(.60,.88,uv.y));
+    uv.x-=hairSway*max(crown,fringe);
+    uv.y-=hairSway*.25*crown*sin(uv.x*8.);
     vec4 color=cell(uv,frame);
     if(frame<.5) {
         color=eyeWarp(color,uv,eyes.xy);
@@ -50,7 +58,7 @@ void main() {
             color=cell(uv-vec2(0.,jaw*.008*area),frame);
         } else if(area>0.) {
             float opening=.12+.88*jaw;
-            vec2 mouthUV=landmarks.zw+vec2(d.x,d.y/opening);
+            vec2 mouthUV=landmarks.zw+vec2(d.x/(1.-mouthRound*.28+mouthWide*.24),d.y/opening);
             vec4 lips=cell(mouthUV,6.);
             // Outside the compressed mouth use the original cheek gradient.
             vec4 skin=mix(cell(landmarks.xy+vec2(-.075,d.y),0.),
@@ -60,5 +68,8 @@ void main() {
             color=mix(color,animated,area*smoothstep(0.,.10,jaw));
         }
     }
+    float cheek=exp(-pow((uv.x-.28)/.065,2.)-pow((uv.y-.84)/.035,2.))
+               +exp(-pow((uv.x-.74)/.065,2.)-pow((uv.y-.84)/.035,2.));
+    color.rgb=mix(color.rgb,vec3(.98,.43,.51)*color.a,clamp(cheek*blush*.28,0.,.35));
     fragColor=color*qt_Opacity;
 }

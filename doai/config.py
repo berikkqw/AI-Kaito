@@ -40,6 +40,9 @@ class Config:
     tts_voice: str = 'system'
     natural_voice_consent: bool = False
     companion_enabled: bool = True
+    companion_focus: bool = False
+    focus_important_chats: list[str] = field(default_factory=list)
+    companion_sleep: bool = True
     barge_in_enabled: bool = True
     startup_briefing: bool = True
     voice_reference: str = ''

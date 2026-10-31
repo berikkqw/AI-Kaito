@@ -65,7 +65,7 @@ def fake_backend(monkeypatch, save):
             self.text = text
             self.voice = voice
 
-        async def save(self, path):
+        async def save(self, path, metadata=None):
             await save(self.text, self.voice, Path(path))
     monkeypatch.setitem(sys.modules, 'edge_tts', SimpleNamespace(Communicate=Communicate))
     monkeypatch.setattr(NaturalSpeech, 'available', property(lambda self: True))

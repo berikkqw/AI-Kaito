@@ -191,7 +191,7 @@ def test_poke_animates_without_interrupting_current_work(companion):
     b.speech_callback = callback = Mock()
     cancel, voice_cancel = b.cancelled, b.voice_cancel
     b.action('poke')
-    assert b.expression == 'offended' and b.reaction_serial == 1
+    assert b.expression == 'surprised' and b.reaction_serial == 1
     assert b.busy and b.recording and b.mood == 'listening'
     assert b.speech_callback is callback
     assert not cancel.is_set() and not voice_cancel.is_set()

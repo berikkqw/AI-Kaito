@@ -78,6 +78,7 @@ class IslandController(QObject):
         self.page = 'onboarding' if not self.config.name else ''
         self.mood = 'idle'
         self.expression='';self.reaction_serial=0;self.speech_level=0.0
+        self.speech_mouth=-1.;self.speech_round=0.;self.speech_wide=0.;self.poke_count=0;self.last_poke=0.;self.focus_alert=False
         self.companion_turn=False;self.followup_capture=False;self._closing=False
         self.reaction_timer=QTimer(self);self.reaction_timer.setSingleShot(True)
         self.reaction_timer.timeout.connect(self.clear_expression)
@@ -207,12 +208,14 @@ class IslandController(QObject):
         self.voice_importing=False;self.voice_status='';self.voice_import_request=0
         self.clone_speech.phaseChanged.connect(self.clone_phase)
         self.clone_speech.levelChanged.connect(self.set_speech_level)
+        self.clone_speech.visemeChanged.connect(self.set_viseme)
         self.clone_speech.done.connect(self.clone_finished)
         self.clone_speech.failed.connect(self.clone_failed)
         from .services.natural_voice import NaturalSpeech
         self.natural_speech=NaturalSpeech(data_dir(),self)
         self.natural_speech.phaseChanged.connect(self.natural_phase)
         self.natural_speech.levelChanged.connect(self.set_speech_level)
+        self.natural_speech.visemeChanged.connect(self.set_viseme)
         self.natural_speech.done.connect(self.clone_finished)
         self.natural_speech.failed.connect(self.clone_failed)
         self.gaze=(0.0,0.0)
@@ -269,9 +272,15 @@ class IslandController(QObject):
     @Property('QVariantMap', notify=characterChanged)
     def character(self):
         return dict(gazeX=self.gaze[0],gazeY=self.gaze[1],expression=self.expression,
-                    reactionSerial=self.reaction_serial,speechLevel=self.speech_level)
+                    reactionSerial=self.reaction_serial,speechLevel=self.speech_level,
+                    speechMouth=self.speech_mouth,speechRound=self.speech_round,speechWide=self.speech_wide)
+
+    def set_viseme(self,opening,rounded,wide):
+        self.speech_mouth=max(0.,min(1.,opening));self.speech_round=max(0.,min(1.,rounded));self.speech_wide=max(0.,min(1.,wide))
+        self.characterChanged.emit()
 
     def set_speech_level(self,value):
+        if not self.natural_speech.active:self.speech_mouth=-1.;self.speech_round=0.;self.speech_wide=0.
         self.speech_level=max(0.,min(1.,float(value)));self.characterChanged.emit()
 
     def clear_expression(self):
@@ -283,7 +292,7 @@ class IslandController(QObject):
         self.reaction_timer.start(duration);self.characterChanged.emit()
 
     def startup_companion(self):
-        if self._closing or not self.config.startup_briefing or not self.config.name:return
+        if self._closing or self.config.companion_focus or not self.config.startup_briefing or not self.config.name:return
         if self.busy or self.recording or self.voice_only or self.approval or self.conversation_service.active:
             if time.monotonic()<self.startup_deadline:QTimer.singleShot(3000,self.startup_companion)
             return
@@ -340,7 +349,7 @@ class IslandController(QObject):
                     voiceEnabled=self.config.voice_enabled, dictationEnabled=self.config.dictation_enabled,
                     dictationKey=self.config.dictation_key,wakeEnabled=self.config.wake_word_enabled,wakePaused=self.wake_paused,
                     speakAnswers=self.config.speak_answers,
-                    ttsVoice=self.config.tts_voice,naturalConsent=self.config.natural_voice_consent,companionEnabled=self.config.companion_enabled,startupBriefing=self.config.startup_briefing,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
+                    ttsVoice=self.config.tts_voice,naturalConsent=self.config.natural_voice_consent,companionEnabled=self.config.companion_enabled,companionFocus=self.config.companion_focus,companionSleep=self.config.companion_sleep,focusAlert=self.focus_alert,focusImportantChats=self.config.focus_important_chats,startupBriefing=self.config.startup_briefing,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
                     cloneReady=self.clone_ready,cloneBusy=self.clone_speech.active or self.natural_speech.active,voiceImporting=self.voice_importing,voiceStatus=self.voice_status,
                     recording=self.recording,wakeListening=self.wake_active,voiceText=self.voice_text,voiceMode=self.voice_mode,
                     voiceTarget=self.voice_target.get('title',''),downloadPercent=self.download_percent,
@@ -502,7 +511,8 @@ class IslandController(QObject):
         gaze=(round(max(-1,min(1,(local.x()-self.window.width()/2)/220)),2),round(max(-1,min(1,(local.y()-28)/220)),2))
         if gaze!=self.gaze:
             self.gaze=gaze;self.characterChanged.emit()
-        if now-self.last_active>300 and self.mood=='idle':self.mood='sleepy'
+        if self.config.companion_sleep and now-self.last_active>300 and self.mood=='idle' and not self.busy and not self.recording:
+            self.mood='sleepy';self.changed.emit()
         if hot and self.level == 0 and not self.voice_only:
             self.wake(False)
         if self.config.open_on_hover and self.level==1 and inside and not self.busy and not self.voice_only:
@@ -562,6 +572,7 @@ class IslandController(QObject):
         if self.approval and name not in ('decision','question_answer','collapse','quit'):
             return
         self.last_active = time.monotonic()
+        if self.mood=='sleepy':self.mood='idle';self.changed.emit()
         if name.startswith('messenger_'):self.messengers.action(name,data)
         elif name=='dictionary_action':self.dictionary_action(data)
         elif name=='history_action':self.history_action(data)
@@ -611,11 +622,30 @@ class IslandController(QObject):
                     self.voice_only=False;self.level=0;self.mood='idle';self.companion_turn=False
                     if self.conversation_service.active:self.conversation_service.stop()
             self.run_job(lambda:save_config(self.config),lambda _:None)
-        elif name=='poke':self.react('offended',1700)
-        elif name=='pet':self.react('happy',2400)
+        elif name=='poke':
+            now=time.monotonic();self.poke_count=self.poke_count+1 if now-self.last_poke<4 else 1;self.last_poke=now
+            self.react('surprised' if self.poke_count==1 else 'offended',1500+min(self.poke_count,4)*250)
+        elif name=='pet':
+            self.poke_count=0;self.react('shy' if self.effective_config().mascot_skin in ('levi','sasuke','itachi','megumi','mikasa','l') else 'happy',3000)
+        elif name=='companion_focus':
+            self.config.companion_focus=bool(data.get('enabled'));self.focus_alert=False
+            self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit()
+        elif name=='companion_sleep':
+            self.config.companion_sleep=bool(data.get('enabled'))
+            if not self.config.companion_sleep and self.mood=='sleepy':self.mood='idle'
+            self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit()
+        elif name=='focus_chat':
+            service=str(data.get('service',''));chat=str(data.get('chat',''))
+            if service not in self.messengers.states or chat not in {c['id'] for c in self.messengers.states[service]['chats']}:return
+            key=service+':'+chat;rows=list(self.config.focus_important_chats)
+            if key in rows:rows.remove(key)
+            elif len(rows)<100:rows.append(key)
+            self.config.focus_important_chats=rows
+            self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit()
+        elif name=='focus_alert_clear':self.focus_alert=False;self.changed.emit()
         elif name=='character_emotion':
             emotion=data.get('emotion','')
-            if emotion in ('happy','offended','thinking','sleepy','special','listening'):
+            if emotion in ('happy','shy','surprised','offended','thinking','sleepy','special','listening'):
                 self.react(emotion,2600)
         elif name=='companion_briefing':
             from .services.companion import startup_briefing
@@ -956,7 +986,7 @@ class IslandController(QObject):
                                'provider': ('ollama', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('companion_enabled','startup_briefing','open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
+        for field in ('companion_enabled','companion_focus','companion_sleep','startup_briefing','open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
@@ -1395,7 +1425,16 @@ class IslandController(QObject):
         self.add_inbox('recap',self.text('weekly_recap')+'\n'+str(self.recap))
         self.run_job(lambda:save_config(self.config),lambda _:None)
 
+    def important_chat_update(self,service,previous,rows):
+        if not self.config.companion_focus:return
+        for row in rows:
+            old=previous.get(row['id'])
+            if old and service+':'+row['id'] in self.config.focus_important_chats and row.get('unread',0)>old.get('unread',0):
+                self.focus_alert=True;self.changed.emit();break
+
     def add_inbox(self,kind,text):
+        if self.config.companion_focus and kind in ('timer','reminder','error'):
+            self.focus_alert=True;self.changed.emit()
         def ready(_):self.run_job(lambda:self.item_store.rows('inbox'),lambda rows:setattr(self,'inbox',rows))
         self.run_job(lambda:self.item_store.put('inbox',dict(kind=kind,text=text)),ready)
 
@@ -1650,6 +1689,7 @@ class IslandController(QObject):
     def wake_detected(self,command):
         if self.busy or self.recording or self.conversation_service.active:return
         if self.wake_paused or not self.config.voice_enabled:return
+        self.last_active=time.monotonic();self.clear_expression()
         from .services.voice_text import language_of
         if command:self.voice_language=language_of(command,self.voice_language)
         # on_detect is emitted only after capture closes and raw recognition
@@ -1926,7 +1966,7 @@ class IslandController(QObject):
             else:self.requests[request['id']]=request
         elif event.get('hook_event_name') in ('Stop','SessionEnd') and previous.get('status')!='done':
             self.add_inbox('done',(row or {}).get('message','') or self.text('done_step'))
-            self.mood='happy'
+            if not self.config.companion_focus:self.mood='happy'
         self.changed.emit()
 
     def answer_question(self,data):
@@ -2016,6 +2056,7 @@ class IslandController(QObject):
             self.voice_only=True
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
+        self.last_active=time.monotonic()
         from .services.screen_monitor import screen_question
         monitored_screen=bool(self.screen_monitor.enabled and not self.attachments and screen_question(text))
         if monitored_screen:

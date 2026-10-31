@@ -218,4 +218,7 @@ def expression_for_reply(text):
         return "laughing"
     if re.match(r"^(?:керемет|қуаныштымын|рақмет|сәлем|здорово|рад(?:а)?|спасибо|привет|great|glad|thanks|thank you|hello|hi)(?:\W|$)", value):
         return "happy"
+    if re.match(r"^(?:уау|таңғаларлық|ого|удивительно|wow|surprising)(?:\W|$)", value):return "surprised"
+    if re.match(r"^(?:ұялдым|смущ|blush|😊|☺)", value):return "shy"
+    if re.match(r"^(?:ойланайық|қарастырайық|подумаем|разберём|let.s think|let.s examine)(?:\W|$)", value):return "thinking"
     return "idle"

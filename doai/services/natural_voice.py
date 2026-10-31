@@ -169,9 +169,65 @@ def pcm_level(raw, sample_format):
     return min(1.0, max(0.0, (rms - .008) * 5.0))
 
 
+def acoustic_viseme(raw, sample_format):
+    """Bounded acoustic fallback when a voice has no word timestamps."""
+    level=pcm_level(raw,sample_format)
+    formats={'UInt8':('B',1,128.),'Int16':('h',2,32768.),'Int32':('i',4,2147483648.),'Float':('f',4,1.)}
+    spec=formats.get(str(sample_format).split('.')[-1])
+    if not spec or level<.01:return (0.,0.,0.)
+    code,width,scale=spec;data=bytes(raw)[:4096*width];samples=array(code)
+    samples.frombytes(data[:len(data)-len(data)%width])
+    values=[(float(v)-(128 if code=='B' else 0))/scale for v in samples]
+    values=[v for v in values if math.isfinite(v)]
+    if len(values)<2:return (0.,0.,0.)
+    crossings=sum(a*b<0 for a,b in zip(values,values[1:]))/(len(values)-1)
+    return (min(1.,level*2.2),max(0.,1.-crossings*16),min(1.,crossings*5))
+
+
+def phoneme_shape(letter):
+    """Lightweight KK/RU/EN grapheme-to-viseme approximation, not forced alignment."""
+    letter=str(letter).casefold()
+    if letter in 'мбпmbp':return (0.,0.,0.)
+    if letter in 'оөұүуоуёюouqw':return (.85,1.,0.)
+    if letter in 'еэиіыийәeyij':return (.50,0.,1.)
+    if letter in 'ааяa':return (1.,0.,.2)
+    return (.35,0.,.35)
+
+
+def timed_viseme(words, position_ms, level):
+    """Use playback position (not wall clock); silence always closes the mouth."""
+    energy=min(1.,max(0.,float(level))*2.2)
+    if energy<.025:return (0.,0.,0.)
+    for word in words:
+        start,duration,text=word
+        if start<=position_ms<start+duration and text:
+            letters=[c for c in text if c.isalpha()]
+            if not letters:break
+            index=min(len(letters)-1,int((position_ms-start)/max(1.,duration)*len(letters)))
+            opening,rounded,wide=phoneme_shape(letters[index])
+            return (energy*opening,rounded,wide)
+    return (energy,0.,0.)
+
+
+def read_word_timing(path):
+    import json
+    try:
+        if not path.is_file() or path.stat().st_size>1000000:return []
+        rows=[]
+        for line in path.read_text('utf-8').splitlines():
+            row=json.loads(line)
+            if row.get('type')!='WordBoundary':continue
+            start=float(row['offset'])/10000;duration=float(row['duration'])/10000
+            if not math.isfinite(start+duration) or start<0 or duration<=0:continue
+            rows.append((start,duration,str(row.get('text',''))[:300]))
+        return sorted(rows)[:3000]
+    except (OSError,ValueError,TypeError,KeyError):return []
+
+
 class NaturalSpeech(QObject):
     phaseChanged = Signal(str)
     levelChanged = Signal(float)
+    visemeChanged = Signal(float, float, float)
     done = Signal(bool)
     failed = Signal(str)
     _chunk = Signal(str, str)
@@ -194,6 +250,11 @@ class NaturalSpeech(QObject):
         self.has_spoken = False
         self.last_error = ''
         self.level = 0.0
+        self.word_timing = []
+        self.fallback_viseme = (0.,0.,0.)
+        self.viseme_clock = QTimer(self)
+        self.viseme_clock.setInterval(30)
+        self.viseme_clock.timeout.connect(self.update_viseme)
         self._threads = {}
         self._warmups = {}
         self._warm_retry_at = {}
@@ -340,11 +401,17 @@ class NaturalSpeech(QObject):
         measured = pcm_level(buffer.constData(), buffer.format().sampleFormat()) if buffer.isValid() else 0.0
         self.level = measured if measured > self.level else self.level * .4 + measured * .6
         self.levelChanged.emit(self.level)
+        self.fallback_viseme=acoustic_viseme(buffer.constData(),buffer.format().sampleFormat()) if buffer.isValid() else (0.,0.,0.)
+
+    def update_viseme(self):
+        if self.active and self.playing and self.player:
+            self.visemeChanged.emit(*(timed_viseme(self.word_timing,self.player.position(),self.level) if self.word_timing else self.fallback_viseme))
 
     def playback_state(self, state):
         from PySide6.QtMultimedia import QMediaPlayer
         if self.active and state == QMediaPlayer.PlayingState:
             self.has_spoken = True
+            self.viseme_clock.start()
             self.phaseChanged.emit('speaking')
 
     def speak(self, text, language='kk', gender='female'):
@@ -405,8 +472,8 @@ class NaturalSpeech(QObject):
                 if cacheable and self.valid_phrase(cached):
                     shutil.copyfile(cached, target)
                 else:
-                    speech = edge_tts.Communicate(text, voice, connect_timeout=8, receive_timeout=20)
-                    await speech.save(str(target))
+                    speech = edge_tts.Communicate(text, voice, boundary='WordBoundary', connect_timeout=8, receive_timeout=20)
+                    await speech.save(str(target), str(target.with_suffix('.timing.jsonl')))
                     if cacheable and not cancelled.is_set():
                         cached.parent.mkdir(parents=True, exist_ok=True)
                         temporary = cached.with_suffix('.' + identifier + '.tmp')
@@ -483,7 +550,9 @@ class NaturalSpeech(QObject):
         self.audio()
         self.playing = True
         self.output.setMuted(self.muted)
-        self.player.setSource(QUrl.fromLocalFile(str(self.queue.pop(0))))
+        path=self.queue.pop(0)
+        self.word_timing=read_word_timing(path.with_suffix('.timing.jsonl')) if path.suffix=='.mp3' else []
+        self.player.setSource(QUrl.fromLocalFile(str(path)))
         self.player.play()
 
     def media_status(self, status):
@@ -493,6 +562,7 @@ class NaturalSpeech(QObject):
         self.playing = False
         self.level = 0.0
         self.levelChanged.emit(0.0)
+        self.viseme_clock.stop();self.word_timing=[];self.fallback_viseme=(0.,0.,0.);self.visemeChanged.emit(0.,0.,0.)
         self.timeout.start()
         if self.queue:
             self.next_audio()
@@ -521,6 +591,7 @@ class NaturalSpeech(QObject):
         self.cleanup(path)
         self.level = 0.0
         self.levelChanged.emit(0.0)
+        self.viseme_clock.stop();self.word_timing=[];self.fallback_viseme=(0.,0.,0.);self.visemeChanged.emit(0.,0.,0.)
         self.phaseChanged.emit('idle')
         self.done.emit(success)
 
@@ -558,11 +629,14 @@ def smoke_test():
     acknowledgement = dict(cached=False, cache_used=False, passed=False, audio_level=0.)
     muted = [True]
     events, levels, failures = [], [], []
+    timed_shapes=[]
+    speaker.visemeChanged.connect(lambda a,r,w:timed_shapes.append((a,r,w)) if speaker.word_timing and a>0 else None)
     speaker.phaseChanged.connect(events.append)
     speaker.levelChanged.connect(levels.append)
     speaker.failed.connect(failures.append)
 
     def start():
+        timed_shapes.clear()
         events.clear()
         levels.clear()
         failures.clear()
@@ -585,7 +659,7 @@ def smoke_test():
             index[0] = 0
             QTimer.singleShot(0, start)
         elif index[0] < len(phrases):
-            rows.append(dict(language=phrases[index[0]][0], passed=bool(success and 'speaking' in events and max(levels, default=0) > 0), error=list(failures), audio_level=max(levels, default=0)))
+            rows.append(dict(language=phrases[index[0]][0], passed=bool(success and 'speaking' in events and max(levels, default=0) > 0 and timed_shapes), error=list(failures), audio_level=max(levels, default=0),timed_visemes=len(timed_shapes)))
             index[0] += 1
             QTimer.singleShot(0, start)
         else:

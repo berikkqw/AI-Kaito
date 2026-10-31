@@ -64,7 +64,7 @@ Rectangle {
         }
         Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:20
             Column { anchors.centerIn:parent;visible:chat.count===0&&!win.s.chatHistoryError;spacing:7
-                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:48;height:48;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;reactionSerial:win.character.reactionSerial
+                Mascot { anchors.horizontalCenter:parent.horizontalCenter;width:48;height:48;skin:win.s.skin;mood:win.characterMood;animate:!win.s.reduceMotion;gazeX:win.character.gazeX;gazeY:win.character.gazeY;speechLevel:win.character.speechLevel;speechMouth:win.character.speechMouth;speechRound:win.character.speechRound;speechWide:win.character.speechWide;reactionSerial:win.character.reactionSerial
                     TapHandler { onTapped:win.act("poke");onLongPressed:win.act("pet") }
                 }
                 Text { text:root.mode==="study"?win.t("Бірге түсініп алайық","Разберёмся вместе","Let’s figure it out together"):root.mode==="work"?win.t("Бірге іске кірісейік","Приступим к делу","Let’s get to work"):win.tr("chat_greeting");color:win.muted;font.pixelSize:12 }

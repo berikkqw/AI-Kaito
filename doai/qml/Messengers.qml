@@ -20,6 +20,7 @@ Rectangle {
                 Icon { anchors.centerIn:parent;name:root.service;width:17;height:17;color:root.brandColor }
             }
             Text { text:m.chat?m.title:root.brand;Layout.fillWidth:true;elide:Text.ElideRight;color:win.ink;font.weight:Font.DemiBold;font.pixelSize:13;textFormat:Text.PlainText }
+            ActionButton { visible:!!m.chat;width:27;height:27;symbol:"heart";text:win.t("Маңызды чат","Важный чат","Important chat");primary:(win.s.focusImportantChats||[]).indexOf(service+":"+m.chat)>=0;onClicked:win.act("focus_chat",{service:service,chat:m.chat}) }
             Rectangle { width:6;height:6;radius:3;color:m.busy?win.caution:m.status==="connected"?win.positive:m.error?win.negative:win.muted }
             Text { visible:!m.chat&&root.unreadCount>0;text:root.unreadCount;horizontalAlignment:Text.AlignRight;color:root.brandColor;font.pixelSize:11;font.weight:Font.DemiBold }
             ActionButton { width:27;height:27;symbol:"refresh";text:win.tr("refresh");accent:root.brandColor;tinted:true;enabled:!m.busy&&!(m.retryAfter>0);onClicked:win.act("messenger_refresh",{service:service}) }

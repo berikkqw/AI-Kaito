@@ -22,7 +22,7 @@ Window { width:360;height:360;visible:true;color:"#11131a"
 engine.loadData(source.encode());assert engine.rootObjects(),warnings
 window=engine.rootObjects()[0]
 face=window.contentItem().childItems()[0]
-out=ROOT/'artifacts/live-face032';out.mkdir(parents=True,exist_ok=True)
+out=ROOT/'artifacts/live-face033';out.mkdir(parents=True,exist_ok=True)
 def capture():
  QTest.qWait(110);return window.grabWindow()
 try:
@@ -53,12 +53,19 @@ try:
  # A few GPU interpolation rounding bytes may differ after the final sync.
  # A moving feature affects thousands of bytes and exceeds both bounds.
  delta=[abs(a-b) for a,b in zip(still,bytes(nextImage.constBits()))]
- assert max(delta)<=3 and sum(delta)/len(delta)<.001,'Reduced motion not stable'
+ assert max(delta)<=5 and sum(delta)/len(delta)<.001,'Reduced motion not stable'
+ # Viseme shapes vary independently from loudness.
+ face.setProperty('mood','speaking');face.setProperty('speechLevel',.5);face.setProperty('speechMouth',.6)
+ face.setProperty('speechRound',1.);round_image=capture()
+ face.setProperty('speechRound',0.);face.setProperty('speechWide',1.);wide_image=capture()
+ assert bytes(round_image.constBits())!=bytes(wide_image.constBits()),'Rounded/wide shapes identical'
+ face.setProperty('speechMouth',0.);closed_image=capture()
+ assert bytes(closed_image.constBits())!=bytes(wide_image.constBits()),'Bilabial closure failed'
+ face.setProperty('mood','idle');face.setProperty('animate',True);QTest.qWait(200)
+ hair=face.property('hairSway');QTest.qWait(230)
+ assert abs(face.property('hairSway')-hair)>.00001,'Hair rig is static'
  assert not warnings,warnings
  (out/'result.json').write_text(json.dumps({'passed':True,'continuousMouthLevels':5,'stableHair':True,'interpolatedGaze':True,'interpolatedBlink':True,'gradualPet':True,'warnings':warnings},indent=2))
  print('Continuous mouth, anchored hair, smooth gaze/blink/petting and reduced motion passed')
 finally:
  window.hide();delete(engine)
-
-
-

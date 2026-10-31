@@ -61,17 +61,17 @@ Window {
     def pixels():
         image=window.grabWindow()
         return bytes(image.constBits())
-    out=ROOT/'artifacts/chibi032';out.mkdir(parents=True,exist_ok=True)
+    out=ROOT/'artifacts/chibi033';out.mkdir(parents=True,exist_ok=True)
     checked=[];renderings={}
     try:
         for light in (False,True):
             window.setProperty('light',light)
-            for mood in ('idle','listening','speaking','laughing','offended','thinking','sleepy','special'):
+            for mood in ('idle','listening','speaking','laughing','shy','surprised','offended','thinking','sleepy','special'):
                 window.setProperty('testMood',mood);QTest.qWait(160)
                 rendered=window.grabWindow();assert not rendered.isNull()
                 renderings[(light,mood)]=bytes(rendered.constBits())
                 checked.append(dict(theme='light' if light else 'dark',mood=mood,skins=len(rows)))
-                if mood in ('idle','speaking','laughing','offended','special'):
+                if mood in ('idle','speaking','laughing','shy','surprised','offended','special'):
                     assert rendered.save(str(out/f'{"light" if light else "dark"}-{mood}.png'))
         assert renderings[(False,'idle')]!=renderings[(False,'speaking')],'Speech amplitude did not change mouth rendering'
         assert renderings[(True,'idle')]!=renderings[(True,'offended')],'Poke expression did not change face rendering'
@@ -107,7 +107,7 @@ Window {
                 assert window.grabWindow().save(str(out/f'anime-{"light" if light else "dark"}-{mood}.png'))
         assert not warnings,'\n'.join(warnings)
         (out/'gallery.json').write_text(json.dumps(dict(passed=True,states=checked,sensors=False,gaze=True,speech=True,reduced_motion=True,custom_color=False,glow_strength=False,spectrum=False,warnings=warnings),indent=2),encoding='utf-8')
-        print(f'{len(rows)} portrait skins, 16 mood/theme combinations and reduced-motion transition passed; no sensors',flush=True)
+        print(f'{len(rows)} portrait skins, 20 mood/theme combinations and reduced-motion transition passed; no sensors',flush=True)
     finally:
         window.hide();delete(engine)
 

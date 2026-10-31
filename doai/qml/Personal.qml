@@ -77,9 +77,10 @@ Item {
             Text { text:root.allTasks?root.l("Барлық тапсырмалар","Все задачи","All tasks"):root.l("Бүгін: ","Сегодня: ","Today: ")+root.personalData.today.length;color:win.muted;font.pixelSize:11;Layout.fillWidth:true }
             ActionButton { iconOnly:false;symbol:"";text:root.allTasks?root.l("Бүгін","Сегодня","Today"):root.l("Барлығы","Все","All");onClicked:root.allTasks=!root.allTasks }
         }
+        RoundedField { id:memorySearch;objectName:"memorySearch";visible:root.section==="memory";Layout.fillWidth:true;placeholderText:root.l("Жадтан іздеу","Поиск в памяти","Search memory") }
         ListView {
             id: entries;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true;spacing:5
-            model:root.section==="memory"?root.personalData.memory:root.section==="day"?(root.allTasks?root.personalData.tasks:root.personalData.today):root.personalData.reminders
+            model:root.section==="memory"?root.personalData.memory.filter(function(item){return !memorySearch.text||(item.title+" "+item.text).toLowerCase().indexOf(memorySearch.text.toLowerCase())>=0}):root.section==="day"?(root.allTasks?root.personalData.tasks:root.personalData.today):root.personalData.reminders
             ScrollBar.vertical:ScrollBar {}
             delegate:Rectangle {
                 required property var modelData

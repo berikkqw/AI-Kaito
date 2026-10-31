@@ -44,6 +44,7 @@ def import_reference(url,directory):
 class CloneSpeech(QObject):
     phaseChanged=Signal(str)
     levelChanged=Signal(float)
+    visemeChanged=Signal(float,float,float)
     done=Signal(bool)
     failed=Signal(str)
 
@@ -73,10 +74,11 @@ class CloneSpeech(QObject):
 
     def audio_buffer(self,buffer):
         if not self.active or not self.playing:return
-        from .natural_voice import pcm_level
+        from .natural_voice import pcm_level,acoustic_viseme
         measured=pcm_level(buffer.constData(),buffer.format().sampleFormat()) if buffer.isValid() else 0.0
         self.level=measured if measured>self.level else self.level*.4+measured*.6
         self.levelChanged.emit(self.level)
+        self.visemeChanged.emit(*(acoustic_viseme(buffer.constData(),buffer.format().sampleFormat()) if buffer.isValid() else (0.,0.,0.)))
 
     def ensure_process(self):
         if self.process and self.process.state()!=QProcess.NotRunning:return
@@ -127,7 +129,7 @@ class CloneSpeech(QObject):
     def media_status(self,status):
         from PySide6.QtMultimedia import QMediaPlayer
         if status==QMediaPlayer.EndOfMedia and self.active:
-            self.playing=False;self.level=0.0;self.levelChanged.emit(0.0)
+            self.playing=False;self.level=0.0;self.levelChanged.emit(0.0);self.visemeChanged.emit(0.,0.,0.)
             if self.queue:self.next_audio()
             elif self.generating:self.phaseChanged.emit('loading')
             else:self.finish(True)
@@ -140,7 +142,7 @@ class CloneSpeech(QObject):
         if not self.active:return
         self.active=False;self.playing=False;self.generating=False;self.queue=[];self.timeout.stop()
         if self.player:self.player.stop();self.player.setSource(QUrl())
-        self.level=0.0;self.levelChanged.emit(0.0)
+        self.level=0.0;self.levelChanged.emit(0.0);self.visemeChanged.emit(0.,0.,0.)
         self.cleanup(self.jobdir);self.jobdir=None;self.phaseChanged.emit('idle');self.done.emit(success);self.idle.start()
 
     def error(self,key):

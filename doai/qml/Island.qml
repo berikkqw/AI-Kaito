@@ -10,7 +10,7 @@ ApplicationWindow {
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
     readonly property var s:B.state
     readonly property var character:B.character
-    readonly property string characterMood:character.expression||s.mood
+    readonly property string characterMood:s.mood==="speaking"||s.mood==="listening"?s.mood:character.expression||s.mood
     readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
     readonly property bool panelOpen:s.level>1&&!voiceSurface
     readonly property real shellWidth:voiceSurface?96:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
@@ -151,12 +151,15 @@ ApplicationWindow {
         Behavior on radius { NumberAnimation { id:radiusMotion;duration:s.reduceMotion?0:420;easing.type:Easing.InOutCubic } }
 
 
-        Mascot { id:miniMascot;anchors.horizontalCenter:parent.horizontalCenter;y:2;width:26;height:26;visible:opacity>0;opacity:s.level===0&&!voiceSurface&&island.height<48?1:0;skin:s.skin;animate:!s.reduceMotion;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
+        Mascot { id:miniMascot;anchors.horizontalCenter:parent.horizontalCenter;y:2;width:26;height:26;visible:opacity>0;opacity:s.level===0&&!voiceSurface&&island.height<48?1:0;skin:s.skin;animate:!s.reduceMotion;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;speechMouth:character.speechMouth;speechRound:character.speechRound;speechWide:character.speechWide;reactionSerial:character.reactionSerial
             Behavior on opacity { NumberAnimation { duration:s.reduceMotion?0:120 } }
         }
         TapHandler { enabled:s.level===0&&!voiceSurface;onTapped:act("expand") }
+        Rectangle { visible:s.companionFocus===true&&s.focusAlert===true;x:parent.width-16;y:3;width:5;height:5;radius:3;color:"#F2BB62"
+            TapHandler { onTapped:win.act("focus_alert_clear") }
+        }
         Rectangle { visible:s.level===0&&!voiceSurface&&win.sensorsOn;opacity:miniMascot.opacity;x:parent.width-9;y:8;width:5;height:5;radius:2.5;color:monitorOn?monitorColor:win.positive }
-        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;anchors.verticalCenterOffset:6;width:62;height:62;visible:voiceSurface;skin:s.skin;inkColor:win.ink;surfaceColor:win.surface;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial
+        Mascot { objectName:"voiceMascot";anchors.centerIn:parent;anchors.verticalCenterOffset:6;width:62;height:62;visible:voiceSurface;skin:s.skin;inkColor:win.ink;surfaceColor:win.surface;mood:win.characterMood;animate:!s.reduceMotion;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;speechMouth:character.speechMouth;speechRound:character.speechRound;speechWide:character.speechWide;reactionSerial:character.reactionSerial
             TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
         }
         ActionButton { objectName:"voiceClose";visible:voiceSurface;anchors.right:parent.right;anchors.top:parent.top;anchors.rightMargin:5;anchors.topMargin:4;width:24;height:24;symbol:"close";text:tr("stop");onClicked:act("collapse") }
@@ -165,7 +168,7 @@ ApplicationWindow {
         Item {
             id:pill;objectName:"pillContent";visible:opacity>0;opacity:s.level===1&&!voiceSurface?1:0;enabled:s.level===1&&!voiceSurface;x:(parent.width-width)/2;width:224;height:44
             Behavior on opacity { NumberAnimation { duration:s.reduceMotion||voiceSurface?0:180;easing.type:Easing.OutCubic } }
-            Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;reactionSerial:character.reactionSerial;animate:!s.reduceMotion
+            Mascot { x:0;y:7;width:30;height:30;skin:s.skin;mood:win.characterMood;gazeX:character.gazeX;gazeY:character.gazeY;speechLevel:character.speechLevel;speechMouth:character.speechMouth;speechRound:character.speechRound;speechWide:character.speechWide;reactionSerial:character.reactionSerial;animate:!s.reduceMotion
                 TapHandler { onTapped:act("poke");onLongPressed:act("pet") }
                 DragHandler { target:null;onActiveChanged:if(!active&&translation.y< -8)act("hide") }
             }
