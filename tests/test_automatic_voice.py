@@ -19,29 +19,34 @@ def test_response_uses_spoken_language_without_changing_ui(bridge,text,language)
     assert not b.voice_only and b.level==0
 
 
-def test_early_name_signal_is_visual_only_then_command_dispatches_once(bridge):
+def test_verified_name_acknowledges_once_and_does_not_block_command(bridge):
     b=bridge;b.speak=Mock();b.send=Mock();b.start_capture=Mock();b.wake_active=True
     b.wake_heard();b.wake_heard()
     assert b.voice_only and b.voice_wake_pending and not b.page
-    b.speak.assert_not_called();b.start_capture.assert_not_called()
+    assert b.speak.call_count==1 and b.speak.call_args.args[0]=='Тыңдап тұрмын.'
+    b.start_capture.assert_not_called()
     b.wake_active=False;b.wake_detected(VoiceText('YouTube аш','kk'))
     b.send.assert_called_once_with('YouTube аш',spoken=True)
     assert not b.voice_wake_pending and not b.wake_followup
-    b.speak.assert_not_called()
+    assert b.speak.call_count==1 and b.voice_ack_pending
 
 
-def test_command_speaks_only_its_answer_without_acknowledgement(bridge):
+def test_command_runs_during_ack_then_speaks_queued_result(bridge):
     b=bridge;b.speak=Mock();jobs=[];b.run_job=lambda *args:jobs.append(args)
     b.command_service.execute=Mock(return_value='YouTube ашылды.')
-    b.wake_detected('YouTube аш');b.speak.assert_not_called()
+    b.wake_detected('YouTube аш');assert b.speak.call_count==1
+    ack_done=b.speak.call_args.args[1]
     work,done=jobs.pop(0)[:2];done(work())
     assert b.command_service.execute.call_count==1 and b.speak.call_count==1
+    assert b.voice_answer=='YouTube ашылды.'
+    ack_done(True)
+    assert b.speak.call_count==2
     assert b.speak.call_args.args[0]=='YouTube ашылды.' and b.voice_answer is None
 
 
 def test_confirmed_name_alone_acknowledges_once_then_captures(bridge):
     b=bridge;b.speak=Mock();b.start_capture=Mock();b.send=Mock()
-    b.wake_heard();b.speak.assert_not_called()
+    b.wake_heard();assert b.speak.call_count==1
     b.wake_detected('');b.wake_detected('');b.wake_heard()
     assert b.speak.call_count==1 and b.speak.call_args.args[0]=='Тыңдап тұрмын.'
     b.start_capture.assert_not_called();b.send.assert_not_called()
@@ -51,11 +56,87 @@ def test_confirmed_name_alone_acknowledges_once_then_captures(bridge):
 
 
 @pytest.mark.parametrize('command',['YouTube аш','Открой YouTube','Open YouTube','What time is it?'])
-def test_name_with_command_never_speaks_listening(bridge,command):
+def test_name_with_command_acknowledges_without_delaying_dispatch(bridge,command):
     b=bridge;b.speak=Mock();b.send=Mock();b.start_capture=Mock()
     b.wake_detected(command)
     b.send.assert_called_once_with(command,spoken=True)
-    b.speak.assert_not_called();b.start_capture.assert_not_called()
+    assert b.speak.call_count==1 and b.voice_ack_pending
+    b.start_capture.assert_not_called()
+
+
+def test_ack_can_finish_before_decoder_without_opening_a_second_microphone(bridge):
+    b=bridge;b.speak=Mock();b.send=Mock();b.start_capture=Mock()
+    b.wake_heard();b.speak.call_args.args[1](True)
+    assert b.voice_wake_pending and not b.voice_ack_pending
+    b.start_capture.assert_not_called()
+    b.wake_detected(VoiceText('YouTube аш','kk'))
+    b.send.assert_called_once_with('YouTube аш',spoken=True)
+    assert b.speak.call_count==1
+    b.start_capture.assert_not_called()
+
+
+def test_ack_finished_early_then_name_only_starts_capture_once(bridge):
+    b=bridge;b.speak=Mock();b.start_capture=Mock()
+    b.wake_heard();b.speak.call_args.args[1](True)
+    b.start_capture.assert_not_called()
+    b.wake_detected('')
+    b.start_capture.assert_called_once_with('wake_chat')
+
+
+def test_cancelled_ack_cannot_play_queued_answer_or_reopen_capture(bridge):
+    b=bridge;b.speak=Mock();b.start_capture=Mock();b.send=Mock()
+    b.wake_heard();done=b.speak.call_args.args[1]
+    b.wake_detected('YouTube аш');b.speak_voice_answer('Done')
+    b.action('collapse');done(True)
+    assert b.speak.call_count==1 and b.voice_answer is None
+    b.start_capture.assert_not_called()
+
+
+def test_kazakh_negative_transliteration_keeps_kazakh_reply_language():
+    from doai.services.voice_text import has_negation
+    assert language_of('Kaito, YouTube, Ashpa','ru')=='kk'
+    assert has_negation('Kaito, YouTube, Ashpa')
+
+
+def test_barge_monitor_waits_for_final_name_only_decision(bridge):
+    b=bridge;b.barge_armed=True;b.barge_monitor.start=Mock(return_value=123)
+    b.voice_wake_pending=True;b.voice_ack_pending=True
+    b.start_barge();b.barge_monitor.start.assert_not_called()
+    b.voice_wake_pending=False;b.start_barge();b.barge_monitor.start.assert_not_called()
+    b.wake_capture_pending=True;b.start_barge()
+    b.barge_monitor.start.assert_called_once()
+    b.stop_barge()
+
+
+def test_fixed_ack_prefetch_requires_voice_wake_and_natural_consent(bridge):
+    b=bridge;b.integration=True;b.config.voice_enabled=True;b.config.wake_word_enabled=True
+    b.config.natural_voice_consent=True;b.config.tts_voice='natural'
+    b.natural_speech.warm_acknowledgement=Mock();b.natural_speech.cancel_warmups=Mock()
+    try:
+        b.prepare_wake_ack();b.natural_speech.warm_acknowledgement.assert_called_once_with('kk',gender=b.effective_config().natural_voice_gender)
+        b.natural_speech.warm_acknowledgement.reset_mock()
+        b.config.natural_voice_consent=False;b.prepare_wake_ack();b.config.natural_voice_consent=True
+        b.config.voice_enabled=False;b.prepare_wake_ack();b.config.voice_enabled=True
+        b.config.wake_word_enabled=False;b.prepare_wake_ack();b.config.wake_word_enabled=True
+        b.wake_paused=True;b.prepare_wake_ack();b.wake_paused=False
+        b.config.tts_voice='system';b.prepare_wake_ack()
+        b.natural_speech.warm_acknowledgement.assert_not_called()
+        assert b.natural_speech.cancel_warmups.call_count==5
+    finally:b.integration=False
+
+
+@pytest.mark.parametrize('action,data',[('wake_toggle','{}'),('voice_stop','{}'),('tts_voice','{"mode":"system"}'),('voice_reset','{}')])
+def test_cancelled_ack_resets_state_and_next_name_can_wake(bridge,action,data):
+    b=bridge;b.speak=Mock();b.start_capture=Mock();b.run_job=Mock()
+    b.config.wake_word_enabled=True
+    b.wake_detected('');old_done=b.speak.call_args.args[1]
+    b.action(action,data)
+    assert not b.voice_ack_pending and not b.voice_wake_pending and not b.wake_capture_pending
+    if action=='wake_toggle':b.action('wake_toggle')
+    b.wake_cancel=Event();b.wake_detected('')
+    assert b.speak.call_count==2
+    old_done(True);b.start_capture.assert_not_called()
+    b.speak.call_args.args[1](True);b.start_capture.assert_called_once_with('wake_chat')
 
 
 def test_early_ack_does_not_cancel_in_progress_command_decoder(bridge):

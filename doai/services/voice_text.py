@@ -11,7 +11,7 @@ def language_of(text,fallback='kk'):
     known=getattr(text,'language','')
     if known in ('kk','ru','en'):return known
     value=str(text).casefold()
-    if re.search(r'[әғқңөұүһі]|\b(?:аш|ашшы|ашып|ашпа|кой|кос|берші|сәлем|ash)\b|(?:ютуб|youtube|гугл)аш\b',value):return 'kk'
+    if re.search(r'[әғқңөұүһі]|\b(?:аш|ашшы|ашып|ашпа|кой|кос|берші|сәлем|ash|ashpa)\b|(?:ютуб|youtube|гугл)аш\b',value):return 'kk'
     if re.search(r'[а-яё]',value):return 'ru'
     if re.search(r'\b(?:open|play|stop|what|how|hello|please|the|is)\b',value):return 'en'
     return fallback if fallback in ('kk','ru','en') else 'kk'

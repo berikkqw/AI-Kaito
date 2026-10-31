@@ -57,12 +57,15 @@ def test_wake_turn_opens_youtube_once_and_speaks_without_llm_or_speak_setting(br
     b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.speak=Mock();b.config.speak_answers=False
     b.provider=Mock(last_error_type='rate_error');b.provider.history=[]
     b.wake_detected('ютуб аш')
-    b.speak.assert_not_called()
+    assert b.speak.call_count==1 and b.speak.call_args.args[0]=='Тыңдап тұрмын.'
+    ack_done=b.speak.call_args.args[1]
     assert len(jobs)==1
     with patch('doai.platform_win.open_website',return_value='Opened') as opened:
         worker,done=jobs.pop(0)[:2];done(worker())
     opened.assert_called_once_with('https://www.youtube.com/')
     b.provider.reply.assert_not_called()
+    assert b.speak.call_count==1
+    ack_done(True)
     assert 'ашылды' in b.speak.call_args.args[0]
     assert b.provider.history[-1]['role']=='assistant'
 

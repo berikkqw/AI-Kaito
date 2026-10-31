@@ -1,8 +1,9 @@
 """Opt-in online neural speech, with cancellable synthesis and local playback.
 
-The controller owns consent. This module never discovers accounts or sends any
-data other than the text passed to ``speak``. Speech files are transient; only
-the three built-in listening acknowledgements may be cached for quick wake-up.
+The controller owns consent. This module never discovers accounts. It sends
+only text passed to ``speak`` or a built-in wake phrase requested by the
+controller. Speech files are transient; only the three fixed listening
+acknowledgements may be cached for quick wake-up.
 """
 import asyncio
 from array import array
@@ -13,7 +14,9 @@ from pathlib import Path
 import re
 import shutil
 import threading
+import time
 import uuid
+import wave
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 
@@ -24,6 +27,70 @@ VOICES = {
     'en': {'female': 'en-US-AriaNeural', 'male': 'en-US-GuyNeural'},
 }
 ACKNOWLEDGEMENTS = {'kk': 'Тыңдап тұрмын.', 'ru': 'Слушаю вас.', 'en': 'I’m listening.'}
+
+
+def trim_acknowledgement_tail(audio, sample_rate):
+    """Remove long TTS padding, retaining quiet speech and a 200 ms release.
+
+    Only fixed wake phrases use this helper. The threshold follows this file's
+    strongest 20 ms speech frame, so a quiet recording is not treated as silence.
+    A short natural pause at the end is kept unchanged.
+    """
+    import numpy as np
+    samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    block = max(1, int(sample_rate * .02))
+    if len(samples) < block:
+        return samples
+    frames = np.pad(samples, (0, (-len(samples)) % block)).reshape(-1, block)
+    rms = np.sqrt(np.mean(frames.astype(np.float64) ** 2, axis=1))
+    peak = float(np.max(rms))
+    if not np.isfinite(peak) or peak <= 0:
+        return samples
+    voiced = np.flatnonzero(rms >= peak * .01)
+    if not len(voiced):
+        return samples
+    end = min(len(samples), (int(voiced[-1]) + 1) * block + int(sample_rate * .2))
+    return samples[:end] if len(samples) - end >= sample_rate * .45 else samples
+
+
+def prepare_acknowledgement_audio(source, target, cancelled):
+    """Decode/trim to PCM in a synthesis worker, never on the GUI thread."""
+    import av
+    import numpy as np
+    if cancelled.is_set():
+        raise InterruptedError()
+    rate = 24000
+    chunks = []
+    count = 0
+    with av.open(str(source)) as container:
+        resampler = av.AudioResampler(format='fltp', layout='mono', rate=rate)
+        for frame in container.decode(audio=0):
+            if cancelled.is_set():
+                raise InterruptedError()
+            for output in resampler.resample(frame):
+                chunk = output.to_ndarray().reshape(-1).copy()
+                count += len(chunk)
+                if count > rate * 30:
+                    raise ValueError('Wake phrase is too long')
+                chunks.append(chunk)
+        for output in resampler.resample(None):
+            chunks.append(output.to_ndarray().reshape(-1).copy())
+    if not chunks or cancelled.is_set():
+        raise InterruptedError() if cancelled.is_set() else ValueError('Empty wake phrase')
+    samples = trim_acknowledgement_tail(np.concatenate(chunks), rate)
+    temporary = target.with_suffix('.' + uuid.uuid4().hex + '.tmp')
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(temporary), 'wb') as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(2)
+            writer.setframerate(rate)
+            writer.writeframes(np.rint(np.clip(samples, -1, 1) * 32767).astype('<i2').tobytes())
+        if cancelled.is_set():
+            raise InterruptedError()
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def voice_for(language, gender='female'):
@@ -128,6 +195,10 @@ class NaturalSpeech(QObject):
         self.last_error = ''
         self.level = 0.0
         self._threads = {}
+        self._warmups = {}
+        self._warm_retry_at = {}
+        self._warm_lock = threading.Lock()
+        self._released = False
         self._chunk.connect(self.receive_chunk)
         self._generated.connect(self.generation_finished)
         self.timeout = QTimer(self)
@@ -138,6 +209,115 @@ class NaturalSpeech(QObject):
     @property
     def available(self):
         return importlib.util.find_spec('edge_tts') is not None
+
+    def phrase_path(self, text, voice):
+        phrase_key = hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+        return self.directory / 'natural-voice-phrases' / (voice + '-' + phrase_key + '.mp3')
+
+    def prepared_phrase_path(self, text, voice):
+        raw = self.phrase_path(text, voice)
+        return raw.with_name(raw.stem + '-trim-v1.wav')
+
+    @staticmethod
+    def valid_phrase(path):
+        try:
+            return path.is_file() and path.stat().st_size > 256
+        except OSError:
+            return False
+
+    def acknowledgement_ready(self, language='kk', gender='female'):
+        language = str(language).lower().replace('_', '-').split('-')[0]
+        text = ACKNOWLEDGEMENTS.get(language, ACKNOWLEDGEMENTS['kk'])
+        return self.valid_phrase(self.prepared_phrase_path(text, voice_for(language, gender)))
+
+    def warm_acknowledgement(self, language='kk', gender='female'):
+        """Silently cache one fixed wake phrase; the controller owns consent.
+
+        No user text can be supplied and this never creates a player, changes
+        playback state, or emits speaking/done signals. Repeated idle checks
+        share the same download. Consent revocation calls cancel_warmups().
+        """
+        language = str(language).lower().replace('_', '-').split('-')[0]
+        text = ACKNOWLEDGEMENTS.get(language, ACKNOWLEDGEMENTS['kk'])
+        voice = voice_for(language, gender)
+        cached = self.prepared_phrase_path(text, voice)
+        if self.valid_phrase(cached):
+            return True
+        if self._released or not self.available:
+            return False
+        key = str(cached)
+        with self._warm_lock:
+            if key in self._warmups or time.monotonic() < self._warm_retry_at.get(key, 0):
+                return False
+            cancelled = threading.Event()
+            worker = threading.Thread(target=self._warm_acknowledgement,
+                                      args=(key, cached, text, voice, cancelled),
+                                      daemon=True, name='DoAI wake phrase cache')
+            self._warmups[key] = (cancelled, worker)
+        worker.start()
+        return False
+
+    def _warm_acknowledgement(self, key, cached, text, voice, cancelled):
+        temporary = cached.with_suffix('.' + uuid.uuid4().hex + '.tmp')
+        failed = False
+
+        async def download():
+            if cancelled.is_set():
+                return
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            raw = self.phrase_path(text, voice)
+            if not self.valid_phrase(raw):
+                import edge_tts
+                await edge_tts.Communicate(text, voice, connect_timeout=8, receive_timeout=20).save(str(temporary))
+                if not self.valid_phrase(temporary):
+                    raise ValueError('Incomplete wake phrase')
+                with self._warm_lock:
+                    if cancelled.is_set():
+                        return
+                    temporary.replace(raw)
+            if cancelled.is_set():
+                return
+            prepare_acknowledgement_audio(raw, cached, cancelled)
+
+        async def run():
+            task = asyncio.create_task(download())
+            try:
+                while not task.done():
+                    if cancelled.is_set():
+                        task.cancel()
+                        break
+                    await asyncio.sleep(.05)
+                await task
+            finally:
+                if not task.done():
+                    task.cancel()
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
+
+        try:
+            asyncio.run(run())
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            # A silent readiness optimization must never interrupt a reply or
+            # expose service errors. Foreground speak retains normal fallback.
+            failed = True
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            with self._warm_lock:
+                self._warmups.pop(key, None)
+                if failed and not cancelled.is_set():
+                    self._warm_retry_at[key] = time.monotonic() + 30
+
+    def cancel_warmups(self):
+        with self._warm_lock:
+            for cancelled, _ in self._warmups.values():
+                cancelled.set()
 
     def audio(self):
         if self.player:
@@ -193,6 +373,20 @@ class NaturalSpeech(QObject):
         self.timeout.start()
         identifier, directory, cancelled = self.identifier, self.jobdir, self.cancelled
         voice = voice_for(language, gender)
+        # Prepared wake acknowledgements do not need a thread/network round
+        # trip: queue their tiny local file directly on the GUI thread.
+        if len(chunks) == 1 and chunks[0] in ACKNOWLEDGEMENTS.values():
+            cached = self.prepared_phrase_path(chunks[0], voice)
+            if self.valid_phrase(cached):
+                try:
+                    target = directory / '000.wav'
+                    shutil.copyfile(cached, target)
+                except OSError:
+                    pass
+                else:
+                    self.generating = False
+                    self.receive_chunk(identifier, str(target))
+                    return
         worker = threading.Thread(target=self.generate, args=(identifier, directory, cancelled, chunks, voice), daemon=True, name='DoAI natural speech')
         self._threads[identifier] = worker
         worker.start()
@@ -206,10 +400,9 @@ class NaturalSpeech(QObject):
                     return
                 target = directory / f'{index:03}.mp3'
                 # Only public, fixed acknowledgement phrases can survive a job.
-                phrase_key = hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
-                cached = self.directory / 'natural-voice-phrases' / (voice + '-' + phrase_key + '.mp3')
+                cached = self.phrase_path(text, voice)
                 cacheable = len(chunks) == 1 and text in ACKNOWLEDGEMENTS.values()
-                if cacheable and cached.is_file() and cached.stat().st_size > 256:
+                if cacheable and self.valid_phrase(cached):
                     shutil.copyfile(cached, target)
                 else:
                     speech = edge_tts.Communicate(text, voice, connect_timeout=8, receive_timeout=20)
@@ -221,6 +414,12 @@ class NaturalSpeech(QObject):
                         temporary.replace(cached)
                 if cancelled.is_set():
                     return
+                if cacheable:
+                    prepared = self.prepared_phrase_path(text, voice)
+                    if not self.valid_phrase(prepared):
+                        prepare_acknowledgement_audio(target, prepared, cancelled)
+                    target = directory / f'{index:03}.wav'
+                    shutil.copyfile(prepared, target)
                 self._chunk.emit(identifier, str(target))
 
         async def run():
@@ -260,7 +459,7 @@ class NaturalSpeech(QObject):
         if not self.active or identifier != self.identifier:
             return
         path = Path(path)
-        if path.parent != self.jobdir or not re.fullmatch(r'\d{3}\.mp3', path.name):
+        if path.parent != self.jobdir or not re.fullmatch(r'\d{3}\.(?:mp3|wav)', path.name):
             self.error('voice_natural_error')
             return
         self.queue.append(path)
@@ -337,6 +536,8 @@ class NaturalSpeech(QObject):
         self.finish(False)
 
     def release(self):
+        self._released = True
+        self.cancel_warmups()
         self.stop()
 
 
@@ -352,8 +553,10 @@ def smoke_test():
     phrases = [('kk', 'Сәлем! Бұл дауыс сапасын тексеру.'),
                ('ru', 'Привет! Это проверка голоса.'),
                ('en', 'Hello! This is a voice check.')]
-    index = [0]
+    index = [-1]  # Prepared wake acknowledgement is exercised first.
     rows = []
+    acknowledgement = dict(cached=False, cache_used=False, passed=False, audio_level=0.)
+    muted = [True]
     events, levels, failures = [], [], []
     speaker.phaseChanged.connect(events.append)
     speaker.levelChanged.connect(levels.append)
@@ -363,7 +566,10 @@ def smoke_test():
         events.clear()
         levels.clear()
         failures.clear()
-        if index[0] < len(phrases):
+        if index[0] == -1:
+            speaker.speak(ACKNOWLEDGEMENTS['kk'], 'kk')
+            acknowledgement['cache_used'] = not speaker.generating and not speaker._threads
+        elif index[0] < len(phrases):
             language, text = phrases[index[0]]
             speaker.speak(text, language)
         else:
@@ -371,18 +577,41 @@ def smoke_test():
             QTimer.singleShot(50, speaker.stop)
 
     def finish(success):
-        if index[0] < len(phrases):
+        muted[0] = muted[0] and bool(speaker.output and speaker.output.isMuted())
+        if index[0] == -1:
+            acknowledgement['audio_level'] = max(levels, default=0)
+            acknowledgement['passed'] = bool(success and acknowledgement['cached'] and acknowledgement['cache_used']
+                                             and 'speaking' in events and acknowledgement['audio_level'] > 0 and not failures)
+            index[0] = 0
+            QTimer.singleShot(0, start)
+        elif index[0] < len(phrases):
             rows.append(dict(language=phrases[index[0]][0], passed=bool(success and 'speaking' in events and max(levels, default=0) > 0), error=list(failures), audio_level=max(levels, default=0)))
             index[0] += 1
             QTimer.singleShot(0, start)
         else:
-            passed = all(row['passed'] for row in rows) and not success and not failures
-            report = dict(passed=passed, languages=rows, muted=True, cancelled=not success)
+            passed = acknowledgement['passed'] and muted[0] and all(row['passed'] for row in rows) and not success and not failures
+            report = dict(passed=passed, languages=rows, muted=muted[0], cancelled=not success,
+                          ack_cached=acknowledgement['passed'], acknowledgement=acknowledgement)
             (data_dir() / 'natural-voice-smoke.json').write_text(json.dumps(report), encoding='utf-8')
             QTimer.singleShot(200, lambda: app.exit(0 if passed else 2))
 
     speaker.done.connect(finish)
-    QTimer.singleShot(0, start)
+    warm_deadline = time.monotonic() + 35
+
+    def wait_for_ack():
+        if speaker.acknowledgement_ready('kk'):
+            acknowledgement['cached'] = True
+            start()
+        elif time.monotonic() >= warm_deadline:
+            (data_dir() / 'natural-voice-smoke.json').write_text(json.dumps(dict(
+                passed=False, languages=[], muted=True, cancelled=False, ack_cached=False,
+                error='wake_phrase_prepare_timeout')), encoding='utf-8')
+            app.exit(2)
+        else:
+            QTimer.singleShot(50, wait_for_ack)
+
+    speaker.warm_acknowledgement('kk')
+    QTimer.singleShot(0, wait_for_ack)
     QTimer.singleShot(90000, lambda: app.exit(2))
     code = app.exec()
     speaker.release()

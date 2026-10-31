@@ -69,6 +69,10 @@ def fake_backend(monkeypatch, save):
             await save(self.text, self.voice, Path(path))
     monkeypatch.setitem(sys.modules, 'edge_tts', SimpleNamespace(Communicate=Communicate))
     monkeypatch.setattr(NaturalSpeech, 'available', property(lambda self: True))
+    # These fake bytes are intentionally not encoded audio. Decoder/trim
+    # behavior has separate tests using real PCM samples and valid WAV files.
+    monkeypatch.setattr('doai.services.natural_voice.prepare_acknowledgement_audio',
+                        lambda source, target, cancelled: target.write_bytes(source.read_bytes()))
     # Playback is deliberately stubbed: generated fake bytes are not audio.
     monkeypatch.setattr(NaturalSpeech, 'next_audio', lambda self: None)
 

@@ -67,6 +67,7 @@ class IslandController(QObject):
         self.wakeHeard.connect(self.wake_heard)
         self.voiceAgentChosen.connect(self.voice_agent_chosen)
         self.voice_only=False;self.voice_language='kk';self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
+        self.wake_capture_pending=False
         self.config = load_config()
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
         self.window = None
@@ -514,7 +515,7 @@ class IslandController(QObject):
         QTimer.singleShot(550, self.idle_mood)
 
     def idle_mood(self):
-        if not self.busy and not self.recording and not self.wake_followup and not self.approval and self.mood!='speaking':
+        if not self.busy and not self.recording and not self.wake_followup and not self.voice_ack_pending and not self.approval and self.mood!='speaking':
             self.mood = 'idle'
             self.changed.emit()
 
@@ -609,7 +610,7 @@ class IslandController(QObject):
         elif name=='wake_toggle':
             enable=not self.config.wake_word_enabled or self.wake_paused
             self.config.wake_word_enabled=enable;self.wake_paused=not enable;self.wake_cancel.set()
-            if self.wake_followup:
+            if self.wake_followup or self.voice_ack_pending or self.voice_wake_pending:
                 self.voice_cancel.set();self.wake_followup=False;self.stop_speech()
             if enable:
                 self.config.name=self.config.name or 'Kaito'
@@ -617,6 +618,7 @@ class IslandController(QObject):
                 if (self.config.active_agent or self.config.provider)=='demo':
                     self.config.provider='ollama';self.config.active_agent='ollama'
                 self.rebuild_provider()
+            self.prepare_wake_ack()
             self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='set_language' and data.get('language') in ('kk','en','ru'):
             self.wake_cancel.set();self.config.language=data['language'];self.rebuild_provider();self.refresh_history();self.run_job(lambda:save_config(self.config),lambda _:None)
@@ -713,9 +715,11 @@ class IslandController(QObject):
                     if data.get('consent') is not True:return
                     self.config.natural_voice_consent=True
                 self.stop_speech();self.config.tts_voice=data['mode'];self.run_job(lambda:save_config(self.config),lambda _:None)
+                self.prepare_wake_ack()
         elif name=='voice_reset':
             self.stop_speech();self.voice_import_request+=1;self.voice_importing=False
             self.config.tts_voice='system';self.config.voice_reference='';self.config.voice_name='';self.voice_status=''
+            self.prepare_wake_ack()
             self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name == 'expand':
             self.level, self.page = 3, ''
@@ -723,6 +727,7 @@ class IslandController(QObject):
             self.hide_guide()
             self.companion_turn=False;self.followup_capture=False
             self.voice_only=False;self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
+            self.wake_capture_pending=False
             self.conversation_service.stop()
             self.level, self.page = 1, '';self.pinned=False
             self.cancelled.set()
@@ -730,6 +735,7 @@ class IslandController(QObject):
             self.speech_callback=None;self.wake_followup=False
             self.stop_speech()
             self.wake_paused=True
+            self.prepare_wake_ack()
             for request in list(self.requests.values()):
                 self.resolve_request(request['id'], False)
         elif name == 'hide':
@@ -896,7 +902,9 @@ class IslandController(QObject):
             self.conversation_service.stop()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
             self.stop_speech()
-        elif not self.config.wake_word_enabled:self.wake_cancel.set()
+        elif not self.config.wake_word_enabled:
+            self.wake_cancel.set()
+            if self.voice_ack_pending or self.voice_wake_pending:self.stop_speech()
         if data.get('screen_name') in [s.name() for s in self.app.screens()]:
             self.config.screen_name = data['screen_name']
         for field in ('model','personality','local_model','local_vision_model'):
@@ -907,6 +915,7 @@ class IslandController(QObject):
         if type(data.get('hook_timeout')) is int:self.config.hook_timeout=max(10,min(60,data['hook_timeout']))
         if self.relay:self.relay.timeout=self.config.hook_timeout
         self.wake_cancel.set();self.wake_paused=False
+        self.prepare_wake_ack()
         self.clock.setInterval(50)
         if self.integration:
             if self.config.hotkey!=old_hotkey and not self.hotkey.register(self.config.hotkey):
@@ -1464,8 +1473,18 @@ class IslandController(QObject):
     def maintain_voice_readiness(self):
         # A wake job can listen indefinitely; refresh residency independently
         # of recognizer restarts so the first question after a long pause is warm.
+        self.prepare_wake_ack()
         if self.wake_active and not self.busy and not self.recording:
             self.warm_voice_model(self.config.active_agent or self.config.provider)
+
+    def prepare_wake_ack(self):
+        effective=self.effective_config()
+        allowed=(self.integration and not self._closing and self.config.voice_enabled
+                 and self.config.wake_word_enabled and not self.wake_paused
+                 and self.config.natural_voice_consent and effective.tts_voice=='natural')
+        if not allowed:
+            self.natural_speech.cancel_warmups();return
+        self.natural_speech.warm_acknowledgement(self.voice_language,gender=effective.natural_voice_gender)
 
     def warm_voice_model(self,identifier):
         if not self.integration or self._closing or self.busy or self.recording or identifier!='ollama' or not self.config.voice_enabled or not self.config.wake_word_enabled or self.wake_paused:return
@@ -1504,6 +1523,7 @@ class IslandController(QObject):
             return wait_for_phrase(name,language,cancelled,self.wakeHeard.emit)
         self.run_job(listen,finished,'voice_error',failed)
         self.prepare_voice_agent(cancelled)
+        self.prepare_wake_ack()
         self.changed.emit()
 
     def wake_heard(self):
@@ -1515,32 +1535,42 @@ class IslandController(QObject):
         if self.wake_paused or not self.config.voice_enabled:return
         from .services.voice_text import language_of
         if command:self.voice_language=language_of(command,self.voice_language)
-        # An early name match reveals the mascot only. Wait for the final
-        # transcript to distinguish a name alone from a name + command.
+        # on_detect is emitted only after capture closes and raw recognition
+        # confirms the name. Acknowledge now while the final command is decoded.
         if command is None and (self.voice_wake_pending or self.voice_ack_pending):return
-        if command is not None and self.voice_ack_pending:return
+        if command is not None and self.voice_ack_pending and not self.voice_wake_pending:return
         if not self.voice_wake_pending:
             self.voice_cancel=Event()
-        self.voice_only=True;self.voice_answer=None
-        self.level=1;self.page='';self.mood='listening'
-        self.voice_wake_pending=command is None
-        self.wake_followup=True
-        self.changed.emit()
+            self.voice_only=True;self.voice_answer=None;self.wake_capture_pending=False
+            self.level=1;self.page='';self.mood='listening'
+            self.voice_wake_pending=True;self.wake_followup=True;self.voice_ack_pending=True
+            cancelled=self.voice_cancel
+            def ready(spoken):
+                if cancelled.is_set() or cancelled is not self.voice_cancel or self.wake_paused or not self.config.voice_enabled:return
+                self.voice_ack_pending=False
+                if self.voice_wake_pending:return
+                self.wake_followup=False
+                answer,self.voice_answer=self.voice_answer,None
+                if answer is not None:self.speak_voice_answer(answer)
+                elif self.wake_capture_pending and not self.busy and not self.recording:
+                    self.wake_capture_pending=False;self.start_capture('wake_chat')
+            self.changed.emit()
+            self.speak(tr('wake_ack',self.voice_language),ready,fast=True,language=self.voice_language)
         if command is None:return
+        self.voice_wake_pending=False
         if command:
-            self.voice_ack_pending=False;self.wake_followup=False
+            self.wake_capture_pending=False;self.wake_followup=False
+            self.stop_barge()
+            # Dispatch immediately; the short acknowledgement never gates an action.
             self.send(command,spoken=True)
-            return
-        # Only a confirmed, name-only utterance gets the listening acknowledgement.
-        self.voice_ack_pending=True
-        cancelled=self.voice_cancel
-        def ready(spoken):
-            if cancelled.is_set() or cancelled is not self.voice_cancel or self.wake_paused or not self.config.voice_enabled:return
-            self.voice_ack_pending=False;self.wake_followup=False
-            if not self.busy and not self.recording:self.start_capture('wake_chat')
-        self.speak(tr('wake_ack',self.voice_language),ready,fast=True,language=self.voice_language)
+        else:
+            self.wake_capture_pending=True
+            if not self.voice_ack_pending:
+                self.wake_capture_pending=False;self.wake_followup=False;self.start_capture('wake_chat')
+            else:self.start_barge()
 
     def speak_voice_answer(self,answer):
+        if self.voice_cancel.is_set() or self._closing:return
         if self.voice_ack_pending:
             self.voice_answer=str(answer);return
         cancelled=self.voice_cancel
@@ -1585,7 +1615,13 @@ class IslandController(QObject):
     def clone_failed(self,key):
         self.voice_status=key;self.changed.emit()
 
-    def stop_speech(self,stop_monitor=True):
+    def stop_speech(self,stop_monitor=True,cancel_wake=True):
+        if cancel_wake and (self.voice_ack_pending or self.voice_wake_pending or self.wake_capture_pending):
+            self.voice_cancel.set();self.wake_cancel.set()
+            self.voice_ack_pending=False;self.voice_wake_pending=False
+            self.wake_capture_pending=False;self.voice_answer=None;self.wake_followup=False
+            if not self.busy and not self.recording:
+                self.voice_only=False;self.level=0;self.page='';self.mood='idle'
         self.speech_callback=None
         if stop_monitor:self.stop_barge()
         if hasattr(self,'speech'):self.speech.stop()
@@ -1601,6 +1637,7 @@ class IslandController(QObject):
 
     def start_barge(self):
         if not self.barge_armed or self._closing or not self.config.voice_enabled or not self.config.barge_in_enabled:return
+        if self.voice_wake_pending or (self.voice_ack_pending and not self.wake_capture_pending):return
         if self.wake_active:
             QTimer.singleShot(80,self.start_barge);return
         if self.recording or self.approval:return
@@ -1615,6 +1652,7 @@ class IslandController(QObject):
         self.barge_interrupted=True
         self.voice_cancel.set();self.voice_cancel=Event()
         self.voice_ack_pending=False;self.voice_wake_pending=False;self.wake_followup=False
+        self.wake_capture_pending=False;self.voice_answer=None
         self.followup_capture=False;self.stop_speech(stop_monitor=False)
         call=self.conversation_service
         if call.active:
@@ -1666,7 +1704,7 @@ class IslandController(QObject):
         self.run_job(lambda:import_reference(url,data_dir()/'voices'),imported,'voice_clone_sample_error',failed)
 
     def speak(self,text,finished=None,fast=False,language=None,local_fallback=False):
-        self.stop_speech()
+        self.stop_speech(cancel_wake=False)
         self.barge_armed=bool(self.integration and self.config.voice_enabled and self.config.barge_in_enabled)
         effective=self.effective_config()
         if not (fast and self.voice_wake_pending):self.wake_cancel.set()
@@ -1880,7 +1918,7 @@ class IslandController(QObject):
         elif intent in ('stop','talk'):local_answer=conversation_reply(self.voice_language if spoken else self.config.language,ending=intent=='stop')
         self.busy=True
         self.cancelled=Event();cancelled=self.cancelled;self.wake_cancel.set()
-        self.mood='thinking'
+        if not self.voice_ack_pending:self.mood='thinking'
         self.level,self.tab,self.page=(1 if spoken else 3),'chat',''
         attachments,self.attachments=self.attachments,[]
         self.attachment_names=[];self.attachment_size=0
@@ -1977,7 +2015,8 @@ class IslandController(QObject):
                     self.run_job(lambda:save_config(self.config),lambda _:None)
                 answer=answer['answer']
             self.messages[-1]['text']=str(answer)
-            self.busy=False;self.mood='happy'
+            self.busy=False
+            if not self.voice_ack_pending:self.mood='happy'
             if cancelled.is_set():self.mood='idle';return
             expression=expression_for_reply(str(answer))
             if expression!='idle':self.react(expression,2200)
@@ -2096,16 +2135,20 @@ def main():
     bridge.bind(engine.rootObjects()[0])
     if features_smoke:
         pages=['personal','routines','agent_style','screen_help','dictionary','action_history','study','work','phone','guidance'];loaded=[]
+        waiting_since=[time.monotonic()]
         def next_feature():
             loader=bridge.window.findChild(QObject,'islandPageLoader')
-            loaded.append(dict(page=bridge.page,loaded=bool(loader and loader.property('item'))))
+            ready=bool(loader and loader.property('item'))
+            if not ready and time.monotonic()-waiting_since[0]<3:
+                QTimer.singleShot(50,next_feature);return
+            loaded.append(dict(page=bridge.page,loaded=ready))
             if len(loaded)<len(pages):
-                bridge.page=pages[len(loaded)];bridge.changed.emit();QTimer.singleShot(900,next_feature)
+                bridge.page=pages[len(loaded)];bridge.changed.emit();waiting_since[0]=time.monotonic();QTimer.singleShot(50,next_feature)
             else:
                 result=dict(pages=loaded,warnings=warnings,mic_off=not bridge.barge_monitor.active and not bridge.wake_active,camera_off=not bridge.camera_service.requested)
                 (data_dir()/'features-smoke.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
                 bridge.shutdown()
-        QTimer.singleShot(900,next_feature)
+        QTimer.singleShot(50,next_feature)
     elif smoke:
         def smoke_done():
             (data_dir()/('messenger-smoke.json' if messenger_smoke else 'camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested,'inline':engine.rootObjects()[0].property('messengerExpanded')}),encoding='utf-8')
