@@ -1484,7 +1484,12 @@ class IslandController(QObject):
                  and self.config.natural_voice_consent and effective.tts_voice=='natural')
         if not allowed:
             self.natural_speech.cancel_warmups();return
-        self.natural_speech.warm_acknowledgement(self.voice_language,gender=effective.natural_voice_gender)
+        self.natural_speech.warm_acknowledgement(self.wake_ack_language(),gender=effective.natural_voice_gender)
+
+    def wake_ack_language(self):
+        # Kaito's requested greeting stays Kazakh even after the startup
+        # briefing follows a Russian UI. Command/reply language is independent.
+        return 'kk' if self.config.name.strip().casefold() in ('kaito','кайто','қайто','кайту') else self.voice_language
 
     def warm_voice_model(self,identifier):
         if not self.integration or self._closing or self.busy or self.recording or identifier!='ollama' or not self.config.voice_enabled or not self.config.wake_word_enabled or self.wake_paused:return
@@ -1555,7 +1560,8 @@ class IslandController(QObject):
                 elif self.wake_capture_pending and not self.busy and not self.recording:
                     self.wake_capture_pending=False;self.start_capture('wake_chat')
             self.changed.emit()
-            self.speak(tr('wake_ack',self.voice_language),ready,fast=True,language=self.voice_language)
+            ack_language=self.wake_ack_language()
+            self.speak(tr('wake_ack',ack_language),ready,fast=True,language=ack_language)
         if command is None:return
         self.voice_wake_pending=False
         if command:

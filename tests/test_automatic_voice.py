@@ -125,6 +125,23 @@ def test_fixed_ack_prefetch_requires_voice_wake_and_natural_consent(bridge):
     finally:b.integration=False
 
 
+@pytest.mark.parametrize('previous_language',['ru','en'])
+def test_kaito_greeting_stays_kazakh_after_startup_or_foreign_conversation(bridge,previous_language):
+    b=bridge;b.config.language=previous_language;b.voice_language=previous_language;b.speak=Mock();b.send=Mock()
+    b.natural_speech.warm_acknowledgement=Mock()
+    b.integration=True;b.config.tts_voice='natural';b.config.natural_voice_consent=True;b.config.wake_word_enabled=True
+    try:
+        b.prepare_wake_ack()
+        assert b.natural_speech.warm_acknowledgement.call_args.args==('kk',)
+        b.wake_heard()
+        assert b.speak.call_args.args[0]=='Тыңдап тұрмын.'
+        assert b.speak.call_args.kwargs['language']=='kk'
+        b.wake_detected(VoiceText('Open YouTube', 'en'))
+        assert b.voice_language=='en' and b.config.language==previous_language
+        b.send.assert_called_once_with('Open YouTube',spoken=True)
+    finally:b.integration=False
+
+
 @pytest.mark.parametrize('action,data',[('wake_toggle','{}'),('voice_stop','{}'),('tts_voice','{"mode":"system"}'),('voice_reset','{}')])
 def test_cancelled_ack_resets_state_and_next_name_can_wake(bridge,action,data):
     b=bridge;b.speak=Mock();b.start_capture=Mock();b.run_job=Mock()
