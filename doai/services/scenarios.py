@@ -56,7 +56,7 @@ def normalize_step(step):
         raise ValueError('invalid_routine_step')
     kind = step.get('kind')
     if kind == 'application':
-        allowed={'notepad','calculator','explorer','paint','chrome','edge','word','excel','vscode'}
+        allowed={'notepad','calculator','explorer','paint','chrome','edge','word','excel','vscode','terminal','minecraft'}
         value=str(step.get('value','')).strip().lower()
         if value not in allowed:raise ValueError('invalid_routine_step')
         return {'kind':kind,'value':value}

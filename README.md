@@ -1,3 +1,15 @@
+## Workspace and music — 0.36.0
+
+Run `dist/companion-036/DoAI/DoAI.exe`. The folder button in Chat/Home opens projects, per-task agent preferences, side-by-side read-only agent comparison and last-answer exports (DOCX/PDF/XLSX/PPTX/Markdown). Project memory and task text remain local; they are not silently uploaded. Linked chats retain their own history. The chat shows work status and a stop button. Saved routines remain available from Workspace.
+
+Voice supports opening connected WhatsApp/Telegram/Instagram panels, reading recent incoming messages from up to three unread conversations, opening Windows Terminal or the installed Minecraft protocol, and previewing desktop organization. Message reading is explicitly requested, uses existing authenticated service connections, and does not send messages to an AI. Natural speech uses the existing voice-service consent. Instagram restrictions and failed logins remain visible; no account access is bypassed. PDF/DOCX reading is available to agents with fresh explicit content-sharing approval.
+
+Desktop organization skips shortcuts, executables, existing destinations, folders and symlinks, previews ordinary files and confirms each folder creation/file move. Moves use existing history/undo. It does not run arbitrary terminal commands.
+
+Spotify has a native panel with vector logo, album artwork, search, device selection and playback controls. It implements PKCE, secure refresh-token storage, a QR authorization link and an optional in-process Web Playback SDK device. **It is not connected or fully playable in this delivered configuration:** a publisher-owned Spotify application Client ID and Spotify authorization are absent; the local Qt runtime also failed the protected-audio/DRM capability check. Do not treat this as verified streaming. No Spotify executable is launched. Users do not enter developer credentials. Publisher setup uses `DOAI_SPOTIFY_CLIENT_ID`, registered callback `http://127.0.0.1:43821/callback`, and Spotify-approved access. Public availability requires Spotify approval; development access is limited. Phone QR login currently requires manually pasting the final callback URL; same-computer login completes automatically. Refresh tokens are not displayed or logged. Connected Spotify commands use the chosen device; absent Spotify connection, existing local music remains available.
+
+Validation: 744 unit/integration tests; three-language visual checks; synthetic exports reopened. Spotify account login, real playback and live messenger reads require the user's connection and are not claimed as tested.
+
 ## Agent hub — 0.35.0
 
 Run `dist/companion-035/DoAI/DoAI.exe`. Open the agent name in the chat header to switch without losing the conversation. Selection also applies to voice and learning; an idle microphone check no longer resets it to Ollama.

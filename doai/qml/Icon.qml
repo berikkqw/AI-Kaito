@@ -33,7 +33,7 @@ Item {
         mail: "M5 5 H19 Q22 5 22 8 V17 Q22 20 19 20 H5 Q2 20 2 17 V8 Q2 5 5 5 M3 7 L12 13 L21 7",
         home: "M3 11 L12 3 L21 11 M5 10 V21 H10 V15 H14 V21 H19 V10",
         claude: "M5 4 H19 Q22 4 22 7 V17 Q22 20 19 20 H5 Q2 20 2 17 V7 Q2 4 5 4 M6 8 L10 12 L6 16 M13 16 H18",
-        music: "M9 18 V5 L20 3 V16 M9 6 L20 4 M9 18 A3 3 0 1 1 6 15 A3 3 0 0 1 9 18 M20 16 A3 3 0 1 1 17 13 A3 3 0 0 1 20 16",
+        music:"M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M6 8 Q12 5 19 9 M7 12 Q12 9 17 13 M8 16 Q12 14 16 17",
         chat: "M5 4 H19 Q21 4 21 6 V15 Q21 17 19 17 H10 L4 21 V17 Q2 17 2 15 V6 Q2 4 5 4",
         timer: "M6 3 H18 M6 21 H18 M7 3 Q7 8 12 12 Q17 16 17 21 M17 3 Q17 8 12 12 Q7 16 7 21",
         inbox: "M5 4 H19 L22 16 V21 H2 V16 Z M2 16 H8 L10 19 H14 L16 16 H22",
@@ -49,7 +49,7 @@ Item {
         previous: "M20 4 L8 12 L20 20 Z M4 4 V20", plus: "M12 4 V20 M4 12 H20"
     })
     Shape {
-        preferredRendererType: Shape.CurveRenderer
+        preferredRendererType: Shape.GeometryRenderer
         width: 24; height: 24
         x:(root.width-width*Math.min(root.width,root.height)/24)/2;y:(root.height-height*Math.min(root.width,root.height)/24)/2
         scale: Math.min(root.width,root.height) / 24; transformOrigin: Item.TopLeft

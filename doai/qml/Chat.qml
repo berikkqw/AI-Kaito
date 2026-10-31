@@ -68,6 +68,7 @@ Rectangle {
             ActionButton { width:27;height:27;symbol:"action_history";text:win.t("Жабылған чаттар","Закрытые чаты","Closed chats");accent:root.brand;tinted:true;enabled:!win.s.busy;onClicked:archiveMenu.open() }
             ActionButton { width:27;height:27;symbol:"camera";text:win.tr("tab_camera");onClicked:win.act("camera") }
             ActionButton { width:27;height:27;symbol:"mic";text:win.tr("wake_by_name")+" · "+win.s.name;accent:root.brand;primary:win.s.wakeEnabled&&!win.s.wakePaused;onClicked:win.act("wake_toggle") }
+            ActionButton { width:27;height:27;symbol:"folder";text:win.t("Жобалар / Экспорт","Проекты / Экспорт","Projects / Export");onClicked:win.act("workspace_open") }
             ActionButton { width:27;height:27;symbol:"trash";text:win.tr("clear_chat");enabled:!win.s.busy;onClicked:win.act("clear_chat") }
         }
         Flickable { visible:root.threads.length>0;Layout.fillWidth:true;Layout.preferredHeight:25;contentWidth:threadRow.width;contentHeight:height;clip:true;flickableDirection:Flickable.HorizontalFlick;boundsBehavior:Flickable.StopAtBounds
@@ -81,6 +82,7 @@ Rectangle {
                 }
             }
         }
+        Text { visible:win.s.busy&&!!win.s.taskPhase;text:win.s.taskPhase||"";color:root.brand;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
         Text { visible:!!win.s.agentStatus;text:win.s.agentStatus||"";color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
         RowLayout { visible:win.s.retryReady;Layout.fillWidth:true
             Text { text:win.t("Сұрау осы сеанста сақталды. Байланыс болса қайталаңыз.","Запрос сохранён на этот сеанс. Повторите, когда появится связь.","Request kept for this session. Retry when connected.");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
@@ -121,7 +123,7 @@ Rectangle {
                     Keys.onReturnPressed:function(event){if(event.modifiers&Qt.ShiftModifier){if(lineCount<3)insert(cursorPosition,"\n")}else win.sendDraft();event.accepted=true}
                 }
                 ActionButton { width:26;height:26;symbol:"mic";text:win.tr("voice_short");onClicked:win.act("voice") }
-                ActionButton { width:30;height:30;symbol:"send";text:win.tr("send");accent:root.brand;primary:true;enabled:win.draftText.trim().length>0&&!win.s.busy;onClicked:win.sendDraft() }
+                ActionButton { width:30;height:30;symbol:win.s.busy?"stop":"send";text:win.tr(win.s.busy?"cancel":"send");accent:root.brand;primary:true;enabled:win.s.busy||win.draftText.trim().length>0;onClicked:win.s.busy?win.act("task_cancel"):win.sendDraft() }
             }
         }
     }

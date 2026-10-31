@@ -1,6 +1,6 @@
-## Current release: 0.35.0
+## Current release: 0.36.0
 
-Run `dist/companion-035/DoAI/DoAI.exe`. See README.md for learning cards, folder search, routines, reply drafts and manual request recovery.
+Run `dist/companion-036/DoAI/DoAI.exe`. See README.md for learning cards, folder search, routines, reply drafts and manual request recovery.
 
 # Do AI Island 0.33.0
 

@@ -6,18 +6,18 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 root=Path(SPECPATH).parent
 datas=collect_data_files('doai',includes=['i18n/*.json','ui/icons/*.svg','ui/icons/*.ico','qml/*.qml','qml/*.qsb','qml/*.frag','ui/characters/*.png','ui/characters/chibi/*.png'])
 datas+=collect_data_files('instagrapi')+collect_data_files('curl_cffi')
-datas+=collect_data_files('edge_tts')+collect_data_files('certifi')
+datas+=collect_data_files('edge_tts')+collect_data_files('certifi')+collect_data_files('docx')+collect_data_files('pptx')
 # Preserve the bundled Python runtime's SSL policy resource when present.
 import sysconfig
 runtime_ca=Path(sysconfig.get_path('stdlib'))/'codex-rejected-cas.pem'
 if runtime_ca.is_file():datas.append((str(runtime_ca),'.'))
 datas+=collect_data_files('faster_whisper')+collect_data_files('_sounddevice_data')
-hidden=['keyring.backends.Windows','PySide6.QtQuickControls2','PySide6.QtTextToSpeech']
+hidden=['PySide6.QtWebEngineCore','PySide6.QtPrintSupport','docx','pptx','openpyxl','keyring.backends.Windows','PySide6.QtQuickControls2','PySide6.QtTextToSpeech']
 hidden+=collect_submodules('edge_tts')+collect_submodules('aiohttp')
 hidden+=collect_submodules('telethon')+collect_submodules('instagrapi')+collect_submodules('Cryptodome')
 hidden+=collect_submodules('pycaw')+collect_submodules('winrt')+collect_submodules('comtypes',filter=lambda name:'.test' not in name)
 a=Analysis([str(root/'main.py')],pathex=[str(root)],binaries=collect_dynamic_libs('ctranslate2')+collect_dynamic_libs('vosk')+collect_dynamic_libs('curl_cffi'),datas=datas,hiddenimports=hidden,
-    excludes=['PySide6.QtWebEngineCore','PySide6.QtWebEngineQuick','PySide6.QtWebEngineWidgets','pytest','torch','transformers','IPython','jupyter','matplotlib','pandas','scipy'],noarchive=False)
+    excludes=['PySide6.QtWebEngineQuick','PySide6.QtWebEngineWidgets','pytest','torch','transformers','IPython','jupyter','matplotlib','pandas','scipy'],noarchive=False)
 a.binaries=[item for item in a.binaries if not (Path(item[0]).name.lower().startswith('api-ms-win-') or Path(item[0]).name.lower() in {'ucrtbase.dll','icuuc.dll','icuin.dll','icudt.dll'})]
 pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='DoAI',console=False,upx=False,version=str(root/'build/version_info.txt'),icon=str(root/'doai/ui/icons/app.ico'))

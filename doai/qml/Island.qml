@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ApplicationWindow {
     id:win
-    width:Math.min(560,Screen.width);height:Math.min(360,Screen.height);
+    width:Math.min(560,Screen.width);height:Math.min(480,Screen.height);
     readonly property bool messengerExpanded:s.level===3&&["messengers","whatsapp","telegram","instagram"].indexOf(s.tab)>=0&&!s.page&&!s.voiceOnly
     onWidthChanged:Qt.callLater(function(){B.placeWindow()});visible:true;color:"transparent";title:"Do AI"
     flags:Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool
@@ -14,7 +14,7 @@ ApplicationWindow {
     readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
     readonly property bool panelOpen:s.level>1&&!voiceSurface
     readonly property real shellWidth:voiceSurface?96:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-    readonly property real shellHeight:voiceSurface?94:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
+    readonly property real shellHeight:voiceSurface?94:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page==="workspace"?420:s.page?310:s.tab==="music"?430:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
     property real panelWidth:Math.min(520,width-12)
     property real panelHeight:310
     property int panelLevel:3
@@ -87,10 +87,10 @@ ApplicationWindow {
         if(s.level<=1||(s.voiceOnly&&!s.approval.id))return
         pageResident=true
         panelWidth=Math.min(520,win.width-12)
-        panelHeight=Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
+        panelHeight=Math.min(win.height-12,s.level===2?260:s.page==="workspace"?420:s.page?310:s.tab==="music"?430:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
         panelLevel=s.level;panelTab=s.tab
         panelMessenger=s.level===3&&["messengers","whatsapp","telegram","instagram"].indexOf(s.tab)>=0&&!s.page
-        panelSource=s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="dictionary"?"Dictionary.qml":s.page==="action_history"?"ActionHistory.qml":s.page==="study"?"Study.qml":s.page==="work"?"WorkSessions.qml":s.page==="phone"?"PhonePairing.qml":s.page==="guidance"?"Guidance.qml":s.page==="personal"?"Personal.qml":s.page==="routines"?"Routines.qml":s.page==="agent_style"?"AgentStyle.qml":s.page==="screen_help"?"ScreenHelp.qml":s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="appearance"?"Appearance.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
+        panelSource=s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="workspace"?"Workspace.qml":s.page==="dictionary"?"Dictionary.qml":s.page==="action_history"?"ActionHistory.qml":s.page==="study"?"Study.qml":s.page==="work"?"WorkSessions.qml":s.page==="phone"?"PhonePairing.qml":s.page==="guidance"?"Guidance.qml":s.page==="personal"?"Personal.qml":s.page==="routines"?"Routines.qml":s.page==="agent_style"?"AgentStyle.qml":s.page==="screen_help"?"ScreenHelp.qml":s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="appearance"?"Appearance.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"
     }
     function releasePanel(){
         if((s.level<=1||(s.voiceOnly&&!s.approval.id))&&!island.morphing&&expandedContent.opacity===0)pageResident=false
@@ -197,7 +197,7 @@ ApplicationWindow {
                 ActionButton { width:24;height:24;symbol:"down";text:tr("hide");onClicked:act("hide") }
             }
             Rectangle { x:14;y:36;width:parent.width-28;height:1;opacity:.18+win.lightStrength*.45;gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:"transparent" } GradientStop { position:.22;color:win.illuminationColor } GradientStop { position:.78;color:win.illuminationColor } GradientStop { position:1;color:"transparent" } } }
-            Item { id:body;x:10;y:42;width:parent.width-20;height:parent.height-y-(win.panelLevel===3?44:10)
+            Item { id:body;clip:true;x:10;y:42;width:parent.width-20;height:parent.height-y-(win.panelLevel===3?44:10)
                 Loader { id:pageLoader;objectName:"islandPageLoader";anchors.fill:parent;asynchronous:true;active:win.pageResident&&!win.panelMessenger
                     onLoaded:if(!s.reduceMotion)pageEnter.restart()
                     NumberAnimation { id:pageEnter;target:pageLoader;property:"opacity";from:0;to:1;duration:s.reduceMotion?0:190;easing.type:Easing.OutCubic }

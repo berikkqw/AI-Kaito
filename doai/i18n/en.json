@@ -314,8 +314,8 @@
   "agent_executable": "Full path to the agent .exe",
   "agent_not_installed": "Agent executable not found. Install its native CLI or select its .exe file.",
   "agent_text_only": "This adapter accepts text. Use Claude API or Ollama for images.",
-  "agent_login_required": "Open Claude Code, sign in, and check that the current CLI supports print mode.",
-  "agent_connection_error": "Could not reach this agent. Check the endpoint, model and key.",
+  "agent_login_required": "Sign in to the selected agent. Open your Codex/Claude Code login, or check this connection’s API key.",
+  "agent_connection_error": "Cannot reach this agent. Check the network, server address and model, then use Test connection.",
   "quota_no_replay": "Limit reached. No tool action was replayed. Select another configured agent.",
   "agent_switched": "Switched to",
   "saved": "Saved",
@@ -514,5 +514,6 @@
   "phone_command_accepted": "Command accepted. Check the desktop for its result.",
   "phone_file_saved": "File saved in phone-inbox.",
   "guide_invalid": "No reliable guidance could be read from the image. Select a clearer area and capture again.",
-  "guide_default_goal": "Explain the visible main controls."
+  "guide_default_goal": "Explain the visible main controls.",
+  "action_read_document": "Read document and send its contents to Anthropic: {path}"
 }

@@ -31,7 +31,7 @@ APPS = {'блокнот':'notepad', 'notepad':'notepad', 'калькулятор
         'calculator':'calculator', 'calc':'calculator', 'проводник':'explorer',
         'explorer':'explorer', 'файлдар':'explorer', 'paint':'paint', 'пейнт':'paint',
         'chrome':'chrome', 'хром':'chrome', 'edge':'edge', 'word':'word', 'ворд':'word',
-        'excel':'excel', 'эксель':'excel', 'vscode':'vscode', 'vs code':'vscode'}
+        'терминал':'terminal','terminal':'terminal','майнкрафт':'minecraft','minecraft':'minecraft','excel':'excel', 'эксель':'excel', 'vscode':'vscode', 'vs code':'vscode'}
 
 _KK_NUMBERS=dict(zip(('нөл','бір','екі','үш','төрт','бес','алты','жеті','сегіз','тоғыз','он','жиырма','отыз','қырық','елу','алпыс','жетпіс','сексен','тоқсан','жүз'),
                      (0,1,2,3,4,5,6,7,8,9,10,20,30,40,50,60,70,80,90,100)))
@@ -65,6 +65,14 @@ def parse_command(text):
     text=re.sub(r'\s+',' ',str(text)).strip().strip(' .!?').strip()
     from .voice_text import has_negation
     if has_negation(text):return None
+    if text.casefold() in ('спотифай аш','spotify аш','открой спотифай','открой spotify','open spotify'):return Command('panel','music')
+    spotify=re.fullmatch(r'(?:спотифайдан|spotify) (.+?) (?:қой|қос)',text,re.I) or re.fullmatch(r'(?:play|включи) (.+?) (?:on|в) spotify',text,re.I)
+    if spotify:return Command('spotify',spotify[1].strip())
+    services={'ватсап':'whatsapp','whatsapp':'whatsapp','телеграм':'telegram','telegram':'telegram','инстаграм':'instagram','instagram':'instagram'}
+    for label,service in services.items():
+        if re.fullmatch(r'(?:прочитай (?:сообщения|сообщение)(?: из| в)? '+label+r'|read '+label+r' messages|'+label+r'(?:тан|тағы|нан)? (?:келген )?(?:хабарламаларды|хабарламаны|сообщенияны|сообщенияларды) (?:оқы|оқып бер))',text,re.I):return Command('messages',service)
+        if text.casefold() in (label+' аш','открой '+label,'open '+label):return Command('panel',service)
+    if text.casefold() in ('жұмыс үстелін жина','рабочий столды жина','рабочий столды ретте','убери рабочий стол','organize desktop'):return Command('organize')
     # ASR inserts commas between a site name and its verb. Retain all words.
     text=re.sub(r',\s*',' ',text).strip()
     text=re.sub(r'^(?:please|пожалуйста|өтінемін)[, ]+','',text,flags=re.I)
@@ -146,7 +154,7 @@ class CommandService(QObject):
                 platform_win.volume_control(float(command.value));answer=say('command_volume',value=command.value)
             elif command.kind=='mute':
                 platform_win.volume_control(mute=command.value=='on');answer=say('command_muted' if command.value=='on' else 'command_unmuted')
-            elif command.kind in ('music','track','timer','timer_stop'):
+            elif command.kind in ('music','track','timer','timer_stop','messages','panel','organize','spotify'):
                 answer=self.ui_command(command,cancelled,language)
             else:raise ValueError('invalid_command')
             storage.audit('direct_command',{'kind':command.kind},{'status':'completed'})
@@ -179,6 +187,42 @@ class CommandService(QObject):
             if command.kind=='timer':b.timer_service.start('countdown',int(command.value))
             else:b.timer_service.stop()
             b.changed.emit();complete(say('command_timer',seconds=command.value) if command.kind=='timer' else say('command_timer_stopped'));return
+        if command.kind=='panel':
+            if command.value=='music':b.tab='music';b.page='';b.level=3;b.changed.emit()
+            else:b.messengers.open(command.value)
+            complete(say('command_opened',target=command.value));return
+        if command.kind=='organize':
+            b.workbench.action('workspace_open',{});b.workbench.action('workspace_plan',{})
+            complete({'kk':'Реттеу жоспарын көрсетемін. Файлдарды көшіру алдында әр қадамды растаңыз.','ru':'Покажу план уборки. Подтвердите каждый шаг перед перемещением файлов.','en':'Opening the organization preview. Review each step before files move.'}[language]);return
+        if command.kind=='messages':
+            b.messengers.read_aloud(command.value,language,lambda text:complete(text));return
+        if command.kind=='spotify':
+            if not b.spotify.data['connected']:
+                b.tab='music';b.page='';b.level=3;b.changed.emit();complete({'kk':'Spotify аккаунты қосылмаған. Музыка панелінде қосылымды аяқтаңыз.','ru':'Spotify не подключён. Завершите подключение в музыкальной панели.','en':'Spotify is not connected. Complete login in the music panel.'}[language]);return
+            command=Command('music','play') if command.value.casefold() in ('музыка','music','музыку') else Command('track',command.value)
+        if hasattr(b,'spotify') and b.spotify.data['connected']:
+            hub=b.spotify
+            def work():
+                if cancelled.is_set():raise InterruptedError()
+                if command.kind=='track':
+                    tracks=hub.client.search(command.value)
+                    if not tracks:raise ValueError('command_no_music')
+                    hub.client.play(tracks[0]['uri'],hub.data['device']);return tracks[0]['title']
+                action=command.value
+                if action=='play':hub.client.play(device=hub.data['device'])
+                else:
+                    from urllib.parse import urlencode
+                    if not hub.data['device']:raise ValueError('device_not_ready')
+                    endpoint='pause' if action in ('pause','stop') else action
+                    hub.client.api('/me/player/'+endpoint+'?'+urlencode({'device_id':hub.data['device']}),{},'POST' if action in ('next','previous') else 'PUT')
+                return ''
+            hub.job(work,lambda title:complete(say('command_music_changed') if not title else say('command_music_playing',title=title))) or complete(error=True)
+            # Complete failures as well; the hub retains a useful connection error.
+            timer=QTimer(self);timer.setInterval(100)
+            def check_spotify():
+                if request['event'].is_set():timer.stop();timer.deleteLater()
+                elif not hub.data['busy']:complete(error=True);timer.stop();timer.deleteLater()
+            timer.timeout.connect(check_spotify);timer.start();return
         player=b.music_player
         if command.kind=='track':
             rows=b.music_rows

@@ -27,7 +27,7 @@ class MessengerHub(QObject):
     def __init__(self,bridge):
         super().__init__();self.bridge=bridge;self.closed=False
         self.enabled=list(bridge.config.messenger_services);self.selected='whatsapp'
-        self.clients={};self.workers={};self.states={};self.next_poll={}
+        self.clients={};self.workers={};self.states={};self.next_poll={};self.voice_callbacks={}
         for service in SERVICES:
             self.states[service]=dict(status='off',stage='login',busy=False,operation='',error='',qr='',chats=[],chat='',title='',messages=[],draft='',sent=0,retry_until=0.)
             self.workers[service]=ThreadPoolExecutor(max_workers=1,thread_name_prefix='DoAI-'+service)
@@ -71,6 +71,12 @@ class MessengerHub(QObject):
                 elif operation=='poll':
                     result['chats']=client.chats()
                     if fields.get('chat'):result['messages']=client.messages(fields['chat'])
+                elif operation=='voice_read':
+                    lines=[]
+                    for chat in fields['chats'][:3]:
+                        incoming=[m['text'] for m in client.messages(chat['id']) if not m.get('mine')][-3:]
+                        lines.append(chat['name']+': '+(' '.join(incoming)[:2000] or fields['empty']))
+                    result['speech']='\n'.join(lines) or fields['empty']
                 elif operation=='read':result['messages']=client.messages(fields['chat'])
                 elif operation=='send':result['message']=client.send(fields['chat'],fields['text'])
             except LoginRequired as exc:result.update(stage=exc.stage,qr=exc.qr,error=exc.error,retry_after=exc.retry_after)
@@ -87,6 +93,16 @@ class MessengerHub(QObject):
             self.completed.emit(service,result)
         self.workers[service].submit(work)
         return True
+
+    def read_aloud(self,service,language,callback):
+        state=self.states.get(service,{})
+        if state.get('status')!='connected' or state.get('error') or state.get('busy'):
+            callback({'kk':'Қосылым дайын емес.','ru':'Подключение не готово.','en':'Connection is not ready.'}[language]);return
+        chats=[dict(c) for c in state['chats'] if c.get('unread',0)>0][:3]
+        empty={'kk':'Оқылмаған хабарлама жоқ.','ru':'Нет непрочитанных сообщений.','en':'No unread messages.'}[language]
+        if not chats:callback(empty);return
+        self.voice_callbacks[service]=callback
+        if not self.submit(service,'voice_read',{'chats':chats,'empty':empty}):self.voice_callbacks.pop(service,None);callback(empty)
 
     def finish(self,service,result):
         if self.closed:return
@@ -121,6 +137,9 @@ class MessengerHub(QObject):
             if before!=self.enabled:
                 self.bridge.config.messenger_services=list(self.enabled);save_config(self.bridge.config)
         self.next_poll[service]=max(s['retry_until'],time.monotonic()+(45 if service=='instagram' else 6))
+        if result.get('op')=='voice_read':
+            callback=self.voice_callbacks.pop(service,None)
+            if callback:callback(result.get('speech') or self.bridge.text(result.get('error','messenger_connection_error')))
         self.bridge.changed.emit()
 
     def poll(self):

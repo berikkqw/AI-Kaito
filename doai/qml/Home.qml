@@ -27,7 +27,7 @@ RowLayout {
             RowLayout { Layout.fillWidth:true;spacing:5
                 ActionButton { symbol:"chat";text:win.tr("tab_chat");primary:true;width:33;onClicked:win.act("chat_new",{mode:"general",agent:win.s.activeAgent}) }
                 ActionButton { symbol:"study";text:win.tr("tab_study");accent:win.sectionColor("study");tinted:true;width:33;onClicked:win.act("chat_new",{mode:"study",agent:win.s.activeAgent}) }
-                ActionButton { symbol:"work";text:win.tr("tab_work");accent:win.sectionColor("work");tinted:true;width:33;onClicked:win.act("chat_new",{mode:"work",agent:win.s.activeAgent}) }
+                ActionButton { symbol:"folder";text:win.tr("tab_work");accent:win.sectionColor("work");tinted:true;width:33;onClicked:win.act("workspace_open") }
             }
         }
     }

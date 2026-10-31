@@ -19,7 +19,7 @@ ALIASES = {
     "chrome": "chrome.exe", "edge": "msedge.exe", "notepad": "notepad.exe",
     "calc": "calc.exe", "calculator": "calc.exe", "explorer": "explorer.exe",
     "word": "winword.exe", "excel": "excel.exe", "paint": "mspaint.exe",
-    "vscode": "Code.exe",
+    "vscode": "Code.exe", "terminal": "wt.exe", "minecraft": "minecraft://",
 }
 
 
@@ -282,6 +282,15 @@ def open_application(app_name: str) -> str:
     if not name or not re.fullmatch(r"[\w .-]{1,100}", name):
         raise ValueError("Invalid application name")
     target = ALIASES.get(name.lower(), name)
+    if sys.platform == "win32" and name.lower()=='minecraft':
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT,'minecraft'):pass
+        except OSError:
+            folders=[Path(os.environ.get('APPDATA',''))/'Microsoft/Windows/Start Menu/Programs',Path(os.environ.get('PROGRAMDATA',''))/'Microsoft/Windows/Start Menu/Programs']
+            matches=[p for folder in folders if folder.is_dir() for p in folder.rglob('*.lnk') if p.stem.casefold() in ('minecraft','minecraft launcher')]
+            if not matches:raise FileNotFoundError('Minecraft launcher is not installed')
+            target=str(matches[0])
     if sys.platform == "win32":
         os.startfile(target)
     else:

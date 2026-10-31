@@ -10,7 +10,9 @@ def island_tools(timer,config,commands=None):
     tools=dict(TOOLS)
     def media(action):
         return platform_win.media_control(action)
+    from .study import read_document
     extras=[
+        Tool('read_document',schema({'path':S('Absolute PDF, DOCX or UTF-8 text path')},['path']),Tier.CRITICAL,'Read one document and send its contents to the selected agent after explicit approval.',read_document),
         Tool('web_search',schema({'query':S('Search phrase to open in the default browser')},['query']),Tier.CONFIRM,'Open web search results in the browser; does not read the results',lambda query:platform_win.open_website('https://www.google.com/search?'+urlencode({'q':query}))),
         Tool('set_timer',schema({'mode':S('stopwatch, countdown or pomodoro'),'seconds':S('1 to 86400 seconds')},['mode','seconds']),Tier.SAFE,'Start an internal timer',lambda mode,seconds:timer.start(mode,int(seconds))),
         Tool('media_control',schema({'action':S('play, pause, toggle, next, previous')},['action']),Tier.CONFIRM,'Control current Windows media session',media),

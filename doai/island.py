@@ -60,6 +60,7 @@ class IslandController(QObject):
     wakeHeard = Signal()
     voiceAgentChosen = Signal(object)
     characterChanged = Signal()
+    taskStage = Signal(str)
 
     def __init__(self, app, integration=True):
         super().__init__()
@@ -69,6 +70,12 @@ class IslandController(QObject):
         self.voice_only=False;self.voice_language='kk';self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
         self.wake_capture_pending=False
         self.config = load_config()
+        self.task_phase=""
+        self.taskStage.connect(self.set_task_phase)
+        from .services.workbench import Workbench
+        from .services.spotify_hub import SpotifyHub
+        self.workbench=Workbench(self)
+        self.spotify=SpotifyHub(self)
         self.appearance_save_timer=QTimer(self);self.appearance_save_timer.setSingleShot(True);self.appearance_save_timer.setInterval(350)
         self.appearance_save_timer.timeout.connect(lambda:self.run_job(lambda:save_config(self.config),lambda _:None))
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
@@ -252,6 +259,8 @@ class IslandController(QObject):
                     self.messages=[message for row in rows[-50:] for message in (dict(role='user',text=row['message']),dict(role='assistant',text=row['answer']))]
                     self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages][-12:]
                     self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
+            self.workbench.store.update({'chat':self.chat_store.current})
+            self.task_phase=''
             self.run_job(database.history,loaded_history)
         if integration:
             self.refresh_catalog()
@@ -313,7 +322,7 @@ class IslandController(QObject):
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
-        return dict(messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
+        return dict(workspace=self.workbench.snapshot(),spotify=self.spotify.snapshot(),taskPhase=self.task_phase,messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
                     skin=self.effective_config().mascot_skin,skinChoice=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.agent_preferences.get(self.config.active_agent or self.config.provider,{}).get('skin',self.config.mascot_skin)),skinOptions=skin_rows(self.config.language),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
                     skinColor=self.config.skin_color,glowStrength=self.config.glow_strength,glowSpectrum=self.config.glow_spectrum,
                     chatThreads=self.chat_store.rows(),chatArchive=self.chat_store.rows(closed=True),currentChat=self.chat_store.current,chatMode=self.chat_mode,chatHistoryError=self.chat_store.last_error if self.chat_store.persistent else '',screenMonitor=self.screen_monitor.snapshot(),
@@ -578,6 +587,9 @@ class IslandController(QObject):
             return
         self.last_active = time.monotonic()
         if self.mood=='sleepy':self.mood='idle';self.changed.emit()
+        if name=='task_cancel':self.cancelled.set();self.stop_speech();self.task_phase=self.text('cancelled');self.changed.emit();return
+        if name.startswith('workspace_'):self.workbench.action(name,data);return
+        if name.startswith('spotify_'):self.spotify.action(name,data);return
         if name.startswith('messenger_'):self.messengers.action(name,data)
         elif name=='dictionary_action':self.dictionary_action(data)
         elif name=='history_action':self.history_action(data)
@@ -780,9 +792,7 @@ class IslandController(QObject):
                 except keyring.errors.PasswordDeleteError:pass
                 save_config(self.config)
             self.run_job(forget_mail,lambda _:None)
-        elif name=='spotify':
-            import webbrowser
-            self.run_job(lambda:webbrowser.open('https://open.spotify.com/'),lambda _:None)
+        elif name=='spotify':self.tab='music';self.page='';self.level=3
         elif name=='music_import':
             self.run_job(lambda:self.music_library.add(data.get('urls',[])),self.music_library_ready,'music_error')
         elif name=='music_favorite':
@@ -2212,6 +2222,9 @@ class IslandController(QObject):
             self.messages[-1]['text']+=token
             if not self.stream_update.isActive():self.stream_update.start()
 
+    def set_task_phase(self,value):
+        self.task_phase=value;self.changed.emit()
+
     def send(self,text,spoken=False):
         if spoken:
             self.voice_language=self.recognition_language()
@@ -2219,6 +2232,11 @@ class IslandController(QObject):
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
         self.last_active=time.monotonic()
+        if self.workbench.store.data.get('auto'):
+            from .services.project_hub import preferred_agent
+            available=[r['id'] for r in self.agent_cards() if r['kind'] not in ('launcher','setup') and r['status'] not in ('offline','limited')]
+            identifier=preferred_agent(self.workbench.store,text,(self.chat_store.selected() or {}).get('mode','general'),available,self.config.active_agent,bool(self.attachments))
+            if identifier!=self.config.active_agent:self.select_agent(identifier,navigate=False)
         from .services.screen_monitor import screen_question
         monitored_screen=bool(self.screen_monitor.enabled and not self.attachments and screen_question(text))
         if monitored_screen:
@@ -2243,7 +2261,7 @@ class IslandController(QObject):
             language=self.voice_language if spoken else self.config.language
             local_answer=startup_briefing(self.messengers.states,language,self.config.messenger_services)+'\n'+self.daily_brief(language)
         elif intent in ('stop','talk'):local_answer=conversation_reply(self.voice_language if spoken else self.config.language,ending=intent=='stop')
-        self.busy=True
+        self.busy=True;self.task_phase=self.text("working")
         self.cancelled=Event();cancelled=self.cancelled;self.wake_cancel.set()
         if not self.voice_ack_pending:self.mood='thinking'
         self.level,self.tab,self.page=(1 if spoken else 3),'chat',''
@@ -2277,6 +2295,7 @@ class IslandController(QObject):
             if retry_safe and not executed and not cancelled.is_set():self.pending_retry=dict(text=text,chat=request_chat,length=request_length)
         def dispatch(name,args):
             if name not in self.tools:return {'error':'disabled_in_island'}
+            self.taskStage.emit(name)
             executed.append(name)
             return dispatcher(name,args)
         def primary_reply():
@@ -2326,6 +2345,7 @@ class IslandController(QObject):
                     alternative.tools=self.tools;alternative.tool_names=set(self.tools)
                     alternate_dispatcher=ToolDispatcher(PermissionManager(self.effective_config(identifier),self.ask,cancelled),lambda _:None,self.tools)
                     def alternate_dispatch(name,args):
+                        self.taskStage.emit(name)
                         executed.append(name)
                         return alternate_dispatcher(name,args)
                     answer=checked(alternative,lambda:alternative.reply(text,attachments,alternate_dispatch,cancelled))
@@ -2357,6 +2377,8 @@ class IslandController(QObject):
             if not monitored_screen and command is None and not local_request:
                 self.agent_connections[self.config.active_agent or self.config.provider]='ready' if succeeded else 'offline'
             self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
+            self.workbench.store.update({'chat':self.chat_store.current})
+            self.task_phase=''
             expression=expression_for_reply(str(answer))
             if expression!='idle':self.react(expression,2200)
             if command is not None and isinstance(getattr(provider,'history',None),list):
@@ -2393,6 +2415,7 @@ class IslandController(QObject):
         if hasattr(self,'study_cancel'):self.study_cancel.set()
         self.study_generation+=1
         self.stop_barge();self.barge_monitor.release()
+        self.spotify.close()
         if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
         if self.window:self.window.hide()
@@ -2415,6 +2438,9 @@ class IslandController(QObject):
 
 
 def main():
+    if "--workspace-smoke-test" in sys.argv:
+        from .services.workbench import smoke_test
+        return smoke_test()
     if '--iphone-helper' in sys.argv:
         from .services.iphone_native import helper_main
         return helper_main()
@@ -2457,6 +2483,7 @@ def main():
     if '--legacy' in sys.argv or '--voice-smoke-test' in sys.argv:
         from .app import main as legacy
         return legacy()
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
