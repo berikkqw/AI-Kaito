@@ -13,28 +13,28 @@ if (-not (Test-Path -LiteralPath '.iphone-deps/pymobiledevice3/lockdown.py')) {
 }
 & $Python tools/build_face_shader.py
 if ($LASTEXITCODE -ne 0) { throw 'Facial shader build failed' }
-& $Python -m PyInstaller --noconfirm --distpath dist/companion-034 --workpath build/island build/island.spec
+& $Python -m PyInstaller --noconfirm --distpath dist/companion-035 --workpath build/island build/island.spec
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 & ./build/relay.ps1
 if (Test-Path -LiteralPath 'models/whisper-base') {
-    New-Item -ItemType Directory -Force -Path 'dist/companion-034/DoAI/models' | Out-Null
-    Copy-Item -LiteralPath 'models/whisper-base' -Destination 'dist/companion-034/DoAI/models' -Recurse -Force
+    New-Item -ItemType Directory -Force -Path 'dist/companion-035/DoAI/models' | Out-Null
+    Copy-Item -LiteralPath 'models/whisper-base' -Destination 'dist/companion-035/DoAI/models' -Recurse -Force
 }
 if (-not (Test-Path -LiteralPath 'models/vosk-model-small-kz-0.42/am/final.mdl')) {
     & $Python tools/download_kazakh_model.py
     if ($LASTEXITCODE -ne 0) { throw 'Kazakh model download failed' }
 }
-New-Item -ItemType Directory -Force -Path 'dist/companion-034/DoAI/models' | Out-Null
-Copy-Item -LiteralPath 'models/vosk-model-small-kz-0.42' -Destination 'dist/companion-034/DoAI/models' -Recurse -Force
+New-Item -ItemType Directory -Force -Path 'dist/companion-035/DoAI/models' | Out-Null
+Copy-Item -LiteralPath 'models/vosk-model-small-kz-0.42' -Destination 'dist/companion-035/DoAI/models' -Recurse -Force
 if (-not (Test-Path -LiteralPath 'models/whisper-small/model.bin')) {
     & $Python tools/download_multilingual_model.py
     if ($LASTEXITCODE -ne 0) { throw 'Multilingual model download failed' }
 }
-Copy-Item -LiteralPath 'models/whisper-small' -Destination 'dist/companion-034/DoAI/models' -Recurse -Force
-Copy-Item -LiteralPath 'README.md','README_ISLAND.md','MESSENGERS.md','THIRD_PARTY_NOTICES.md' -Destination 'dist/companion-034/DoAI' -Force
+Copy-Item -LiteralPath 'models/whisper-small' -Destination 'dist/companion-035/DoAI/models' -Recurse -Force
+Copy-Item -LiteralPath 'README.md','README_ISLAND.md','MESSENGERS.md','THIRD_PARTY_NOTICES.md' -Destination 'dist/companion-035/DoAI' -Force
 if (Test-Path -LiteralPath 'voice-runtime/python.exe') {
     Copy-Item -LiteralPath 'voice_engine/worker.py' -Destination 'voice-runtime/engine/worker.py' -Force
-    Copy-Item -LiteralPath 'voice-runtime' -Destination 'dist/companion-034/DoAI' -Recurse -Force
+    Copy-Item -LiteralPath 'voice-runtime' -Destination 'dist/companion-035/DoAI' -Recurse -Force
 }
 & $Python tools/collect_licenses.py
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue

@@ -94,16 +94,16 @@ class IslandController(QObject):
         import_legacy_history=not self.chat_store.chats
         chat=self.chat_store.selected() or self.chat_store.new(self.config.active_agent or self.config.provider)
         self.messages=chat['messages'];self.chat_mode=chat['mode']
-        chat_agents={'ollama','anthropic','claude_cli','demo'}|{p.get('id') for p in self.config.agent_profiles if p.get('kind')=='compatible'}
+        chat_agents={'ollama','anthropic','claude_cli','catalog_codex','demo'}|{p.get('id') for p in self.config.agent_profiles if p.get('kind')=='compatible'}
         if chat['agent'] in chat_agents:self.config.active_agent=chat['agent']
         from .services.list_model import ListModel
         self.chat_model=ListModel(self)
         self.changed.connect(lambda:self.chat_model.sync(self.messages))
-        self.agent_limits={}
+        self.agent_limits={};self.agent_limit_until={}
         self.agent_connections={}
         from .services.messengers import MessengerHub
         self.messengers=MessengerHub(self)
-        self.agent_status=''
+        self.agent_status='';self.agent_setup={};self.agent_models=[];self.agent_checking=False
         self.catalog_rows=[];self.catalog_loading=False
         self.codex_usage={};self.plan_loading=False;self.plan_error='';self.plan_attempt=0;self.plan_source='claude'
         self.pinned=False;self.hover_since=None
@@ -318,7 +318,7 @@ class IslandController(QObject):
                     skinColor=self.config.skin_color,glowStrength=self.config.glow_strength,glowSpectrum=self.config.glow_spectrum,
                     chatThreads=self.chat_store.rows(),chatArchive=self.chat_store.rows(closed=True),currentChat=self.chat_store.current,chatMode=self.chat_mode,chatHistoryError=self.chat_store.last_error if self.chat_store.persistent else '',screenMonitor=self.screen_monitor.snapshot(),
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
-                    catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
+                    agentSetup=self.agent_setup,agentModels=self.agent_models,agentChecking=self.agent_checking,catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
                     autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
                     mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
                     mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
@@ -404,16 +404,20 @@ class IslandController(QObject):
 
     def agent_cards(self):
         rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='grok_web',name='Grok',kind='launcher',web=True,installed=True),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
-        from .services.agent_catalog import CATALOG
+        from .services.agent_catalog import CATALOG,CONNECTIONS
+        configured={p['id'] for p in self.config.agent_profiles}
+        rows += [dict(p,kind='setup',status='offline') for p in CONNECTIONS if p['id'] not in configured]
         installed={r['id']:r['installed'] for r in self.catalog_rows}
-        rows += [dict(id='catalog_'+identifier,name=name,kind='launcher',catalogId=identifier,installed=installed.get(identifier,False)) for identifier,name,_,_ in CATALOG if identifier in self.config.catalog_agents]
+        rows += [dict(id='catalog_'+identifier,name=('ChatGPT · Codex' if identifier=='codex' else name),kind=('chat' if identifier=='codex' else 'launcher'),catalogId=identifier,installed=installed.get(identifier,False)) for identifier,name,_,_ in CATALOG if identifier in self.config.catalog_agents]
         for row in rows:
+            if self.agent_limit_until.get(row['id'],float('inf'))<=time.time():self.agent_limits.pop(row['id'],None)
             row['limited']=self.agent_limits.get(row['id'],False)
             row['usage']=-1;row['weekly']=-1
-            row['status']=self.agent_connections.get(row['id'],'unknown')
+            row['status']=self.agent_connections.get(row['id'],'offline' if row['kind']=='setup' else 'unknown')
             if row['limited']:row['status']='limited'
             elif row.get('kind')=='launcher':row['status']='unknown' if row.get('installed') else 'offline'
             elif row['id']=='anthropic' and not self.key:row['status']='offline'
+            row['capabilities']=[] if row['kind'] in ('launcher','setup') else ['chat','voice','study','tools']
             if row['id']=='claude_cli':
                 sessions=[s for s in getattr(self,'sessions',[]) if s.get('agent')=='Claude Code']
                 if sessions:
@@ -738,11 +742,10 @@ class IslandController(QObject):
                 if identifier in self.agent_preferences:
                     self.agent_style_save(dict(id=identifier,**dict(self.agent_preferences[identifier],skin=data['skin'])))
                 self.run_job(lambda:save_config(self.config),lambda _:None)
-        elif name=='select_agent' and not self.busy:
-            if data.get('id') in [r['id'] for r in self.agent_cards() if r['kind']!='launcher']:
-                match=next((r for r in self.chat_store.rows() if r['agent']==data['id']),None)
-                self.change_chat('select',{'id':match['id']}) if match else self.change_chat('new',{'agent':data['id']})
-                self.agent_status='';self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='select_agent':self.select_agent(str(data.get('id','')))
+        elif name=='agent_configure':self.configure_agent(str(data.get('id','')))
+        elif name=='agent_models':self.fetch_agent_models(data)
+        elif name=='agent_check':self.check_agent(str(data.get('id','')))
         elif name=='auto_fallback':
             self.config.auto_fallback=bool(data.get('enabled'));self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='add_agent':self.add_agent(data)
@@ -1121,7 +1124,7 @@ class IslandController(QObject):
         self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
         if operation=='new':
             agent=data.get('agent') or self.config.active_agent or self.config.provider
-            if agent not in {r['id'] for r in self.agent_cards() if r['kind']!='launcher'}|{'demo'}:return
+            if agent not in {r['id'] for r in self.agent_cards() if r['kind'] not in ('launcher','setup')}|{'demo'}:return
             row=self.chat_store.new(agent,data.get('mode','general'))
         elif operation=='select':row=self.chat_store.select(data.get('id'))
         else:
@@ -1225,9 +1228,9 @@ class IslandController(QObject):
         if identifier=='anthropic' and self.key:
             from .ai.anthropic_provider import AnthropicProvider
             provider=AnthropicProvider(self.key,cfg)
-        elif identifier=='claude_cli':
-            from .services.agent_chat import ClaudeCLI
-            provider=ClaudeCLI(cfg)
+        elif identifier in ('claude_cli','catalog_codex'):
+            from .services.agent_chat import ClaudeCLI,CodexCLI,AppToolCLI
+            provider=AppToolCLI((ClaudeCLI if identifier=='claude_cli' else CodexCLI)(cfg),cfg)
         elif identifier=='ollama':provider=OllamaProvider(cfg)
         else:
             from .services.agent_chat import CompatibleChat
@@ -1291,6 +1294,7 @@ class IslandController(QObject):
     def study_run(self,data):
         if not self.study_document or self.study_state['busy'] or self.busy:return
         generation=self.study_generation;operation=data.get('operation','ask');config=copy.deepcopy(self.config)
+        if (config.active_agent or config.provider)=='ollama':config.auto_fallback=False
         if operation not in ('summary','explain','quiz','grade','ask','cards','draft'):return
         if operation!='draft':self.draft_target=None
         def start():
@@ -1303,13 +1307,18 @@ class IslandController(QObject):
                 from .services.agent_router import checked
                 provider=self.readonly_provider(config=config)
                 prompt=learning_prompt(document,operation,str(data.get('question','')),config.language,previous)
-                answer=checked(provider,lambda:provider.reply(prompt,[],lambda *_:{'error':'study_read_only'},cancelled))
+                from .services.agent_router import readonly_reply
+                answer,used,limited=readonly_reply(provider,prompt,[],cancelled,config,self.key,self.blocked_voice_agents())
                 if operation=='cards':
                     from .services.study import parse_cards
-                    return parse_cards(answer)
-                return answer
+                    return dict(answer=parse_cards(answer),used=used,limited=limited)
+                return dict(answer=answer,used=used,limited=limited)
             def done(answer):
                 if generation!=self.study_generation or cancelled.is_set():return
+                if isinstance(answer,dict) and 'used' in answer:
+                    for identifier in answer['limited']:self.agent_limits[identifier]=True
+                    if answer['used']!=(config.active_agent or config.provider) and (self.config.active_agent or self.config.provider)==(config.active_agent or config.provider):self.select_agent(answer['used'],navigate=False)
+                    answer=answer['answer']
                 self.study_state.update(busy=False,status='',answer='' if operation=='cards' else str(answer),exercise=operation=='quiz',cards=answer if operation=='cards' else [])
             def failed(key):
                 if generation!=self.study_generation:return
@@ -1319,7 +1328,9 @@ class IslandController(QObject):
         if identifier=='ollama':start()
         else:
             name=next((r['name'] for r in self.agent_cards() if r['id']==identifier),identifier)
-            self.confirm(self.text('study_send_confirm')+'\n'+self.study_document['name']+' → '+name,start)
+            destinations=name
+            if config.auto_fallback:destinations+=' / '+', '.join(r['name'] for r in self.agent_cards() if r['kind'] not in ('launcher','setup') and r['id']!=identifier)
+            self.confirm(self.text('study_send_confirm')+'\n'+self.study_document['name']+' → '+destinations,start)
 
     def hide_guide(self):
         self.guide['visible']=False;self.guide_timer.stop();self.changed.emit()
@@ -1394,9 +1405,9 @@ class IslandController(QObject):
         previous=self.provider
         active=cfg.active_agent or cfg.provider
         profile=next((p for p in cfg.agent_profiles if p['id']==active and p['kind']=='compatible'),None)
-        if active=='claude_cli':
-            from .services.agent_chat import ClaudeCLI
-            self.provider=ClaudeCLI(cfg)
+        if active in ('claude_cli','catalog_codex'):
+            from .services.agent_chat import ClaudeCLI,CodexCLI,AppToolCLI
+            self.provider=AppToolCLI((ClaudeCLI if active=='claude_cli' else CodexCLI)(cfg),cfg)
         elif profile:
             from .services.agent_chat import CompatibleChat
             self.provider=CompatibleChat(profile,cfg)
@@ -1534,15 +1545,84 @@ class IslandController(QObject):
         def done(value):self.media=value;self.media_loading=False
         self.run_job(read,done)
 
+    def agent_name(self,identifier):
+        return next((r['name'] for r in self.agent_cards() if r['id']==identifier),identifier)
+
+    def select_agent(self,identifier,navigate=True):
+        if self.busy or self.recording or self.approval:return
+        row=next((r for r in self.agent_cards() if r['id']==identifier),None)
+        if not row:return
+        if row['kind']=='setup':self.configure_agent(identifier);return
+        if row['kind']=='launcher':
+            self.agent_status={'kk':'Бұл сыртқы қолданба. Чат үшін API байланысын қосыңыз.','ru':'Это внешнее приложение. Для чата добавьте API-подключение.','en':'External app. Add an API connection to use it in chat.'}[self.config.language];self.changed.emit();return
+        self.wake_cancel.set();self.voice_cancel.set();self.stop_speech();self.voice_probe_cache=None
+        self.config.active_agent=identifier;self.agent_limits.pop(identifier,None)
+        self.rebuild_provider();self.provider.history=[dict(role=r['role'],content=r['text']) for r in self.messages if r.get('text') and not r.get('local_only')][-12:]
+        self.chat_store.update(self.messages,identifier)
+        self.agent_status=self.text('agent_switched')+' '+row['name']
+        if navigate:self.page='';self.tab='chat';self.level=3;self.voice_only=False
+        self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit()
+
+    def configure_agent(self,identifier):
+        from .services.agent_catalog import CONNECTIONS
+        row=next((p for p in self.config.agent_profiles if p['id']==identifier),None) or next((p for p in CONNECTIONS if p['id']==identifier),None)
+        if row:self.agent_setup={k:v for k,v in row.items() if k in ('id','name','endpoint','model','protocol','brand')}
+        else:self.agent_setup={}
+        self.agent_models=[];self.tab='agents';self.page='';self.level=3;self.changed.emit()
+
+    def fetch_agent_models(self,data):
+        if self.agent_checking:return
+        from .services.agent_chat import CompatibleChat,endpoint
+        try:address=endpoint(str(data.get('endpoint','')))
+        except ValueError:self.agent_status=self.text('invalid_settings');return
+        self.agent_checking=True
+        profile=dict(id=str(data.get('id','')),endpoint=address)
+        existing=next((p for p in self.config.agent_profiles if p['id']==profile['id']),None)
+        reuse_key=bool(existing and existing.get('endpoint')==address)
+        def work():
+            provider=CompatibleChat(profile)
+            if data.get('key') or not reuse_key:provider._key_override=str(data.get('key',''))
+            result=provider.request('/models',None,Event())
+            return sorted({r['id'] for r in result.get('data',[]) if isinstance(r,dict) and isinstance(r.get('id'),str)})[:200]
+        def done(rows):self.agent_models=rows;self.agent_checking=False;self.agent_status=self.text('saved') if rows else self.text('no_response')
+        def failed(key):self.agent_checking=False;self.agent_status=self.text(key)
+        self.run_job(work,done,'agent_connection_error',failed)
+
+    def check_agent(self,identifier):
+        if self.agent_checking or self.busy:return
+        if identifier not in {r['id'] for r in self.agent_cards() if r['kind'] not in ('launcher','setup')}:return
+        self.agent_checking=True;config=self.effective_config(identifier);config.active_agent=identifier;config.share_personal_context=False
+        def work():
+            from .services.agent_router import checked,Unavailable
+            from .services.agent_chat import QuotaReached
+            try:
+                provider=self.readonly_provider(config=config)
+                checked(provider,lambda:provider.reply('Reply with OK only. Connection test; do not access any tools or data.',[],lambda *_:{'error':'read_only'},Event()))
+                return ''
+            except QuotaReached:return 'rate_error'
+            except (ValueError,Unavailable) as error:return str(error)
+        def done(error):
+            self.agent_checking=False;self.agent_connections[identifier]='offline' if error else 'ready'
+            if error=='rate_error':self.agent_limits[identifier]=True;self.agent_limit_until[identifier]=time.time()+300
+            elif not error:self.agent_limits.pop(identifier,None)
+            self.agent_status=self.agent_name(identifier)+' · '+self.text(error or 'saved')
+        def failed(key):self.agent_connections[identifier]='offline';self.agent_checking=False;self.agent_status=self.text(key)
+        self.run_job(work,done,'agent_connection_error',failed)
+
     def add_agent(self,data):
         from .services.agent_chat import endpoint,executable
         name=str(data.get('name','')).strip()[:40]
-        if not name or len(self.config.agent_profiles)>=20:return
-        profile=dict(id=str(uuid.uuid4()),name=name,kind=data.get('kind'))
+        if not name:return
+        from .services.agent_catalog import CONNECTIONS
+        requested=str(data.get('id',''));existing=next((p for p in self.config.agent_profiles if p['id']==requested),None)
+        if existing is None and len(self.config.agent_profiles)>=20:return
+        stable=requested if existing or any(p['id']==requested for p in CONNECTIONS) else str(uuid.uuid4())
+        profile=dict(id=stable,name=name,kind=data.get('kind'),protocol='responses' if data.get('protocol')=='responses' else 'compatible',brand=str(data.get('brand',''))[:30])
         try:
             if profile['kind']=='compatible':
                 profile.update(endpoint=endpoint(str(data.get('endpoint',''))),model=str(data.get('model','')).strip()[:120])
                 if not profile['model']:raise ValueError()
+                if existing and existing.get('endpoint')!=profile['endpoint'] and not data.get('key'):raise ValueError()
             elif profile['kind']=='launcher':profile['executable']=executable(str(data.get('executable','')))
             else:raise ValueError()
         except ValueError:self.agent_status=self.text('invalid_settings');return
@@ -1552,7 +1632,9 @@ class IslandController(QObject):
                 keyring.set_password('DoAI.Agents',profile['id'],str(data['key']))
             return profile
         def ready(value):
-            self.config.agent_profiles.append(value);self.agent_status=self.text('saved');self.run_job(lambda:save_config(self.config),lambda _:None)
+            self.config.agent_profiles=[p for p in self.config.agent_profiles if p['id']!=value['id']]+[value]
+            self.agent_setup={};self.agent_models=[];self.agent_status=self.text('saved');self.select_agent(value['id'])
+            self.run_job(lambda:save_config(self.config),lambda _:None)
         self.run_job(persist,ready)
 
     def connect_mail(self,data):
@@ -1659,10 +1741,8 @@ class IslandController(QObject):
     def voice_agent_chosen(self,value):
         token,identifier=value
         if token is not self.wake_cancel or token.is_set() or not identifier or self.busy or self._closing:return
-        if identifier=='ollama':self.agent_connections[identifier]='ready'
-        if identifier!=(self.config.active_agent or self.config.provider):
-            self.config.active_agent=identifier;self.rebuild_provider();self.changed.emit()
-        elif identifier=='ollama':self.changed.emit()
+        self.prepared_voice_agent=identifier
+        if identifier=='ollama':self.agent_connections[identifier]='ready';self.changed.emit()
 
     def resume_wake(self):
         if self._closing or self.wake_paused or not self.config.voice_enabled or not self.config.wake_word_enabled:return
@@ -2183,12 +2263,12 @@ class IslandController(QObject):
             provider=OllamaProvider(vision_config);provider.tools=self.tools;provider.tool_names=set(self.tools)
             provider.voice_reply=spoken
             routing_active='ollama'
-        blocked=self.blocked_voice_agents() if spoken else set()
+        blocked=self.blocked_voice_agents()
         reply_language=self.voice_language if spoken else self.config.language
         routing_config=copy.deepcopy(self.config);routing_config.language=reply_language
         if hasattr(provider,'config') and isinstance(provider.config,type(self.config)):
             provider.config=copy.deepcopy(provider.config);provider.config.language=reply_language
-        manager=PermissionManager(self.config,self.ask,self.cancelled)
+        manager=PermissionManager(self.effective_config(routing_active),self.ask,self.cancelled)
         dispatcher=ToolDispatcher(manager,lambda _:None,self.tools)
         retry_safe=not attachments and command is None and routine is None and not local_request
         request_chat=(self.chat_store.selected() or {}).get('id');request_length=len(self.messages)
@@ -2244,7 +2324,7 @@ class IslandController(QObject):
                     alternative.voice_reply=spoken
                     if hasattr(alternative,'config'):alternative.config=self.effective_config(identifier);alternative.config.language=reply_language
                     alternative.tools=self.tools;alternative.tool_names=set(self.tools)
-                    alternate_dispatcher=ToolDispatcher(PermissionManager(config,self.ask,cancelled),lambda _:None,self.tools)
+                    alternate_dispatcher=ToolDispatcher(PermissionManager(self.effective_config(identifier),self.ask,cancelled),lambda _:None,self.tools)
                     def alternate_dispatch(name,args):
                         executed.append(name)
                         return alternate_dispatcher(name,args)
@@ -2261,12 +2341,13 @@ class IslandController(QObject):
                 succeeded=answer.get('ok') is True
                 if not succeeded:remember_retry()
                 elif self.pending_retry and self.pending_retry['text']==text:self.pending_retry=None
-                if answer.get('limited'):self.agent_limits[answer['limited']]=True
+                if answer.get('limited'):
+                    self.agent_limits[answer['limited']]=True;self.agent_limit_until[answer['limited']]=time.time()+300
                 if answer.get('switched'):
                     self.config.active_agent=answer['switched']
                     self.provider=answer['provider']
                     self.provider.tools=self.tools;self.provider.tool_names=set(self.tools)
-                    self.agent_status=self.text('agent_switched')+' '+answer['switched']
+                    self.agent_status=self.text('agent_switched')+' '+self.agent_name(answer['switched'])
                     self.run_job(lambda:save_config(self.config),lambda _:None)
                 answer=answer['answer']
             self.messages[-1]['text']=str(answer)

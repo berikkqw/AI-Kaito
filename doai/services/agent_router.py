@@ -1,7 +1,7 @@
 """Retry only before any tool dispatch, and never cross a local vision boundary."""
 import copy
 import json,urllib.request
-from .agent_chat import QuotaReached,CompatibleChat,ClaudeCLI,executable
+from .agent_chat import QuotaReached,CompatibleChat,ClaudeCLI,CodexCLI,AppToolCLI,executable
 from ..ai.ollama_provider import OllamaProvider
 from ..ai.demo_provider import DemoProvider
 
@@ -41,6 +41,7 @@ def candidates(config,key,attachments,*,preferred='',blocked=()):
     # Local vision stays local. Cloud adapters are only considered for text.
     if not attachments:
         rows += [('anthropic',None),('claude_cli',None)]
+        if 'codex' in config.catalog_agents:rows.append(('catalog_codex',None))
         rows += [(p['id'],p) for p in config.agent_profiles if p.get('kind')=='compatible']
     if preferred:rows.sort(key=lambda row:row[0]!=preferred)
     for identifier,p in rows:
@@ -52,7 +53,7 @@ def candidates(config,key,attachments,*,preferred='',blocked=()):
                 try:present=bool(keyring.get_password('DoAI.Agents',identifier))
                 except Exception:present=False
                 if not present:continue
-            yield identifier,lambda p=dict(p):CompatibleChat(p),config
+            yield identifier,lambda p=dict(p):CompatibleChat(p,copy.deepcopy(config)),config
         elif identifier=='ollama':
             local=copy.deepcopy(config);local.provider='ollama'
             yield identifier,lambda:OllamaProvider(local),local
@@ -64,4 +65,33 @@ def candidates(config,key,attachments,*,preferred='',blocked=()):
         elif identifier=='claude_cli':
             try:executable('claude')
             except ValueError:continue
-            yield identifier,lambda:ClaudeCLI(copy.deepcopy(config)),config
+            yield identifier,lambda:AppToolCLI(ClaudeCLI(copy.deepcopy(config)),copy.deepcopy(config)),config
+        elif identifier=='catalog_codex':
+            from .agent_catalog import command_for
+            try:command_for('codex')
+            except ValueError:continue
+            yield identifier,lambda:AppToolCLI(CodexCLI(copy.deepcopy(config)),copy.deepcopy(config)),config
+
+
+def readonly_reply(provider,message,attachments,cancelled,config,key,blocked=()):
+    """Read-only jobs use the same connected pool; attachment boundaries stay local."""
+    active=config.active_agent or config.provider
+    def call(candidate):
+        candidate.tools={};candidate.tool_names=set()
+        return checked(candidate,lambda:candidate.reply(message,attachments,lambda *_:{'error':'study_read_only'},cancelled))
+    try:return call(provider),active,[]
+    except InterruptedError:raise
+    except (QuotaReached,Unavailable,ValueError) as error:
+        if isinstance(error,ValueError) and str(error) not in RETRYABLE:raise
+        if not config.auto_fallback or attachments:raise
+        limited=[active] if isinstance(error,QuotaReached) else []
+    from .agent_preferences import effective_config
+    for identifier,factory,_ in candidates(config,key,attachments,blocked=blocked):
+        if identifier==active:continue
+        if cancelled.is_set():raise InterruptedError()
+        candidate=factory();candidate.config=effective_config(config,identifier);candidate.config.share_personal_context=False
+        try:return call(candidate),identifier,limited
+        except InterruptedError:raise
+        except QuotaReached:limited.append(identifier)
+        except (Unavailable,ValueError):continue
+    raise Unavailable('agents_unavailable')

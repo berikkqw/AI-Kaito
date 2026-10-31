@@ -10,6 +10,30 @@ Rectangle {
     readonly property string mode:win.s.chatMode||"general"
     function modeLabel(value){return value==="study"?win.t("Оқу","Учёба","Study"):value==="work"?win.t("Жұмыс","Работа","Work"):win.t("Әңгіме","Разговор","Chat")}
     Rectangle { x:1;y:1;width:parent.width-2;height:80;radius:22;gradient:Gradient { GradientStop { position:0;color:win.tint(root.brand,0.09) } GradientStop { position:1;color:"transparent" } } }
+    Popup { id:agentMenu;objectName:"chatAgentMenu";x:10;y:40;width:Math.min(320,root.width-20);height:Math.min(230,root.height-48);padding:9;closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+        onVisibleChanged:{win.dialogOpen=visible;win.agentPickerOpen=visible}
+        background:Rectangle { radius:18;color:win.raised;border.color:win.line }
+        contentItem:ColumnLayout { spacing:5
+            RowLayout { Layout.fillWidth:true
+                Text { text:win.t("Агентті таңдаңыз","Выберите агента","Choose agent");color:win.ink;font.pixelSize:12;Layout.fillWidth:true }
+                ActionButton { symbol:"plus";text:win.tr("add_agent");onClicked:{agentMenu.close();win.act("agents")} }
+            }
+            ListView { id:agentList;objectName:"chatAgentList";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3;model:win.agentItems.filter(function(a){return a.kind!=="launcher"})
+                delegate:ItemDelegate { required property var modelData;width:agentList.width;height:38;enabled:!win.s.busy
+                    background:Rectangle { radius:11;color:parent.hovered||win.s.activeAgent===modelData.id?win.tint(win.brandColor(modelData),0.14):win.surface }
+                    contentItem:RowLayout { spacing:8
+                        BrandLogo { agent:modelData;Layout.preferredWidth:21;Layout.preferredHeight:21 }
+                        Text { text:modelData.name;color:win.ink;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
+                        Text { text:modelData.kind==="setup"?win.tr("connect"):win.quotaText(modelData);color:win.muted;font.pixelSize:10 }
+                        Rectangle { width:6;height:6;radius:3;color:win.statusColor(modelData) }
+                    }
+                    onClicked:{agentMenu.close();win.act("select_agent",{id:modelData.id})}
+                }
+                ScrollBar.vertical:ScrollBar {}
+            }
+            CheckBox { text:win.t("Лимитте басқа агентке ауысу","Менять агента при лимите","Switch agent at limit");checked:win.s.autoFallback;font.pixelSize:11;onToggled:win.act("auto_fallback",{enabled:checked}) }
+        }
+    }
     Popup { id:archiveMenu;objectName:"chatArchivePopup";x:root.width-width-10;y:43;width:Math.min(280,root.width-20);height:Math.min(190,Math.max(76,root.archived.length*35+42));padding:9;closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
         onVisibleChanged:win.dialogOpen=visible
         background:Rectangle { radius:17;color:win.raised;border.color:win.tint(root.brand,0.35) }
@@ -31,13 +55,13 @@ Rectangle {
     }
     ColumnLayout { anchors.fill:parent;anchors.margins:11;spacing:6
         RowLayout { Layout.fillWidth:true;spacing:4
-            Button { implicitWidth:28;implicitHeight:28;padding:4;hoverEnabled:true;Accessible.name:root.selected.name||win.tr("agents");onClicked:win.act("agents")
+            Button { objectName:"chatAgentSelector";implicitWidth:34;implicitHeight:28;padding:4;hoverEnabled:true;Accessible.name:root.selected.name||win.tr("agents");onClicked:agentMenu.open()
                 background:Rectangle { radius:10;color:parent.hovered?win.tint(root.brand,0.15):"transparent" }
                 contentItem:BrandLogo { agent:root.selected }
                 CompactTip { visible:parent.hovered;text:root.selected.name||win.tr("agents") }
             }
             Rectangle { width:5;height:5;radius:3;color:win.statusColor(root.selected) }
-            Text { text:root.modeLabel(root.mode);color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
+            Text { text:(root.selected.name||"AI")+" · "+root.modeLabel(root.mode);color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
             Repeater { model:[{id:"general",icon:"chat"},{id:"study",icon:"study"},{id:"work",icon:"work"}]
                 ActionButton { required property var modelData;width:27;height:27;symbol:modelData.icon;text:win.t("Жаңа чат","Новый чат","New chat")+" · "+root.modeLabel(modelData.id);accent:root.brand;primary:root.mode===modelData.id;enabled:!win.s.busy;onClicked:win.act("chat_new",{mode:modelData.id,agent:root.selected.id}) }
             }

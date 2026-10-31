@@ -58,3 +58,12 @@ def discover():
 
 def launch(identifier):
     return subprocess.Popen(command_for(identifier),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0)).pid
+
+
+# Connection templates are not accounts. No default model or balance is invented.
+CONNECTIONS = (
+    dict(id='openai_api',name='OpenAI / ChatGPT',brand='openai',endpoint='https://api.openai.com/v1',protocol='responses'),
+    dict(id='gemini_api',name='Gemini API',brand='gemini',endpoint='https://generativelanguage.googleapis.com/v1beta/openai',protocol='compatible'),
+    dict(id='grok_api',name='Grok API',brand='grok',endpoint='https://api.x.ai/v1',protocol='compatible'),
+    dict(id='lmstudio_api',name='LM Studio',brand='lmstudio',endpoint='http://127.0.0.1:1234/v1',protocol='compatible'),
+)

@@ -20,7 +20,12 @@ class ToolDispatcher:
             return {"error": "invalid_tool_arguments"}
         force = name == 'read_clipboard' or (name == "open_file" and str(Path(args["path"]).resolve()) not in self.confirmed_paths)
         description = tool.describe(args, self.manager.config.language)
-        if self.manager.config.provider == 'ollama':
+        if getattr(self.manager.config,'active_agent','') not in ('','anthropic','ollama'):
+            identifier=self.manager.config.active_agent
+            profiles=self.manager.config.agent_profiles
+            label=next((p['name'] for p in profiles if p['id']==identifier),{'claude_cli':'Claude Code','catalog_codex':'ChatGPT · Codex'}.get(identifier,identifier))
+            description=description.replace('Anthropic',label)
+        elif self.manager.config.provider == 'ollama':
             description = description.replace('Anthropic', tr('local_destination', self.manager.config.language))
         self.progress(name)
         execution_args = dict(args)

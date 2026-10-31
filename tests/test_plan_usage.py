@@ -99,11 +99,11 @@ def test_catalog_config_and_launcher_do_not_replace_chat(qt_app,tmp_path):
     bridge=IslandController(qt_app,integration=False)
     try:
         before=bridge.config.active_agent
-        bridge.action('select_agent',json.dumps({'id':'catalog_codex'}))
+        bridge.action('catalog_toggle',json.dumps({'id':'gemini'}))
+        bridge.action('select_agent',json.dumps({'id':'catalog_gemini'}))
         assert bridge.config.active_agent==before
         bridge.action('pin');assert bridge.state['pinned']
         bridge.action('collapse');assert not bridge.state['pinned']
-        bridge.action('catalog_toggle',json.dumps({'id':'gemini'}))
         assert any(a['id']=='catalog_gemini' for a in bridge.agent_cards())
         bridge.action('cycle_tab',json.dumps({'direction':1}))
         assert bridge.level==3 and bridge.tab in bridge.config.dock_tabs

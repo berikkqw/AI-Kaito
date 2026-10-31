@@ -80,6 +80,8 @@ def effective_config(config, agent_id, preferences=None):
     avoid disk reads during frame updates.
     """
     result = deepcopy(config)
+    result.active_agent=agent_id
+    if agent_id in ('ollama','anthropic'):result.provider=agent_id
     rows = preferences if preferences is not None else AgentPreferenceStore().snapshot()
     value = rows.get(agent_id)
     style = normalize_preferences(value) if value is not None else None

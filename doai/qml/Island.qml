@@ -14,7 +14,7 @@ ApplicationWindow {
     readonly property bool voiceSurface:s.voiceOnly&&!s.approval.id
     readonly property bool panelOpen:s.level>1&&!voiceSurface
     readonly property real shellWidth:voiceSurface?96:s.level===0?46:s.level===1?244:Math.min(520,win.width-12)
-    readonly property real shellHeight:voiceSurface?94:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+    readonly property real shellHeight:voiceSurface?94:s.level===0?30:s.level===1?44:Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
     property real panelWidth:Math.min(520,width-12)
     property real panelHeight:310
     property int panelLevel:3
@@ -52,6 +52,7 @@ ApplicationWindow {
     property var chatDrafts:({})
     property string draftChatId:""
     property string focusedAgentId:""
+    property bool agentPickerOpen:false
     property var chatEditor:null
     property bool focusPending:false
     property bool menuOpen:false
@@ -70,7 +71,7 @@ ApplicationWindow {
     function syncDock(){var rows=(s.dockTabs||[]).slice();if(phoneOnline>0&&rows.indexOf("phone")<0)rows.push("phone");var d=JSON.stringify(rows);if(d!==dockSignature){dockSignature=d;dockItems=rows}}
     function t(kk,ru,en){return s.language==="kk"?kk:s.language==="ru"?ru:en}
     function tint(c,a){var v=Qt.lighter(c,1);return Qt.rgba(v.r,v.g,v.b,a)}
-    function brandKey(a){var id=String(a.catalogId||a.id||a||"").replace("catalog_",""),n=String(a.name||id).toLowerCase();if(id==="anthropic"||id==="claude_cli"||n.indexOf("claude")>=0)return "claude";if(id==="grok_web"||n.indexOf("grok")>=0)return "grok";if(id==="codex"||n.indexOf("openai")>=0)return "openai";if(id==="copilot"||id==="github")return "githubcopilot";if(id==="hermes")return "hermesagent";return id}
+    function brandKey(a){var id=String(a.brand||a.catalogId||a.id||a||"").replace("catalog_",""),n=String(a.name||id).toLowerCase();if(id==="anthropic"||id==="claude_cli"||n.indexOf("claude")>=0)return "claude";if(id==="grok_web"||n.indexOf("grok")>=0)return "grok";if(id==="codex"||n.indexOf("openai")>=0)return "openai";if(id==="copilot"||id==="github")return "githubcopilot";if(id==="hermes")return "hermesagent";return id}
     function brandColor(a){var key=brandKey(a),colors={claude:dark?"#E6A085":"#AC5334",openai:dark?"#63D4AA":"#158463",gemini:dark?"#92A9FF":"#526AD0",githubcopilot:dark?"#B5A1FF":"#7655C0",hermesagent:dark?"#F6C87A":"#A36B14",amp:dark?"#F99AA7":"#BC4A60",lmstudio:dark?"#C0A2FF":"#7853B3",mistral:dark?"#FFAC62":"#AD5B15",deepseek:dark?"#93AEFF":"#4C69CD"};return colors[key]||((key==="grok"||key==="ollama"||key==="cursor"||key==="opencode")?ink:(dark?"#A9B9F9":"#586BA9"))}
     function sectionColor(section){var colors={whatsapp:dark?"#54D993":"#178453",telegram:dark?"#67C9F2":"#1680AA",instagram:dark?"#ED91BC":"#B64D80",messengers:dark?"#67C9F2":"#1680AA",music:dark?"#75D798":"#258C53",mail:dark?"#8BABFF":"#4F6DBB",timer:dark?"#F3BD72":"#A97124",study:dark?"#B9A0FA":"#7E58BD",work:dark?"#88B6F6":"#507CBC",phone:dark?"#71D5D1":"#248784",screen_help:dark?"#65D5BC":"#23896F",guidance:dark?"#65D5BC":"#23896F",personal:dark?"#ECB190":"#B26E45",routines:dark?"#C0ACFA":"#7C61BC",dictionary:dark?"#C0ACFA":"#7C61BC"};return colors[section]||brandColor(activeAgentRow)}
     function statusColor(a){var status=a.status||(a.limited?"limited":a.kind==="launcher"?(a.installed?"ready":"offline"):"unknown");return status==="ready"?positive:status==="offline"||status==="limited"?negative:caution}
@@ -86,7 +87,7 @@ ApplicationWindow {
         if(s.level<=1||(s.voiceOnly&&!s.approval.id))return
         pageResident=true
         panelWidth=Math.min(520,win.width-12)
-        panelHeight=Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?Math.min(330,270+s.messageCount*20):300)
+        panelHeight=Math.min(win.height-12,s.level===2?260:s.page?310:s.tab==="home"?214:s.tab==="chat"?(agentPickerOpen?348:Math.min(330,270+s.messageCount*20)):300)
         panelLevel=s.level;panelTab=s.tab
         panelMessenger=s.level===3&&["messengers","whatsapp","telegram","instagram"].indexOf(s.tab)>=0&&!s.page
         panelSource=s.level===2?(s.approval.id?(s.approval.questions&&s.approval.questions.length?"Questions.qml":"Card.qml"):s.page==="voice"||s.page==="voice_download"?"Voice.qml":"Card.qml"):s.page==="dictionary"?"Dictionary.qml":s.page==="action_history"?"ActionHistory.qml":s.page==="study"?"Study.qml":s.page==="work"?"WorkSessions.qml":s.page==="phone"?"PhonePairing.qml":s.page==="guidance"?"Guidance.qml":s.page==="personal"?"Personal.qml":s.page==="routines"?"Routines.qml":s.page==="agent_style"?"AgentStyle.qml":s.page==="screen_help"?"ScreenHelp.qml":s.page==="plan"?"PlanUsage.qml":s.page==="catalog"?"Catalog.qml":s.page==="appearance"?"Appearance.qml":s.page==="addons"?"Addons.qml":s.page==="onboarding"?"Onboarding.qml":s.page==="settings"?"Settings.qml":s.page==="hooks"?"Hooks.qml":s.page==="permissions"?"Permissions.qml":s.page==="volume"?"Volume.qml":s.page==="notetaker"||s.page==="voice_review"?"Notetaker.qml":"Panel.qml"

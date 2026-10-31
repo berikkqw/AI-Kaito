@@ -7,7 +7,7 @@ Item {
     property string brandName:""
     property bool nativeColor:true
     readonly property string brand: {
-        var id=brandName||agent.catalogId||agent.id||"", name=(agent.name||"").toLowerCase();
+        var id=brandName||agent.brand||agent.catalogId||agent.id||"", name=(agent.name||"").toLowerCase();
         if(id==="claude")return "claude";
         if(id==="openai")return "openai";
         if(id==="github"||id==="githubcopilot")return "githubcopilot";

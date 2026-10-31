@@ -1,3 +1,11 @@
+## Agent hub — 0.35.0
+
+Run `dist/companion-035/DoAI/DoAI.exe`. Open the agent name in the chat header to switch without losing the conversation. Selection also applies to voice and learning; an idle microphone check no longer resets it to Ollama.
+
+Claude API, Claude Code, Ollama and the installed Codex login can serve chat. Connection templates support OpenAI Responses, Gemini, Grok and LM Studio; supply your own credentials where required and fetch model IDs from the selected server. Saved keys stay in Windows keyring. A connection test sends only a short synthetic prompt. Unknown quota balances are not invented. External catalog launchers are not chat adapters.
+
+Automatic fallback tries another configured provider after availability or quota errors, before any application action has executed. It never replays a dispatched action. Local study documents stay local on failure; cloud study needs explicit approval. Application tools still use the shared permission dispatcher. CLI adapters request host actions as data, with their native tools disabled. Exact cloud quota counters depend on provider support.
+
 ## Do AI 0.34 — оқу және күнделікті жұмыс
 
 Негізгі нұсқа: `dist/companion-034/DoAI/DoAI.exe` (бүкіл папкасы қажет).

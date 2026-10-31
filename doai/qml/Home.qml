@@ -4,7 +4,7 @@ import QtQuick.Layouts
 RowLayout {
     id:root;spacing:9
     readonly property var selected:win.activeAgentRow
-    readonly property var shortcuts:win.agentItems.filter(function(a){return a.id==="claude_cli"||a.id==="ollama"||a.id==="grok_web"||a.catalogId}).concat(win.agentItems.filter(function(a){return a.id!=="claude_cli"&&a.id!=="ollama"&&a.id!=="grok_web"&&!a.catalogId})).slice(0,6)
+    readonly property var shortcuts:win.agentItems.filter(function(a){return a.kind!=="launcher"&&a.kind!=="setup"}).concat(win.agentItems.filter(function(a){return a.kind==="setup"})).slice(0,6)
     Rectangle {
         Layout.fillWidth:true;Layout.preferredWidth:310;Layout.fillHeight:true;radius:23;color:win.raised;border.color:win.tint(win.accent,0.22)
         Rectangle { anchors.fill:parent;radius:parent.radius;opacity:win.lightStrength*(win.dark?.2:.14);gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:win.illuminationColor } GradientStop { position:1;color:"transparent" } } }
