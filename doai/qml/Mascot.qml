@@ -19,56 +19,73 @@ Item {
  property string agentBrand:""
  property real breath:0
  property real bounce:0
+ property real power:0
  property bool blink:false
+ property bool mouthOpen:false
+ property bool transformed:false
+ property bool idleGlance:false
  readonly property bool live:animate&&visible
  readonly property bool delighted:mood==="happy"||mood==="laughing"
  readonly property bool offended:mood==="offended"
  readonly property bool speaking:mood==="speaking"
- readonly property var ids:["naruto","kakashi","sasuke","itachi","mikasa","sakura","gojo","levi","yuji","nobara","l","megumi","light"]
- readonly property string resolvedSkin:ids.indexOf(skin)>=0?skin:"gojo"
- readonly property var metrics:({naruto:[.64,.76,"#F6CBB3"],kakashi:[.64,.78,"#EFC8AD"],sasuke:[.64,.77,"#F1CDBD"],itachi:[.62,.76,"#EFC9B8"],mikasa:[.58,.70,"#F2CBB7"],sakura:[.63,.76,"#F2C5B3"],gojo:[.59,.75,"#F5D5B9"],levi:[.60,.75,"#F0CCB5"],yuji:[.61,.75,"#F4CBAE"],nobara:[.61,.76,"#F5D0B5"],l:[.65,.80,"#F6D8BF"],megumi:[.64,.77,"#F4D0B4"],light:[.64,.80,"#F3D0B4"]})
- readonly property var face:metrics[resolvedSkin]
+ readonly property var profiles:({naruto:[1.2,8,2900,1350,"clone"],kakashi:[.35,3,4600,2400,"lightning"],sasuke:[.45,5,4000,2100,"lightning"],itachi:[.25,2,4900,2500,"crow"],mikasa:[.3,3,4200,2350,"wind"],sakura:[.85,6,3200,1650,"bloom"],gojo:[.95,9,3500,1850,"infinity"],levi:[.25,2,4700,2300,"wind"],yuji:[1.1,7,3000,1450,"curse"],nobara:[.9,8,3100,1600,"resonance"],l:[.35,15,5100,2450,"candy"],megumi:[.3,4,4400,2400,"shadow"],light:[.4,4,4300,2200,"paper"],eren:[1.0,8,3100,1500,"titan"]})
+ readonly property string resolvedSkin:profiles[skin]?skin:"gojo"
+ readonly property var profile:profiles[resolvedSkin]
+ readonly property url atlas:"../ui/characters/chibi/"+resolvedSkin+".png"
+ readonly property bool signature:mood==="special"||transformed
+ readonly property int currentFrame:signature?7:delighted?1:offended?2:mood==="thinking"?3:mood==="sleepy"?4:speaking?(mouthOpen?6:0):blink?5:idleGlance?3:0
+ property int displayedFrame:0
+ property int previousFrame:0
+ property real blend:1
  implicitWidth:60;implicitHeight:60
- Timer { interval:3600;repeat:true;running:root.live;onTriggered:{root.blink=true;blinkEnd.restart()} }
+ function chooseFrame(){previousFrame=displayedFrame;displayedFrame=currentFrame;if(live){blend=0;fade.restart()}else blend=1}
+ onCurrentFrameChanged:chooseFrame()
+ Component.onCompleted:chooseFrame()
+ onSpeechLevelChanged:{if(speechLevel>.10)mouthOpen=true;else if(speechLevel<.04)mouthOpen=false}
+ onMoodChanged:{transformed=false;specialStart.stop();specialEnd.stop();if(mood==="offended"&&animate&&visible)specialStart.restart();if(animate&&visible)reaction.restart()}
+ onSkinChanged:{transformed=false;specialStart.stop();specialEnd.stop();blink=false;idleGlance=false}
+ onReactionSerialChanged:{if(live)reaction.restart();if(offended&&live)specialStart.restart()}
+ onLiveChanged:if(!live){reaction.stop();fade.stop();blend=1;bounce=0;blink=false;idleGlance=false;transformed=false;specialStart.stop();specialEnd.stop()}
+ NumberAnimation { id:fade;target:root;property:"blend";to:1;duration:root.speaking?70:140;easing.type:Easing.OutCubic }
+ Timer { id:specialStart;interval:420;onTriggered:{root.transformed=true;specialEnd.restart()} }
+ Timer { id:specialEnd;interval:1500;onTriggered:root.transformed=false }
+ Timer { interval:root.profile[2];repeat:true;running:root.live&&!root.signature&&!root.delighted&&!root.offended;onTriggered:{root.blink=true;blinkEnd.restart()} }
  Timer { id:blinkEnd;interval:130;onTriggered:root.blink=false }
- SequentialAnimation on breath { loops:Animation.Infinite;running:root.live;NumberAnimation{to:1;duration:1900;easing.type:Easing.InOutSine} NumberAnimation{to:0;duration:1900;easing.type:Easing.InOutSine} }
- SequentialAnimation { id:reaction;NumberAnimation{target:root;property:"bounce";to:1;duration:160;easing.type:Easing.OutCubic} NumberAnimation{target:root;property:"bounce";to:-.4;duration:180} NumberAnimation{target:root;property:"bounce";to:0;duration:240;easing.type:Easing.OutBack} }
- onReactionSerialChanged:if(live)reaction.restart()
- onLiveChanged:if(!live){reaction.stop();bounce=0;blink=false}
- Item {
-  id:portrait;anchors.centerIn:parent;width:parent.width*.92;height:parent.height*.92
-  transform:Translate { x:Math.max(-1,Math.min(1,root.gazeX))*portrait.width*.025;y:Math.max(-1,Math.min(1,root.gazeY))*portrait.height*.015 }
-  rotation:root.live?(root.offended?root.bounce*8:root.gazeX*2+root.bounce*3):0
-  scale:root.live?1+root.breath*.013+root.bounce*.025:1
-  Image { id:art;anchors.fill:parent;source:"../ui/characters/"+root.resolvedSkin+".png";fillMode:Image.PreserveAspectFit;smooth:true;mipmap:true;sourceSize:Qt.size(Math.max(128,Math.ceil(width*2)),Math.max(128,Math.ceil(height*2))) }
-  Canvas {
-   id:expression;anchors.fill:parent
-   onWidthChanged:requestPaint();onHeightChanged:requestPaint()
-   Connections { target:root;function onMoodChanged(){expression.requestPaint()} function onBlinkChanged(){expression.requestPaint()} function onSpeechLevelChanged(){expression.requestPaint()} function onSkinChanged(){expression.requestPaint()} }
-   onPaint:{
-    var c=getContext("2d"),w=width,h=height;c.reset();c.scale(w,h)
-    var ey=root.face[0],my=root.face[1],skin=root.face[2];c.lineCap="round";c.lineJoin="round"
-    if(root.delighted||root.blink){
-     var eyes=root.resolvedSkin==="kakashi"?[.35]:[.35,.65]
-     for(var n=0;n<eyes.length;n++){var x=eyes[n];c.fillStyle=skin;c.beginPath();c.ellipse(x-.091,ey-.045,.182,.080);c.fill();c.strokeStyle="#49332F";c.lineWidth=.012;c.beginPath();c.moveTo(x-.069,ey+.008);c.quadraticCurveTo(x,root.delighted?ey-.035:ey+.025,x+.069,ey+.008);c.stroke()}
-    }
-    if(root.delighted){c.fillStyle="rgba(245,141,154,0.32)";for(var x of [.25,.75]){c.beginPath();c.ellipse(x-.065,ey+.045,.13,.045);c.fill()}}
-    if(root.offended){c.strokeStyle="#643E38";c.lineWidth=.015;for(var side of [-1,1]){c.beginPath();c.moveTo(.5+side*.23,ey-.080);c.lineTo(.5+side*.095,ey-.038);c.stroke()}}
-    if(root.resolvedSkin!=="kakashi"&&(root.delighted||root.offended||root.speaking)){
-     c.fillStyle=skin;c.beginPath();c.ellipse(.405,my-.033,.19,.07);c.fill();c.strokeStyle="#713C35";c.lineWidth=.009;c.beginPath();
-     if(root.speaking&&root.speechLevel>.04){var opening=.012+Math.min(1,root.speechLevel)*.045;c.fillStyle="#6F3038";c.ellipse(.465,my-opening/2,.07,opening);c.fill()}
-     else {c.moveTo(.445,my);c.quadraticCurveTo(.5,my+(root.offended?-.025:.038),.555,my);c.stroke()}
-    }
-   }
+ Timer { interval:9000+root.profile[2];repeat:true;running:root.live&&root.mood==="idle";onTriggered:{root.idleGlance=true;glanceEnd.restart()} }
+ Timer { id:glanceEnd;interval:1150;onTriggered:root.idleGlance=false }
+ SequentialAnimation on breath { loops:Animation.Infinite;running:root.live;NumberAnimation{to:1;duration:root.profile[3];easing.type:Easing.InOutSine} NumberAnimation{to:0;duration:root.profile[3];easing.type:Easing.InOutSine} }
+ NumberAnimation on power { from:0;to:1;duration:1800;loops:Animation.Infinite;running:root.live&&root.signature }
+ SequentialAnimation { id:reaction;loops:root.delighted&&root.profile[0]>1?2:1
+  NumberAnimation{target:root;property:"bounce";to:1;duration:170;easing.type:Easing.OutCubic}
+  NumberAnimation{target:root;property:"bounce";to:-.45;duration:170}
+  NumberAnimation{target:root;property:"bounce";to:0;duration:260;easing.type:Easing.OutBack}
+ }
+ component HeadFrame:Item {
+  property int frame:0
+  property url sheet
+  clip:true
+  Image { width:parent.width*4;height:parent.height*2;x:-(parent.frame%4)*parent.width;y:-Math.floor(parent.frame/4)*parent.height;source:parent.sheet;fillMode:Image.Stretch;sourceSize:Qt.size(root.width>140?2048:1024,root.width>140?1024:512);smooth:true;mipmap:true;asynchronous:false;cache:true }
+ }
+ Item { id:portrait;anchors.centerIn:parent;width:parent.width*.90;height:parent.height*.90
+  transform:Translate { x:Math.max(-1,Math.min(1,root.gazeX))*portrait.width*.025;y:Math.max(-1,Math.min(1,root.gazeY))*portrait.height*.015-(root.live?root.breath*root.profile[0]*portrait.height*.012:0) }
+  rotation:root.live?(root.offended?root.bounce*root.profile[1]:(root.mood==="thinking"&&root.resolvedSkin==="l"?14:root.gazeX*root.profile[1]*.25)+root.bounce*root.profile[1]*.6):0
+  scale:root.live?1+root.breath*.009*root.profile[0]+root.bounce*.025*root.profile[0]:1
+  HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.previousFrame;opacity:1-root.blend;visible:opacity>0 }
+  HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.displayedFrame;opacity:root.blend }
+ }
+ Repeater { model:2
+  HeadFrame { required property int index;sheet:root.atlas;frame:1;width:root.width*.38;height:width;y:root.height*.38;x:index===0?-root.width*.02:root.width*.65;opacity:root.delighted&&root.resolvedSkin==="naruto"&&root.live?.35:0;visible:opacity>0;scale:.9+root.breath*.1 }
+ }
+ Canvas { id:powerFx;anchors.fill:parent;visible:root.signature
+  Connections { target:root;function onPowerChanged(){powerFx.requestPaint()} function onSignatureChanged(){powerFx.requestPaint()} function onSkinChanged(){powerFx.requestPaint()} }
+  onPaint:{var c=getContext("2d");c.reset();if(!root.signature)return;var w=width,h=height,p=root.live?root.power:.4;c.lineWidth=Math.max(1,w*.014);c.lineCap="round";c.strokeStyle=root.resolvedSkin==="eren"?"rgba(220,242,225,0.55)":root.resolvedSkin==="gojo"?"rgba(155,145,255,0.65)":"rgba(225,237,255,0.45)";
+   if(root.resolvedSkin==="eren"){for(var i=0;i<3;i++){var x=w*(.18+i*.3);c.beginPath();c.moveTo(x,h*.7);c.bezierCurveTo(x-w*.08,h*(.55-p*.1),x+w*.09,h*(.35-p*.12),x,h*(.22-p*.1));c.stroke()}}
+   else {c.beginPath();c.ellipse(w*.06,h*.1,w*.88,h*.75);c.globalAlpha=.25+.25*Math.sin(p*Math.PI*2);c.stroke()}
   }
  }
- Text { anchors.right:parent.right;anchors.top:parent.top;text:root.delighted?"♥":root.offended?"♯":"";color:root.delighted?"#F698B4":"#ED7B72";font.pixelSize:Math.max(10,parent.width*.18);opacity:root.delighted||root.offended?1:0;Behavior on opacity {NumberAnimation{duration:140}} }
- MouseArea {
-  anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton
-  property real travel:0
-  property real lastX:0
-  property real lastY:0
-  property double lastPet:0
+ Text { anchors.right:parent.right;anchors.top:parent.top;text:root.delighted?"♥":"";color:"#F698B4";font.pixelSize:Math.max(10,parent.width*.16);opacity:root.delighted?1:0;Behavior on opacity {NumberAnimation{duration:root.live?140:0}} }
+ MouseArea { anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton
+  property real travel:0;property real lastX:0;property real lastY:0;property double lastPet:0
   onEntered:{travel=0;lastX=mouseX;lastY=mouseY}
   onPositionChanged:{travel+=Math.abs(mouseX-lastX)+Math.abs(mouseY-lastY);lastX=mouseX;lastY=mouseY;if(travel>width*2&&Date.now()-lastPet>1600){travel=0;lastPet=Date.now();if(typeof win.act==="function")win.act("pet")}}
  }

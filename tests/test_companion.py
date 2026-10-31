@@ -90,3 +90,16 @@ def test_style_prompt_has_no_local_data():
     assert "without a current authorized result" in prompt
     assert "application handles the wake-name cue" in prompt
     assert "WhatsApp" not in prompt
+
+
+def test_character_personalities_are_distinct_and_keep_tool_boundaries():
+    from doai.services.companion import CHARACTER_PERSONALITIES
+    from doai.services.skin_catalog import ANIME_SKINS
+    assert set(CHARACTER_PERSONALITIES)==set(ANIME_SKINS)
+    assert len(set(CHARACTER_PERSONALITIES.values()))==14
+    for skin in ANIME_SKINS:
+        prompt=companion_prompt(skin)
+        assert CHARACTER_PERSONALITIES[skin] in prompt
+        assert "all tool permissions unchanged" in prompt
+        assert "successful tool result" in prompt
+    assert "Character performance style" not in companion_prompt('unknown')

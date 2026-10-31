@@ -613,6 +613,10 @@ class IslandController(QObject):
             self.run_job(lambda:save_config(self.config),lambda _:None)
         elif name=='poke':self.react('offended',1700)
         elif name=='pet':self.react('happy',2400)
+        elif name=='character_emotion':
+            emotion=data.get('emotion','')
+            if emotion in ('happy','offended','thinking','sleepy','special','listening'):
+                self.react(emotion,2600)
         elif name=='companion_briefing':
             from .services.companion import startup_briefing
             answer=startup_briefing(self.messengers.states,self.config.language,self.config.messenger_services)+'\n'+self.daily_brief(self.config.language)

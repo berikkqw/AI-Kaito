@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT)]
 os.environ.setdefault('QSG_RHI_BACKEND','opengl')
 os.environ.setdefault('QSG_RENDER_LOOP','basic')
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, QObject
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
@@ -22,6 +22,7 @@ def main():
     engine=QQmlApplicationEngine();warnings=[]
     engine.warnings.connect(lambda rows:warnings.extend(row.toString() for row in rows))
     rows=[row for row in skin_rows('en') if row['id']!='agent']
+    if os.getenv('DOAI_PREVIEW_AVAILABLE')=='1':rows=[row for row in rows if (ROOT/'doai/ui/characters/chibi'/(row['id']+'.png')).is_file()]
     engine.rootContext().setContextProperty('skinRows',rows)
     source='''import QtQuick
 import QtQuick.Window
@@ -60,17 +61,17 @@ Window {
     def pixels():
         image=window.grabWindow()
         return bytes(image.constBits())
-    out=ROOT/'artifacts/mascot030';out.mkdir(parents=True,exist_ok=True)
+    out=ROOT/'artifacts/chibi031';out.mkdir(parents=True,exist_ok=True)
     checked=[];renderings={}
     try:
         for light in (False,True):
             window.setProperty('light',light)
-            for mood in ('idle','listening','speaking','laughing','offended','thinking','sleepy'):
+            for mood in ('idle','listening','speaking','laughing','offended','thinking','sleepy','special'):
                 window.setProperty('testMood',mood);QTest.qWait(160)
                 rendered=window.grabWindow();assert not rendered.isNull()
                 renderings[(light,mood)]=bytes(rendered.constBits())
                 checked.append(dict(theme='light' if light else 'dark',mood=mood,skins=len(rows)))
-                if mood in ('idle','speaking','laughing','offended'):
+                if mood in ('idle','speaking','laughing','offended','special'):
                     assert rendered.save(str(out/f'{"light" if light else "dark"}-{mood}.png'))
         assert renderings[(False,'idle')]!=renderings[(False,'speaking')],'Speech amplitude did not change mouth rendering'
         assert renderings[(True,'idle')]!=renderings[(True,'offended')],'Poke expression did not change face rendering'
@@ -81,6 +82,22 @@ Window {
         window.setProperty('testGaze',-0.7);QTest.qWait(50)
         assert stopped!=pixels(),'Cursor gaze does not move'
         window.setProperty('testMood','idle');window.setProperty('light',False)
+        if any(row['id']=='eren' for row in rows):
+            def find_visual(item,name):
+                if item.objectName()==name:return item
+                for child in item.childItems():
+                    found=find_visual(child,name)
+                    if found is not None:return found
+                return None
+            eren=find_visual(window.contentItem(),'gallery_eren')
+            assert eren is not None,'Eren preview is missing'
+            window.setProperty('motion',True);window.setProperty('testMood','offended');QTest.qWait(650)
+            assert eren.property('currentFrame')==7,'Eren anger did not transform: '+str({k:eren.property(k) for k in ('mood','live','animate','transformed','currentFrame')})
+            window.setProperty('testMood','happy');QTest.qWait(100)
+            assert eren.property('currentFrame')==1 and not eren.property('transformed'),'Pet did not cancel transformation'
+            window.setProperty('testMood','offended');QTest.qWait(650)
+            window.setProperty('motion',False);QTest.qWait(100)
+            assert not eren.property('transformed'),'Reduced motion did not cancel automatic transformation'
         window.setProperty('hero',True);window.setWidth(920);window.setHeight(380)
         window.setProperty('spectrum',False);window.setProperty('overrideColor','');window.setProperty('glow',0.85);window.setProperty('testGaze',0.15)
         for light in (False,True):
@@ -90,7 +107,7 @@ Window {
                 assert window.grabWindow().save(str(out/f'anime-{"light" if light else "dark"}-{mood}.png'))
         assert not warnings,'\n'.join(warnings)
         (out/'gallery.json').write_text(json.dumps(dict(passed=True,states=checked,sensors=False,gaze=True,speech=True,reduced_motion=True,custom_color=False,glow_strength=False,spectrum=False,warnings=warnings),indent=2),encoding='utf-8')
-        print(f'{len(rows)} portrait skins, 14 mood/theme combinations and reduced-motion transition passed; no sensors',flush=True)
+        print(f'{len(rows)} portrait skins, 16 mood/theme combinations and reduced-motion transition passed; no sensors',flush=True)
     finally:
         window.hide();delete(engine)
 

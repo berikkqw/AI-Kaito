@@ -1,4 +1,4 @@
-#define AppVersion "0.30.0"
+#define AppVersion "0.31.0"
 [Setup]
 AppId={{830BFA69-2F8B-4C74-A351-9143B6D124F1}
 AppName=Do AI Island
@@ -15,7 +15,7 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\DoAI.exe
 [Files]
-Source: "..\dist\companion-030\DoAI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\companion-031\DoAI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{group}\Do AI"; Filename: "{app}\DoAI.exe"
 Name: "{autodesktop}\Do AI"; Filename: "{app}\DoAI.exe"; Tasks: desktopicon

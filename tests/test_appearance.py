@@ -44,3 +44,13 @@ def test_auto_color_reset_and_appearance_navigation(bridge):
         assert b.page=='appearance' and b.level==3 and not b.voice_only
         assert b.state['skinColor']==''
     finally:b.appearance_save_timer.stop()
+
+
+def test_emotion_preview_is_bounded_to_known_visual_states(bridge):
+    for emotion in ('happy','offended','thinking','sleepy','special','listening'):
+        bridge.action('character_emotion',json.dumps(dict(emotion=emotion)))
+        assert bridge.expression==emotion and bridge.reaction_timer.isActive()
+    before=bridge.reaction_serial
+    bridge.action('character_emotion',json.dumps(dict(emotion='run_command')))
+    assert bridge.reaction_serial==before
+    bridge.clear_expression()
