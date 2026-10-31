@@ -32,7 +32,7 @@ class AnthropicProvider:
                 if cancelled.is_set():
                     raise InterruptedError()
                 parameters = dict(
-                    model=self.config.model, max_tokens=2048, system=system_prompt(self.config),
+                    model=self.config.model, max_tokens=2048, system=system_prompt(self.config,voice=getattr(self,'voice_reply',False)),
                     messages=self.history, tools=[t.anthropic_schema() for t in getattr(self,'tools',TOOLS).values() if self.config.share_personal_context or t.name not in PERSONAL_TOOLS],
                 )
                 if hasattr(self, 'tool_names'):

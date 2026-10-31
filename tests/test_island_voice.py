@@ -46,7 +46,8 @@ def test_wake_capture_stops_after_speech_and_silence(monkeypatch):
     stream.read.side_effect=read
     with patch('sounddevice.InputStream',return_value=stream),patch('doai.services.speech_activity.SpeechActivity',return_value=lambda a:float(np.max(a))>.005),patch.object(voice.local_voice,'transcribe',return_value='hello'):
         assert record_and_transcribe('en',Event(),Event(),auto_stop=True)=='hello'
-    assert 9<=count[0]<=12
+    # Shared endpoint is 360 ms, rounded up to the 100 ms input block.
+    assert count[0]==7
 
 
 @pytest.mark.parametrize('language,ack',[('kk','Тыңдап тұрмын.'),('en','I’m listening.'),('ru','Слушаю вас.')])

@@ -230,17 +230,19 @@ class BargeInMonitor(QObject):
         import numpy as np
         import sounddevice as sd
         from .. import local_voice, platform_win
-        from .speech_activity import SpeechActivity
+        from .speech_activity import SpeechActivity, SpeechEndpoint
         from .voice import recognition_hint
 
         gate = EchoGate()
         activity = SpeechActivity()
+        if getattr(activity, 'available', True) is False:
+            raise RuntimeError('voice_barge_unavailable')
+        endpoint = SpeechEndpoint(sample_rate=RATE)
         preroll = deque(maxlen=15)  # 600 ms in RAM, never written to disk.
         chunks = []
         positive = 0
         triggered = False
         started = time.monotonic()
-        last_voice = started
         # Opening the reference is required. Never fall back to unprotected
         # microphone VAD, which would interrupt on the assistant's own voice.
         with platform_win.LoopbackCapture() as reference:
@@ -254,7 +256,13 @@ class BargeInMonitor(QObject):
                         positive = 0
                     render = resampler.feed(reference.read())
                     near, clean = gate.process(audio[:, 0], render)
-                    speaking = near and activity(clean)
+                    # Always advance the VAD, including echo/silence packets;
+                    # otherwise recurrent speech state can survive a pause.
+                    detected = activity(clean)
+                    if getattr(activity, 'available', True) is False:
+                        raise RuntimeError('voice_barge_unavailable')
+                    speaking = near and detected
+                    clean = getattr(activity, 'filtered', clean)
                     now = time.monotonic()
                     if not triggered:
                         preroll.append(clean)
@@ -268,14 +276,12 @@ class BargeInMonitor(QObject):
                             triggered = True
                             gate.frozen = True
                             chunks.extend(preroll)
-                            last_voice = now
                             started = now
+                            endpoint.feed(True, BLOCK * 3)
                             self._interrupt.emit(token)
                         continue
                     chunks.append(clean)
-                    if speaking:
-                        last_voice = now
-                    if now - last_voice > .68 or now - started > 25:
+                    if endpoint.feed(speaking, len(clean)) or now - started > 25:
                         break
         if cancelled.is_set() or not triggered or not chunks:
             return

@@ -32,22 +32,50 @@ def voice_for(language, gender='female'):
 
 
 def speech_chunks(text, limit=300):
-    """Keep the first sentence responsive, without chopping words or Unicode."""
+    """Start with a short phrase, then batch sentences to avoid extra requests.
+
+    Playback can start as soon as the first file arrives. Keep that request
+    small even when an answer begins with a long sentence; subsequent files
+    synthesize while the previous one plays.
+    """
     text = str(text)[:6000].strip()
     if not text:
         return []
-    sentences = re.split(r'(?<=[.!?…])\s+|\n+', text)
-    result = []
+    limit = max(1, int(limit))
+    sentences = [part.strip() for part in re.split(r'(?<=[.!?…])\s+|\n+', text)
+                 if part.strip()]
+
+    def cut_phrase(phrase, size):
+        # Prefer a clause boundary in the latter half of the chunk. A tiny
+        # leading clause alone would create another unnecessary round trip.
+        boundaries = list(re.finditer(r'[,;:，；：]\s+', phrase[:size + 1]))
+        if boundaries and boundaries[-1].start() >= size // 2:
+            return boundaries[-1].start() + 1
+        cut = phrase.rfind(' ', 0, size + 1)
+        return cut if cut > 0 else size
+
+    first = sentences.pop(0)
+    first_limit = min(140, limit)
+    if len(first) > first_limit:
+        cut = cut_phrase(first, first_limit)
+        sentences.insert(0, first[cut:].strip())
+        first = first[:cut].strip()
+    result = [first]
+    pending = ''
     for sentence in sentences:
-        sentence = sentence.strip()
+        if pending and len(pending) + 1 + len(sentence) <= limit:
+            pending += ' ' + sentence
+            continue
+        if pending:
+            result.append(pending)
+            pending = ''
         while len(sentence) > limit:
-            cut = sentence.rfind(' ', 0, limit + 1)
-            if cut <= 0:
-                cut = limit
+            cut = cut_phrase(sentence, limit)
             result.append(sentence[:cut].strip())
             sentence = sentence[cut:].strip()
-        if sentence:
-            result.append(sentence)
+        pending = sentence
+    if pending:
+        result.append(pending)
     return result
 
 

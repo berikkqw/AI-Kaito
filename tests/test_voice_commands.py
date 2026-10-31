@@ -146,7 +146,7 @@ def test_wake_sensor_indicator_updates_even_when_panel_is_hidden(bridge):
     from PySide6.QtTest import QSignalSpy
     b=bridge;b.level=0;b.run_job=Mock();spy=QSignalSpy(b.changed)
     with patch('doai.local_voice.available',return_value=True):b.start_wake();b.start_wake()
-    assert b.state['wakeListening'] and spy.count()==1 and b.run_job.call_count==1
+    assert b.state['wakeListening'] and spy.count()==1 and b.run_job.call_count==2
     b.wake_cancel.set()
 
 

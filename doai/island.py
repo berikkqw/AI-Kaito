@@ -140,6 +140,9 @@ class IslandController(QObject):
         self.voice_cancel=Event()
         self.wake_cancel=Event()
         self.wake_active=False
+        self.voice_probe_active=False;self.voice_probe_cache=None
+        self.voice_warm_active=False;self.voice_warm_model='';self.voice_warm_at=0.
+        self.voice_warm_cancel=Event()
         self.wake_paused=False
         self.wake_followup=False
         self.speech_callback=None
@@ -477,8 +480,11 @@ class IslandController(QObject):
                 self.level = 0
                 self.changed.emit()
         else:self.away_since=None
+        # Do not leave a one-second microphone gap between wake-listener jobs.
+        if self.integration:self.resume_wake()
         if int(now) != getattr(self, '_second', -1):
             self._second = int(now)
+            self.maintain_voice_readiness()
             if self.timer_service.tick():self.add_inbox('timer',self.text('tab_timer')+' · '+self.text(self.timer_service.phase))
             if int(now)%30==0:
                 def reminders(rows):
@@ -487,7 +493,6 @@ class IslandController(QObject):
                 self.run_job(database.due_reminders,reminders)
             if self.integration and self.level==3 and (self.page=='plan' or self.tab=='home') and self.config.monitor_codex:self.refresh_plan()
             if self.config.mail_enabled and not self.mail_loading and int(now)%60==0:self.refresh_mail()
-            if self.integration and self.config.voice_enabled and self.config.wake_word_enabled and not self.wake_paused and not self.wake_followup and self.mood!='speaking' and not self.clone_speech.active and not self.natural_speech.active and not self.wake_active and not self.busy and not self.recording:self.start_wake()
             for request in list(self.requests.values()):
                 if now>=request['deadline']:
                     self.resolve_request(request['id'],False)
@@ -1426,9 +1431,54 @@ class IslandController(QObject):
 
     def voice_agent_chosen(self,value):
         token,identifier=value
-        if token is not self.wake_cancel or token.is_set() or not identifier:return
+        if token is not self.wake_cancel or token.is_set() or not identifier or self.busy or self._closing:return
         if identifier!=(self.config.active_agent or self.config.provider):
             self.config.active_agent=identifier;self.rebuild_provider();self.changed.emit()
+
+    def resume_wake(self):
+        if self._closing or self.wake_paused or not self.config.voice_enabled or not self.config.wake_word_enabled:return
+        self.start_wake()
+
+    def prepare_voice_agent(self,cancelled):
+        """Probe providers alongside listening, never in front of microphone capture."""
+        if self.voice_probe_active:return
+        config,key,blocked=copy.deepcopy(self.config),self.key,self.blocked_voice_agents()
+        signature=(config.active_agent,config.provider,config.local_model,key,
+                   json.dumps(config.agent_profiles,sort_keys=True),tuple(sorted(blocked)))
+        cached=self.voice_probe_cache
+        if cached and cached[0]==signature and time.monotonic()-cached[2]<30:
+            self.voice_agent_chosen((cancelled,cached[1]))
+            self.warm_voice_model(cached[1]);return
+        from .services.agent_router import choose_voice_agent
+        self.voice_probe_active=True
+        def ready(identifier):
+            self.voice_probe_active=False
+            self.voice_probe_cache=(signature,identifier,time.monotonic())
+            # Settings can change while a key store or local endpoint responds.
+            if (self.config.active_agent,self.config.provider,self.config.local_model)!=(config.active_agent,config.provider,config.local_model):return
+            self.voice_agent_chosen((cancelled,identifier))
+            self.warm_voice_model(identifier)
+        def failed(_):self.voice_probe_active=False
+        self.run_job(lambda:choose_voice_agent(config,key,blocked),ready,'service_error',failed)
+
+    def maintain_voice_readiness(self):
+        # A wake job can listen indefinitely; refresh residency independently
+        # of recognizer restarts so the first question after a long pause is warm.
+        if self.wake_active and not self.busy and not self.recording:
+            self.warm_voice_model(self.config.active_agent or self.config.provider)
+
+    def warm_voice_model(self,identifier):
+        if not self.integration or self._closing or self.busy or self.recording or identifier!='ollama' or not self.config.voice_enabled or not self.config.wake_word_enabled or self.wake_paused:return
+        model=self.config.local_model
+        if self.voice_warm_active or (self.voice_warm_model==model and time.monotonic()-self.voice_warm_at<480):return
+        config=copy.deepcopy(self.config);cancelled=self.voice_warm_cancel
+        self.voice_warm_active=True
+        def ready(_):
+            self.voice_warm_active=False;self.voice_warm_model=model;self.voice_warm_at=time.monotonic()
+        def failed(_):
+            # Do not continuously hammer an unavailable local model.
+            self.voice_warm_active=False;self.voice_warm_model=model;self.voice_warm_at=time.monotonic()-450
+        self.run_job(lambda:OllamaProvider(config).preload(cancelled),ready,'local_error',failed)
 
     def start_wake(self):
         from . import local_voice
@@ -1438,24 +1488,22 @@ class IslandController(QObject):
         from .services.voice import wait_for_phrase
         self.wake_active=True;self.wake_cancel=Event();cancelled=self.wake_cancel
         name,language=self.config.name,self.recognition_language()
-        config,key,blocked=copy.deepcopy(self.config),self.key,self.blocked_voice_agents()
         def finished(command):
             self.wake_active=False
             if command is not None and not cancelled.is_set():
                 self.wake_detected(command)
             self.changed.emit()
+            if self.integration and command is None and not cancelled.is_set():QTimer.singleShot(0,self.resume_wake)
         def failed(key):
             self.wake_active=False;self.config.wake_word_enabled=False;self.add_inbox('error',self.text(key))
             if self.voice_wake_pending:
                 self.voice_wake_pending=False;self.voice_ack_pending=False;self.wake_followup=False
                 self.speak_voice_answer(tr(key,self.voice_language))
         def listen():
-            from .services.agent_router import choose_voice_agent
-            selected=choose_voice_agent(config,key,blocked)
             if cancelled.is_set():return None
-            self.voiceAgentChosen.emit((cancelled,selected))
             return wait_for_phrase(name,language,cancelled,self.wakeHeard.emit)
         self.run_job(listen,finished,'voice_error',failed)
+        self.prepare_voice_agent(cancelled)
         self.changed.emit()
 
     def wake_heard(self):
@@ -1843,10 +1891,12 @@ class IslandController(QObject):
             for row in self.messages[-2:]:row['local_only']=True
         self.messages=self.messages[-100:]
         provider=self.provider
+        provider.voice_reply=spoken
         routing_active=self.config.active_agent or self.config.provider
         if attachments and routing_active not in ('ollama','anthropic'):
             vision_config=self.effective_config('ollama');vision_config.provider='ollama'
             provider=OllamaProvider(vision_config);provider.tools=self.tools;provider.tool_names=set(self.tools)
+            provider.voice_reply=spoken
             routing_active='ollama'
         blocked=self.blocked_voice_agents() if spoken else set()
         reply_language=self.voice_language if spoken else self.config.language
@@ -1902,6 +1952,7 @@ class IslandController(QObject):
                 if identifier==active or identifier in blocked or cancelled.is_set():continue
                 try:
                     alternative=factory();alternative.history=copy.deepcopy(history)
+                    alternative.voice_reply=spoken
                     if hasattr(alternative,'config'):alternative.config=self.effective_config(identifier);alternative.config.language=reply_language
                     alternative.tools=self.tools;alternative.tool_names=set(self.tools)
                     alternate_dispatcher=ToolDispatcher(PermissionManager(config,self.ask,cancelled),lambda _:None,self.tools)
@@ -1962,6 +2013,7 @@ class IslandController(QObject):
         self.speech_callback=None;self.clone_speech.release();self.natural_speech.release()
         self.cancelled.set()
         self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+        self.voice_warm_cancel.set()
         if hasattr(self,'speech'):self.speech.stop()
         for request in self.requests.values():request['event'].set()
         self.clock.stop()

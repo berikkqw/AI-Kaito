@@ -8,10 +8,10 @@ import urllib.request,urllib.error
 class QuotaReached(Exception):pass
 
 
-def chat_prompt(config):
+def chat_prompt(config,voice=False):
     """Text adapters share the same explicit-memory and personality boundary."""
     from ..ai.prompts import system_prompt
-    return system_prompt(config) + ('\nThis adapter has no computer tools. '
+    return system_prompt(config,voice=voice) + ('\nThis adapter has no computer tools. '
         'Never claim to have performed an action or saved memory. '
         'The app handles explicit memory commands locally. Preserve proper names such as YouTube.')
 
@@ -45,7 +45,7 @@ class ClaudeCLI:
         if attachments:raise ValueError('agent_text_only')
         from ..config import data_dir
         workspace=data_dir()/'agent-chat';workspace.mkdir(exist_ok=True)
-        prompt=chat_prompt(self.config)+'\nConversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
+        prompt=chat_prompt(self.config,voice=getattr(self,'voice_reply',False))+'\nConversation:\n'+json.dumps(self.history[-12:]+[{'role':'user','content':message}],ensure_ascii=False)
         # Safe mode preserves subscription authentication; bare mode does not.
         args=[executable('claude'),'-p','--output-format','json','--tools','','--disallowedTools','*','--safe-mode','--settings','{"disableAllHooks":true}','--strict-mcp-config','--mcp-config','{}','--no-session-persistence']
         process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=workspace,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -79,7 +79,7 @@ class CompatibleChat:
         import keyring
         key=keyring.get_password('DoAI.Agents',self.profile['id']) or ''
         rows=self.history[-12:]+[{'role':'user','content':message}]
-        messages=[{'role':'system','content':chat_prompt(self.config)}]+rows
+        messages=[{'role':'system','content':chat_prompt(self.config,voice=getattr(self,'voice_reply',False))}]+rows
         req=urllib.request.Request(endpoint(self.profile['endpoint'])+'/chat/completions',data=json.dumps({'model':self.profile['model'],'messages':messages,'max_tokens':2048}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})})
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None

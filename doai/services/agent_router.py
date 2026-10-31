@@ -12,10 +12,10 @@ class Unavailable(Exception):pass
 
 def choose_voice_agent(config,key,blocked=()):
     """Read-only readiness check. Unknown remote balances are never invented."""
-    rows=list(candidates(config,key,[]))
     active=config.active_agent or config.provider
-    rows.sort(key=lambda row:row[0]!=active)
-    for identifier,_,_ in rows:
+    # Do not enumerate keyring entries or locate other CLIs before checking an
+    # already selected agent. Each candidate is resolved only when reached.
+    for identifier,_,_ in candidates(config,key,[],preferred=active,blocked=blocked):
         if identifier in blocked:continue
         if identifier=='ollama':
             try:
@@ -36,24 +36,32 @@ def checked(provider,call):
     if isinstance(error,str) and error and error!='cancelled':raise Unavailable(error)
     return result
 
-def candidates(config,key,attachments):
-    local=copy.deepcopy(config);local.provider='ollama'
-    yield 'ollama',lambda:OllamaProvider(local),local
+def candidates(config,key,attachments,*,preferred='',blocked=()):
+    rows=[('ollama',None)]
     # Local vision stays local. Cloud adapters are only considered for text.
-    if attachments:return
-    if key:
-        from ..ai.anthropic_provider import AnthropicProvider
-        cloud=copy.deepcopy(config);cloud.provider='anthropic'
-        yield 'anthropic',lambda:AnthropicProvider(key,cloud),cloud
-    try:executable('claude')
-    except ValueError:pass
-    else:yield 'claude_cli',lambda:ClaudeCLI(copy.deepcopy(config)),config
-    import keyring
-    for p in config.agent_profiles:
-        if p.get('kind')!='compatible':continue
-        from urllib.parse import urlparse
-        if urlparse(p.get('endpoint','')).hostname not in ('localhost','127.0.0.1','::1'):
-            try:present=bool(keyring.get_password('DoAI.Agents',p['id']))
-            except Exception:present=False
-            if not present:continue
-        yield p['id'],lambda p=dict(p):CompatibleChat(p),config
+    if not attachments:
+        rows += [('anthropic',None),('claude_cli',None)]
+        rows += [(p['id'],p) for p in config.agent_profiles if p.get('kind')=='compatible']
+    if preferred:rows.sort(key=lambda row:row[0]!=preferred)
+    for identifier,p in rows:
+        if identifier in blocked:continue
+        if p is not None:
+            from urllib.parse import urlparse
+            if urlparse(p.get('endpoint','')).hostname not in ('localhost','127.0.0.1','::1'):
+                import keyring
+                try:present=bool(keyring.get_password('DoAI.Agents',identifier))
+                except Exception:present=False
+                if not present:continue
+            yield identifier,lambda p=dict(p):CompatibleChat(p),config
+        elif identifier=='ollama':
+            local=copy.deepcopy(config);local.provider='ollama'
+            yield identifier,lambda:OllamaProvider(local),local
+        elif identifier=='anthropic':
+            if not key:continue
+            from ..ai.anthropic_provider import AnthropicProvider
+            cloud=copy.deepcopy(config);cloud.provider='anthropic'
+            yield identifier,lambda:AnthropicProvider(key,cloud),cloud
+        elif identifier=='claude_cli':
+            try:executable('claude')
+            except ValueError:continue
+            yield identifier,lambda:ClaudeCLI(copy.deepcopy(config)),config

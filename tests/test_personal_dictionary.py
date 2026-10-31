@@ -106,7 +106,7 @@ def test_wake_decoder_does_not_apply_aliases_before_confirming_raw_name():
     heard=Mock()
     with patch.object(local_voice,'_transcribe',return_value=VoiceText('Берек, hello','en')) as raw:
         result=local_voice.decode_wake_audio([0],'auto',Event(),'Берік',on_detect=heard)
-    assert result=='Берек, hello' and raw.call_count==2
+    assert result=='Берек, hello' and raw.call_count==1
     heard.assert_not_called()
 
 

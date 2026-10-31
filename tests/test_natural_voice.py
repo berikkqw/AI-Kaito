@@ -30,6 +30,25 @@ def test_native_language_voices_and_sentence_integrity():
     assert speech_chunks('   ') == []
 
 
+def test_long_first_sentence_uses_a_short_clause_and_keeps_every_word():
+    first_clause = 'Қазір тапсырманы орындауға кірісемін және қажет мәліметтерді тексеремін,'
+    text = first_clause + ' ' + ' '.join(['қазақша'] * 65) + '. Дайын болғанда айтамын.'
+    chunks = speech_chunks(text)
+    assert chunks[0] == first_clause
+    assert len(chunks[0]) <= 140
+    assert all(len(chunk) <= 300 for chunk in chunks)
+    assert ' '.join(chunks) == text
+
+
+def test_short_sentences_after_first_are_batched_without_repeating_text():
+    text = 'Opening now. The first step is ready. The second step is ready. All done.'
+    assert speech_chunks(text) == [
+        'Opening now.', 'The first step is ready. The second step is ready. All done.'
+    ]
+    assert all(len(chunk) <= 40 for chunk in speech_chunks(text, limit=40))
+    assert ' '.join(speech_chunks(text, limit=40)) == text
+
+
 def test_meter_handles_silence_loud_audio_and_invalid_floats():
     assert pcm_level(array('h', [0] * 100), 'Int16') == 0
     assert pcm_level(bytes([128] * 100), 'UInt8') == 0
@@ -72,6 +91,40 @@ def test_only_fixed_ack_is_cached_private_text_is_deleted(qt_app, tmp_path, monk
         assert not jobdir.exists()
     assert requests == ['Тыңдап тұрмын.', 'Alice sent a private message.']
     assert len(list((tmp_path / 'natural-voice-phrases').glob('*.mp3'))) == 1
+
+
+def test_first_chunk_is_available_while_next_download_is_pending(qt_app, tmp_path, monkeypatch):
+    requests = []
+    second_started = threading.Event()
+    second_cancelled = threading.Event()
+
+    async def save(text, voice, path):
+        requests.append(text)
+        if len(requests) == 1:
+            path.write_bytes(b'audio' * 100)
+            return
+        second_started.set()
+        try:
+            await asyncio.sleep(10)
+        finally:
+            second_cancelled.set()
+
+    fake_backend(monkeypatch, save)
+    speech = NaturalSpeech(tmp_path)
+    first = 'Opening now.'
+    rest = 'The first step is ready. The second step is ready. All done.'
+    speech.speak(first + ' ' + rest, 'en')
+    wait_until(lambda: second_started.is_set() and len(speech.queue) == 1)
+    assert speech.generating
+    assert requests == [first, rest]
+    assert Path(speech.queue[0]).name == '000.mp3'
+    jobdir = speech.jobdir
+    speech.stop()
+    wait_until(second_cancelled.is_set)
+    wait_until(lambda: not speech._threads)
+    assert not jobdir.exists()
+    assert not speech.queue and not speech.active
+    assert not (tmp_path / 'natural-voice-phrases').exists()
 
 
 def test_cancellation_interrupts_download_without_error_or_stale_playback(qt_app, tmp_path, monkeypatch):

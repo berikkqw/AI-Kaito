@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
+import pytest
 
 from doai.services.barge_in import BLOCK, RATE, BargeInMonitor, EchoGate, ReferenceResampler
 
@@ -145,7 +146,8 @@ def test_missing_loopback_fails_without_opening_a_microphone(qt_app, monkeypatch
     assert not monitor.active
 
 
-def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch):
+@pytest.mark.parametrize('filtered_gain', [1.0, 0.7])
+def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch, filtered_gain):
     from doai import local_voice, platform_win
     from doai.services import speech_activity
     import sounddevice
@@ -170,7 +172,12 @@ def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch
     microphone = Mock(return_value=Microphone())
     monkeypatch.setattr(sounddevice, 'InputStream', microphone)
     monkeypatch.setattr(platform_win, 'LoopbackCapture', Reference)
-    monkeypatch.setattr(speech_activity, 'SpeechActivity', lambda: lambda audio: True)
+    activity_calls = []
+    def activity(audio):
+        activity_calls.append(audio.copy())
+        activity.filtered = audio * filtered_gain
+        return True
+    monkeypatch.setattr(speech_activity, 'SpeechActivity', lambda: activity)
     monkeypatch.setattr('doai.services.barge_in.time.monotonic', lambda: position[0] / RATE)
     transcribe = Mock(return_value='YouTube аш')
     monkeypatch.setattr(local_voice, 'transcribe', transcribe)
@@ -185,5 +192,27 @@ def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch
     captured = transcribe.call_args.args[0]
     # The whole first packet precedes trigger confirmation, but is retained.
     onset = np.flatnonzero(abs(captured) > .0001)[0]
-    assert np.allclose(captured[onset:onset + len(utterance)], utterance)
+    assert np.allclose(captured[onset:onset + len(utterance)], utterance * filtered_gain)
+    # Every packet advances VAD, even when the echo gate says it is not near
+    # speech. Endpointing counts nine 40 ms silent packets, independent of CPU.
+    assert len(activity_calls) == position[0] // BLOCK == 12 + 12 + 9
     assert not monitor.active and not monitor.capturing
+
+
+def test_missing_speech_backend_fails_before_microphone_access(qt_app, monkeypatch):
+    from doai import platform_win
+    from doai.services import speech_activity
+    import sounddevice
+
+    monitor = BargeInMonitor()
+    monitor.active = True
+    failed = Mock()
+    monitor.failed.connect(failed)
+    monkeypatch.setattr(speech_activity, 'SpeechActivity', lambda: SimpleNamespace(available=False))
+    microphone, reference = Mock(), Mock()
+    monkeypatch.setattr(sounddevice, 'InputStream', microphone)
+    monkeypatch.setattr(platform_win, 'LoopbackCapture', reference)
+    monitor._run(monitor.generation, 'auto', Event())
+    microphone.assert_not_called()
+    reference.assert_not_called()
+    failed.assert_called_once_with(monitor.generation, 'voice_barge_unavailable')

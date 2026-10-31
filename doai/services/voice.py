@@ -76,8 +76,13 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
     import numpy as np
     import sounddevice as sd
     from contextlib import nullcontext
-    from .speech_activity import SpeechActivity
+    from collections import deque
+    from .speech_activity import SpeechActivity,SpeechEndpoint
     activity=SpeechActivity() if auto_stop else None
+    if getattr(activity,'available',True) is False:raise RuntimeError('voice_error')
+    endpoint=SpeechEndpoint() if auto_stop else None
+    preroll=deque(maxlen=3)
+    capturing=not auto_stop
     chunks=[];path=None;writer=None
     if meeting:
         directory=data_dir()/'recording-temp';directory.mkdir(exist_ok=True)
@@ -85,14 +90,28 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         writer=wave.open(str(path),'wb');writer.setnchannels(1);writer.setsampwidth(2);writer.setframerate(16000)
     try:
         loop=platform_win.LoopbackCapture() if system else nullcontext(None)
-        started=time.monotonic();last_voice=started;heard_voice=False
+        started=time.monotonic()
         with loop as speaker,sd.InputStream(samplerate=16000,channels=1,dtype='float32',blocksize=1600) as microphone:
             while not stop.is_set() and not cancelled.is_set() and time.monotonic()-started<(1800 if meeting else 30 if auto_stop else 120):
                 block,_=microphone.read(1600);audio=block[:,0].copy()
                 if auto_stop:
-                    now=time.monotonic()
-                    if activity(audio):heard_voice=True;last_voice=now
-                    elif (heard_voice and now-last_voice>.6) or (not heard_voice and now-started>8):break
+                    voiced=activity(audio)
+                    if getattr(activity,'available',True) is False:raise RuntimeError('voice_error')
+                    audio=getattr(activity,'filtered',audio)
+                    ended=endpoint.feed(voiced,len(audio))
+                    if capturing and not endpoint.heard_voice and endpoint.silence_ms>=200 and not writer:
+                        chunks.clear();capturing=False
+                    if not capturing:
+                        preroll.append(audio)
+                        if voiced:
+                            capturing=True
+                            # Keep the word onset, but exclude the potentially
+                            # long wait between the wake acknowledgment and speech.
+                            for previous in list(preroll)[:-1]:
+                                if writer:writer.writeframes((np.clip(previous,-1,1)*32767).astype('<i2').tobytes())
+                                else:chunks.append(previous)
+                    if ended or (not endpoint.heard_voice and time.monotonic()-started>8):break
+                    if not capturing:continue
                 if speaker:
                     system_audio=speaker.read()
                     if len(system_audio):
@@ -102,7 +121,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 else:chunks.append(audio)
         if writer:writer.close();writer=None
         if cancelled.is_set():return ''
-        if auto_stop and not heard_voice:return ''
+        if auto_stop and not endpoint.heard_voice:return ''
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
         text=local_voice.transcribe(audio,language,cancelled,hint=recognition_hint() if auto_stop else None,speech_segment=auto_stop)
         from . import kazakh_asr

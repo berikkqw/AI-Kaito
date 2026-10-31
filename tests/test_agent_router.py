@@ -1,6 +1,73 @@
 from unittest.mock import Mock,patch
 from test_voice_commands import bridge
 
+
+def model_response(models):
+    import json
+    response=Mock()
+    response.__enter__=Mock(return_value=response)
+    response.__exit__=Mock(return_value=False)
+    response.read.return_value=json.dumps({'models':[{'name':model} for model in models]}).encode()
+    return response
+
+
+def test_selected_cloud_is_ready_without_scanning_other_agents():
+    from doai.config import Config
+    from doai.services.agent_router import choose_voice_agent
+    config=Config(active_agent='anthropic',agent_profiles=[
+        {'id':'other','kind':'compatible','endpoint':'https://example.com/v1'}])
+    with patch('doai.services.agent_router.executable') as cli,patch('keyring.get_password') as credentials,patch('urllib.request.build_opener') as local:
+        assert choose_voice_agent(config,'configured-key')=='anthropic'
+    cli.assert_not_called()
+    credentials.assert_not_called()
+    local.assert_not_called()
+
+
+def test_selected_profile_checks_only_its_credential():
+    from doai.config import Config
+    from doai.services.agent_router import choose_voice_agent
+    config=Config(active_agent='selected',agent_profiles=[
+        {'id':'other','kind':'compatible','endpoint':'https://example.com/v1'},
+        {'id':'selected','kind':'compatible','endpoint':'https://example.org/v1'}])
+    with patch('doai.services.agent_router.executable') as cli,patch('keyring.get_password',return_value='configured-key') as credentials,patch('urllib.request.build_opener') as local:
+        assert choose_voice_agent(config,'')=='selected'
+    credentials.assert_called_once_with('DoAI.Agents','selected')
+    cli.assert_not_called()
+    local.assert_not_called()
+
+
+def test_blocked_selected_profile_is_skipped_before_reading_credential():
+    from doai.config import Config
+    from doai.services.agent_router import choose_voice_agent
+    config=Config(active_agent='selected',agent_profiles=[
+        {'id':'selected','kind':'compatible','endpoint':'https://example.org/v1'}])
+    with patch('doai.services.agent_router.executable') as cli,patch('keyring.get_password') as credentials,patch('urllib.request.build_opener') as local:
+        local.return_value.open.return_value=model_response([config.local_model+':latest'])
+        assert choose_voice_agent(config,'',{'selected'})=='ollama'
+    credentials.assert_not_called()
+    cli.assert_not_called()
+
+
+def test_missing_selected_local_model_falls_back_to_configured_cloud():
+    from doai.config import Config
+    from doai.services.agent_router import choose_voice_agent
+    config=Config(active_agent='ollama')
+    with patch('doai.services.agent_router.executable') as cli,patch('urllib.request.build_opener') as local:
+        local.return_value.open.return_value=model_response([])
+        assert choose_voice_agent(config,'configured-key')=='anthropic'
+    cli.assert_not_called()
+
+
+def test_prioritizing_cloud_does_not_cross_local_attachment_boundary():
+    from doai.config import Config
+    from doai.services.agent_router import candidates
+    config=Config(active_agent='anthropic')
+    with patch('doai.services.agent_router.executable') as cli,patch('keyring.get_password') as credentials:
+        rows=list(candidates(config,'configured-key',[{'type':'image'}],preferred='anthropic'))
+    assert [row[0] for row in rows]==['ollama']
+    cli.assert_not_called()
+    credentials.assert_not_called()
+
 def test_unavailable_agent_hands_off_and_keeps_tool_approvals(bridge):
     b=bridge;jobs=[];b.run_job=lambda *args:jobs.append(args);b.config.auto_fallback=True;b.config.active_agent='claude_cli'
     b.provider=Mock(last_error_type='',supports_stream=False);b.provider.reply.side_effect=ValueError('agent_login_required')

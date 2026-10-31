@@ -4,7 +4,7 @@ import json,sys,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT/'.builddeps')]
-target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/companion-026/DoAI/licenses'
+target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/companion-027/DoAI/licenses'
 target.mkdir(parents=True,exist_ok=True)
 rows=[]
 for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):

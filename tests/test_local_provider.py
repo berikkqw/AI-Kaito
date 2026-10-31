@@ -3,9 +3,11 @@ import json
 from threading import Event
 from unittest.mock import Mock
 from types import SimpleNamespace
+import pytest
 
 from doai.config import Config, load_config, save_config
 from doai.ai.ollama_provider import OllamaProvider
+from doai.ai.local_runtime import LocalError
 from doai.ui.settings import SettingsForm
 from test_ui import configure, wait_until
 
@@ -19,6 +21,59 @@ def local(responses, **values):
             return {'capabilities': ['completion', 'tools', 'thinking']}
         return next(replies)
     return OllamaProvider(Config(language='en', **values), transport=transport, starter=lambda _: None), calls
+
+
+def test_preload_only_loads_local_text_model_without_history_or_tools():
+    provider, calls = local([{'done': True, 'response': ''}])
+    provider.history = [{'role': 'user', 'content': 'Private conversation'}]
+    before = copy.deepcopy(provider.history)
+    assert provider.preload(Event()) is True
+    assert [route for route, _ in calls] == ['show', 'generate']
+    assert calls[1][1] == {
+        'model': provider.config.local_model,
+        'prompt': '', 'stream': False, 'keep_alive': '10m',
+        'options': {'num_ctx': 4096},
+    }
+    assert provider.history == before
+
+
+@pytest.mark.parametrize('details', [
+    {'remote_host': 'https://example.com'}, {'remote_model': 'remote-model'}])
+def test_preload_never_loads_cloud_backed_model(details):
+    provider, calls = local([], local_model='model:cloud')
+    with pytest.raises(LocalError, match='local_cloud_blocked'):
+        provider.preload(Event())
+    assert not calls
+    provider, _ = local([])
+    provider.transport = Mock(return_value={**details, 'capabilities': ['completion']})
+    with pytest.raises(LocalError, match='local_cloud_blocked'):
+        provider.preload(Event())
+    provider.transport.assert_called_once()
+    assert provider.transport.call_args.args[0] == 'show'
+
+
+def test_preload_stops_before_or_during_readiness_check():
+    provider, calls = local([])
+    cancelled = Event()
+    cancelled.set()
+    with pytest.raises(InterruptedError):
+        provider.preload(cancelled)
+    assert not calls
+    cancelled.clear()
+    def transport(route, payload, event):
+        calls.append(route)
+        event.set()
+        return {'capabilities': ['completion']}
+    provider.transport = transport
+    with pytest.raises(InterruptedError):
+        provider.preload(cancelled)
+    assert calls == ['show']
+
+
+def test_preload_does_not_mark_failed_loading_as_ready():
+    provider, _ = local([{'error': 'load failed'}])
+    with pytest.raises(LocalError, match='local_error'):
+        provider.preload(Event())
 
 
 def test_local_default_without_any_key_and_history(window):
