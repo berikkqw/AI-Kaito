@@ -1,0 +1,21 @@
+{
+  "modulus": "8608a57eeec6a9e5170b950b79d2686f4847f5a3e5c11cd08e97c93063e06063e2efdca3c6cf728d407e2a60f78c4a12ed0667311f51046a70c0ee5aae651ac2e32fa13fae4027afc9e8f722156e20c31d7af91e4127a8ca723d20ac6846a93c554f92fcc69cfec40d5aa03c7e602a7ef9108012c2f9dacbe7a4f30788bccfbb07b0a60dc02035f3bd0ea7ff0781ef1e310203166a43a9d5b99de79547ae4f816cd1a34dcb83c93f397d5a0f4c99b5d631b94f2be951d72ab883109902745051da603b6c0a5a10db7627c3f6790f53000a91227d45c369a8cf43b9f195e470fc6e4eee620faf7f01be816b855158493a1992b0cd3cc4c3bd5868982eb9a61dcd",
+  "envelopes": [
+    {
+      "payload": {
+        "version": "0.8.0",
+        "url": "https://example.com/release.zip",
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "signature": "T8rpGW3TT6OSwHCc6QC7bRDaxJLogNJP8mF7K1VZ7QllXAEPqo2qqWGro+pwLQI4EngFs+amcEmHpFPxLkjZ2HD7srEzgm4bcqaNjE2JfYn3S+BZUUZjMZQjiFxI02lctIYVpTjNzxnQ11kT/9KCghXnJP9mx8AR3Qzav3/fzDaztKjIIqN3vu/mazWWdbwGEWLa84srd85/PHhnrmzrkazDNqFAtcA8wB951fql1zb4L7m+zAroIcTldu0M8dgVI6uNW1nlAccbeuHdMIpuJYeWaVZBalEtmFICue9fk5QcdqpXomapNYViCBFJWcMoNY0ZA7glkpgLnAn8N1ra6g=="
+    },
+    {
+      "payload": {
+        "version": "0.8.0",
+        "url": "http://example.com/release.zip",
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "signature": "Nfw3GUvSWQ3qDUFdX009ddoMD3dx85ajIJJHj7B2ZCIbwc+WN+24Ic2dsS5SdH8/Tw+tJWsHPWsfBuaoHEqV649IRtabzOC0yZ0mmBAvI6bIlq048UG7x253nJIWqW9qknw5ty446cl5y75XXlk+6QATNgYX+e6sMr00skt6uTv63ycXP4PffdDBaflLIv3d2uNcqOnPa4KFGx6RDtDnj0QMT2qn0sI0fmCD/6RcoP617bpgztmfZa+M8CR9fL2R1REPkoaMKSFaPWJuInXgTDIyLXCabtsRIm0vKs+JU3RCnoCk/3uZN3slP407TgvuYpyis6hDAqQYODGdcenHMg=="
+    }
+  ]
+}

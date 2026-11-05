@@ -1,0 +1,1 @@
+Lobe Icons static SVG 1.95.1. https://github.com/lobehub/lobe-icons. Monochrome variants, currentColor replaced for light/dark themes. Brand marks belong to their respective owners.

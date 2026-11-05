@@ -1,0 +1,2 @@
+# Preserve pinned upstream bytes and their original whitespace on Windows.
+voice_engine/vendor/** text eol=lf whitespace=-blank-at-eol

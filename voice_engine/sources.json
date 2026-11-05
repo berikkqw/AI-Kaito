@@ -1,0 +1,164 @@
+[
+  {
+    "file": "voice_engine\\vendor\\openvoice\\models.py",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/openvoice/models.py",
+    "sha256": "54f9e8284a0e9a89c75cb3163d2694cf34d90a5d05cfbcbf12ccd4f0b1ba2dc8",
+    "bytes": 16801
+  },
+  {
+    "file": "voice_engine\\vendor\\openvoice\\modules.py",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/openvoice/modules.py",
+    "sha256": "b2376049141934eb63bb4d905920c486a286bec65f0735b78ba52b2fb54564d0",
+    "bytes": 19010
+  },
+  {
+    "file": "voice_engine\\vendor\\openvoice\\commons.py",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/openvoice/commons.py",
+    "sha256": "046943d265635c3d9c99195562e703564a26300981a7db5b87d4cd3fd180ae0d",
+    "bytes": 4956
+  },
+  {
+    "file": "voice_engine\\vendor\\openvoice\\attentions.py",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/openvoice/attentions.py",
+    "sha256": "6a392057838e6051afc8beed43c2d1279d75de8c8b600552e7232ad930b356c3",
+    "bytes": 16360
+  },
+  {
+    "file": "voice_engine\\vendor\\openvoice\\transforms.py",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/openvoice/transforms.py",
+    "sha256": "e6798989a0d75cbec45e7e24e3697e1c4886b3664c6a80a452645ef1d2a93f9c",
+    "bytes": 7253
+  },
+  {
+    "file": "voice_engine\\vendor\\openvoice\\LICENSE",
+    "url": "https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/LICENSE",
+    "sha256": "bb3541f421e6273d3a3e3dd5bdba2bd3b79a3c2eadca65cde9c62c2467903ac0",
+    "bytes": 1057
+  },
+  {
+    "file": "voice-runtime\\models\\openvoice\\converter\\checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/converter/checkpoint.pth",
+    "sha256": "9652c27e92b6b2a91632590ac9962ef7ae2b712e5c5b7f4c34ec55ee2b37ab9e",
+    "bytes": 131320490
+  },
+  {
+    "file": "voice-runtime\\models\\openvoice\\converter\\config.json",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/converter/config.json",
+    "sha256": "9dfff60350b8c63f2c664efd92a61b2516efb22671466960f0e5dfebd881fa47",
+    "bytes": 838
+  },
+  {
+    "file": "voice-runtime\\models\\openvoice\\README.md",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/README.md",
+    "sha256": "9f7d4211260d6105d0106705ae250c947bf3fb28e8e40a196de36a0e70d49394",
+    "bytes": 5371
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\README.md",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/README.md",
+    "sha256": "1446e580d58191ab610dcf56c948a198c7646f7bc034691a9b968c133dd23d62",
+    "bytes": 3975
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/config.json",
+    "sha256": "d0378ee0c78342b0e6ccaa43a2c7d93949ca93cd6e74ea5ede0937533c8d9b2a",
+    "bytes": 1641
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\model.safetensors",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/model.safetensors",
+    "sha256": "8fb53826f6c098615b00dc6966790987a3dd02e691ba8c109febee00d6ef2449",
+    "bytes": 145231352
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\special_tokens_map.json",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/special_tokens_map.json",
+    "sha256": "ae51f82546e75763a54b7d41f79b1f4b82364a3a7c517eaff79d78dff23c7721",
+    "bytes": 48
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\tokenizer_config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/tokenizer_config.json",
+    "sha256": "519af6d00d68718330130c4665458c7d05723e01fb2efa93a5b82368617c9ff0",
+    "bytes": 288
+  },
+  {
+    "file": "voice-runtime\\models\\kk\\vocab.json",
+    "url": "https://huggingface.co/facebook/mms-tts-kaz/resolve/5c8a1d86e6a952f78f9c5b0f5d3090c19d00ad63/vocab.json",
+    "sha256": "398cdac95e9c7b8a4e0db84b53fe86986dd498392bc26b7af1ddad0474be1478",
+    "bytes": 507
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\README.md",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/README.md",
+    "sha256": "30f278fe4ee484b35d1c824b8fa3fb143274a0768d3f71a58f524cebcff8d93b",
+    "bytes": 3978
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/config.json",
+    "sha256": "d76f3cad35e24a6d10f9d65d833555b7ab8020d8fa8d30eb5d70070ef15ae315",
+    "bytes": 1641
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\model.safetensors",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/model.safetensors",
+    "sha256": "4ed1b47c11a9d3242ec1a094847f8252f7860c96aeb5ce316047985e58fe8759",
+    "bytes": 145232120
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\special_tokens_map.json",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/special_tokens_map.json",
+    "sha256": "7807cfe333571a07dbcf74a5ad1e9755da2ff17a43f8fae808a76f48508d621b",
+    "bytes": 48
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\tokenizer_config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/tokenizer_config.json",
+    "sha256": "8a4d38ec4879e5632899764dae779b6ead35e8e295cc0ed79c2d9d0af648323a",
+    "bytes": 288
+  },
+  {
+    "file": "voice-runtime\\models\\ru\\vocab.json",
+    "url": "https://huggingface.co/facebook/mms-tts-rus/resolve/a6f0f76c028c49175f42074ee79bd3e17ee1dd47/vocab.json",
+    "sha256": "05dc299fc7281439c4792e6a6e12fa5f5a7bd4a2cf6b9cc807b602a2ff4e7abb",
+    "bytes": 511
+  },
+  {
+    "file": "voice-runtime\\models\\en\\README.md",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/README.md",
+    "sha256": "8fee1e3884f8b7493d5c7ec8138d5af5c0b78fd11f0f142a2f08dc58de5e3d5f",
+    "bytes": 4002
+  },
+  {
+    "file": "voice-runtime\\models\\en\\config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/config.json",
+    "sha256": "c2a93c1dfbf33b640163f2ade16345b9a5194fa54de9a04a04272b76a97fe171",
+    "bytes": 1641
+  },
+  {
+    "file": "voice-runtime\\models\\en\\model.safetensors",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/model.safetensors",
+    "sha256": "69cf8b651c1493f1801dfd2311c298d694a38357bc9a1e41f410491ea6f0e1be",
+    "bytes": 145227512
+  },
+  {
+    "file": "voice-runtime\\models\\en\\special_tokens_map.json",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/special_tokens_map.json",
+    "sha256": "87c02ba90dba0e0765358bd3aa2265714b2405429b069a89af51e292db9b8c3d",
+    "bytes": 47
+  },
+  {
+    "file": "voice-runtime\\models\\en\\tokenizer_config.json",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/tokenizer_config.json",
+    "sha256": "77c74b93b1d36f29248926dbd7714bda59990159cd14cd7ba45fd0115bff905b",
+    "bytes": 287
+  },
+  {
+    "file": "voice-runtime\\models\\en\\vocab.json",
+    "url": "https://huggingface.co/facebook/mms-tts-eng/resolve/c71de0fe7204c83f1c10820a7d696d0b450048ba/vocab.json",
+    "sha256": "304f7e71c40d601f9b89d81904609512eebe96b2a941f0a251fc0c9f397bcc45",
+    "bytes": 413
+  }
+]
