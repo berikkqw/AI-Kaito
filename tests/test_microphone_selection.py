@@ -50,3 +50,37 @@ def test_refresh_invalidates_cached_device_list(monkeypatch):
     m.refresh()
     assert m.devices()[1]['id']=='MME|USB headset'
     m.devices.cache_clear()
+
+
+def test_device_removal_and_reconnection(monkeypatch):
+    import sounddevice as sd
+    from doai.services import microphone as m
+    rows=[{'name':'USB','hostapi':0,'max_input_channels':1}]
+    monkeypatch.setattr(sd,'query_hostapis',lambda:[{'name':'MME'}])
+    monkeypatch.setattr(sd,'query_devices',lambda:list(rows))
+    monkeypatch.setattr(sd,'_terminate',lambda:None)
+    monkeypatch.setattr(sd,'_initialize',lambda:None)
+    monkeypatch.setattr(m,'_active',0)
+    monkeypatch.setattr(m,'_pending',False)
+    save_config(Config(microphone_device='MME|USB'))
+    assert m.refresh_devices()[1]['id']=='MME|USB'
+    rows.clear()
+    assert m.refresh_devices()==[{'id':'','label':'System default'}]
+    with pytest.raises(RuntimeError):m.selected_device()
+    rows.append({'name':'USB','hostapi':0,'max_input_channels':1})
+    assert m.refresh_devices()[1]['id']=='MME|USB'
+    assert m.selected_device()==0
+    m.devices.cache_clear()
+
+
+def test_native_device_event_requests_refresh(monkeypatch):
+    import ctypes
+    from ctypes import wintypes
+    from doai.island import NativeHotkey
+    from doai import platform_win
+    monkeypatch.setattr(platform_win,'is_hotkey_message',lambda *args:False)
+    calls=[]
+    event=NativeHotkey(lambda:None,lambda:calls.append('refresh'))
+    msg=wintypes.MSG();msg.message=0x0219;msg.wParam=0x8004
+    assert event.nativeEventFilter(b'windows_generic_MSG',ctypes.addressof(msg))==(False,0)
+    assert calls==['refresh']

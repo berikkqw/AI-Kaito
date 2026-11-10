@@ -67,3 +67,15 @@ def selected_device():
             return index
     # Never silently listen on another microphone after a headset is unplugged.
     raise RuntimeError('Selected microphone disconnected. Choose an input in Settings.')
+
+
+def refresh_devices():
+    """Re-enumerate off the UI thread after cancelled captures release PortAudio."""
+    import time
+    refresh()
+    deadline=time.monotonic()+5
+    while time.monotonic()<deadline:
+        with _lock:
+            if not _pending:return devices()
+        time.sleep(.05)
+    raise RuntimeError('Microphone capture did not close')

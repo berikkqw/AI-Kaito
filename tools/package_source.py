@@ -45,7 +45,7 @@ def main():
         paths.append((name, p))
     output = ROOT/'publish'
     output.mkdir(exist_ok=True)
-    archive = output/'DoAI-source-0.48.0.zip'
+    archive = output/'DoAI-source-0.48.1.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for name, p in paths:
             z.write(p, 'DoAI/'+name)

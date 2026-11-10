@@ -1,4 +1,4 @@
-#define AppVersion "0.48.0"
+#define AppVersion "0.48.1"
 [Setup]
 AppId={{830BFA69-2F8B-4C74-A351-9143B6D124F1}
 AppName=Do AI Island
@@ -9,7 +9,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist\installer
-OutputBaseFilename=DoAI-0.48.0-Setup
+OutputBaseFilename=DoAI-0.48.1-Setup
 Compression=lzma2/fast
 LZMANumBlockThreads=2
 LZMADictionarySize=16384

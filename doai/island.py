@@ -41,8 +41,14 @@ from .services.toolset import island_tools
 
 
 class NativeHotkey(QAbstractNativeEventFilter):
-    def __init__(self,callback):super().__init__();self.callback=callback
+    def __init__(self,callback,devices_changed=None):super().__init__();self.callback=callback;self.devices_changed=devices_changed
     def nativeEventFilter(self,event_type,message):
+        if self.devices_changed and sys.platform=='win32':
+            import ctypes
+            from ctypes import wintypes
+            msg=ctypes.cast(int(message),ctypes.POINTER(wintypes.MSG)).contents
+            if msg.message==0x0219 and msg.wParam in (0x8000,0x8004,0x0007):
+                self.devices_changed()
         if platform_win.is_hotkey_message(bytes(event_type),int(message)):
             self.callback();return True,0
         return False,0
@@ -286,7 +292,10 @@ class IslandController(QObject):
         self.media_clock.timeout.connect(self.poll_media)
         if integration:self.media_clock.start()
         self.hotkey=platform_win.Hotkey()
-        self.native_filter=NativeHotkey(self.wake)
+        self.microphone_refreshing=False
+        self.microphone_timer=QTimer(self);self.microphone_timer.setSingleShot(True);self.microphone_timer.setInterval(600)
+        self.microphone_timer.timeout.connect(self.refresh_microphones)
+        self.native_filter=NativeHotkey(self.wake,self.microphone_timer.start)
         if integration:
             app.installNativeEventFilter(self.native_filter)
             if not self.hotkey.register(self.config.hotkey):self.add_inbox('error',self.text('hotkey_failed'))
@@ -957,9 +966,7 @@ class IslandController(QObject):
         elif name == 'tab':
             self.tab, self.page, self.level = data['tab'], '', 3
         elif name == 'microphones_refresh':
-            from .services.microphone import refresh
-            self.wake_cancel.set();self.voice_cancel.set();self.voice_stop.set()
-            refresh()
+            self.refresh_microphones()
         elif name == 'settings':
             self.page, self.level = 'settings', 3
         elif name == 'save_settings':
@@ -1973,8 +1980,26 @@ class IslandController(QObject):
             self.voice_warm_active=False;self.voice_warm_model=model;self.voice_warm_at=time.monotonic()-450
         self.run_job(lambda:OllamaProvider(config).preload(cancelled),ready,'local_error',failed)
 
+    def refresh_microphones(self):
+        if self._closing:return
+        if self.microphone_refreshing:
+            self.microphone_timer.start();return
+        self.microphone_refreshing=True
+        self.wake_cancel.set();self.voice_cancel.set();self.voice_stop.set();self.stop_barge()
+        from .services.microphone import refresh_devices
+        def done(rows):
+            self.microphone_refreshing=False
+            self.changed.emit()
+            self.resume_wake()
+        def failed(_):
+            self.microphone_refreshing=False;self.changed.emit()
+        self.run_job(refresh_devices,done,'voice_error',failed)
+
     def start_wake(self):
         from . import local_voice
+        from .services.microphone import devices
+        if self.microphone_refreshing:return
+        if self.config.microphone_device and self.config.microphone_device not in {d['id'] for d in devices()}:return
         if self.voice_only or self.wake_active or self.barge_monitor.active or self.barge_monitor.mic_busy or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
         if self.conversation_service.active or self.conversation_service.pending:return
         if not self.config.name or not local_voice.available():return
