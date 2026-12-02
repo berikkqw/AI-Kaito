@@ -1,4 +1,6 @@
 """Opt-in offline voice workers. Dictation audio never leaves RAM."""
+from doai.services.microphone import input_stream
+
 import re
 import time
 import tempfile
@@ -7,6 +9,25 @@ from pathlib import Path
 from threading import Event
 from .. import platform_win,local_voice
 from ..config import data_dir
+
+
+_input_level = (0.,0.)
+
+def input_level():
+    level,stamp=_input_level
+    return level if time.monotonic()-stamp<.35 else 0.
+
+
+def publish_input_level(audio, voiced=True):
+    """Publish just the current filtered amplitude; no samples leave the worker."""
+    global _input_level
+    import numpy as np
+    samples=np.asarray(audio,dtype=np.float32)
+    rms=float(np.sqrt(np.mean(samples*samples))) if voiced and samples.size else 0.
+    # A small floor avoids neon flicker on microphone electrical noise. The
+    # compressor makes normal soft speech visible without boosting recorded audio.
+    level=max(0.,min(1.,(rms-.003)/.08))**.6 if np.isfinite(rms) else 0.
+    _input_level=(level,time.monotonic())
 
 
 def recognition_hint(name=''):
@@ -75,6 +96,7 @@ def smoke_test():
 
 
 def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,system=False,auto_stop=False):
+    global _input_level
     import numpy as np
     import sounddevice as sd
     from contextlib import nullcontext
@@ -82,7 +104,8 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
     from .speech_activity import SpeechActivity,SpeechEndpoint
     activity=SpeechActivity() if auto_stop else None
     if getattr(activity,'available',True) is False:raise RuntimeError('voice_error')
-    endpoint=SpeechEndpoint() if auto_stop else None
+    # Allow a natural pause before the next clause in a spoken task.
+    endpoint=SpeechEndpoint(silence_ms=800) if auto_stop else None
     preroll=deque(maxlen=3)
     capturing=not auto_stop
     chunks=[];path=None;writer=None
@@ -92,14 +115,22 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
         writer=wave.open(str(path),'wb');writer.setnchannels(1);writer.setsampwidth(2);writer.setframerate(16000)
     try:
         loop=platform_win.LoopbackCapture() if system else nullcontext(None)
-        started=time.monotonic()
-        with loop as speaker,sd.InputStream(samplerate=16000,channels=1,dtype='float32',blocksize=1600) as microphone:
+        from .playback_filter import PlaybackFilter
+        playback_context=PlaybackFilter() if auto_stop and not system else nullcontext(None)
+        with loop as speaker,playback_context as playback,input_stream(samplerate=16000,channels=1,dtype='float32',blocksize=1600) as microphone:
+            started=time.monotonic()
+            input_samples=0
             while not stop.is_set() and not cancelled.is_set() and time.monotonic()-started<(1800 if meeting else 30 if auto_stop else 120):
                 block,_=microphone.read(1600);audio=block[:,0].copy()
+                input_samples+=len(audio)
+                near=True
+                if playback:near,audio=playback.process(audio)
+                if not auto_stop:publish_input_level(audio,near)
                 if auto_stop:
-                    voiced=activity(audio)
+                    voiced=activity(audio) and near
                     if getattr(activity,'available',True) is False:raise RuntimeError('voice_error')
                     audio=getattr(activity,'filtered',audio)
+                    publish_input_level(audio,voiced)
                     ended=endpoint.feed(voiced,len(audio))
                     if capturing and not endpoint.heard_voice and endpoint.silence_ms>=200 and not writer:
                         chunks.clear();capturing=False
@@ -112,7 +143,7 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                             for previous in list(preroll)[:-1]:
                                 if writer:writer.writeframes((np.clip(previous,-1,1)*32767).astype('<i2').tobytes())
                                 else:chunks.append(previous)
-                    if ended or (not endpoint.heard_voice and time.monotonic()-started>8):break
+                    if ended or (not endpoint.heard_voice and input_samples>=6*16000 and endpoint.silence_ms>=300):break
                     if not capturing:continue
                 if speaker:
                     system_audio=speaker.read()
@@ -123,12 +154,15 @@ def record_and_transcribe(language,stop:Event,cancelled:Event,meeting=False,syst
                 else:chunks.append(audio)
         if writer:writer.close();writer=None
         if cancelled.is_set():return ''
-        if auto_stop and not endpoint.heard_voice:return ''
+        if auto_stop and not endpoint.heard_voice:
+            from .voice_text import NoSpeech
+            return NoSpeech()
         audio=str(path) if path else np.concatenate(chunks) if chunks else np.zeros(1,dtype=np.float32)
         # Manual speech stays in the selected language even when no words are
         # recognized. English command vocabulary can distort short Kazakh audio.
         return local_voice.transcribe(audio,language,cancelled,speech_segment=auto_stop,fast=auto_stop and language in ('kk','ru','en'))
     finally:
+        _input_level=(0.,time.monotonic())
         if writer:writer.close()
         if path:path.unlink(missing_ok=True)
 

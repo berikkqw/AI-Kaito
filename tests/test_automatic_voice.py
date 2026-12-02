@@ -158,7 +158,7 @@ def test_cancelled_ack_resets_state_and_next_name_can_wake(bridge,action,data):
 
 def test_early_ack_does_not_cancel_in_progress_command_decoder(bridge):
     from PySide6.QtCore import QLocale
-    b=bridge;b.speech=Mock();b.speech.availableLocales.return_value=[QLocale('en')]
+    b=bridge;b.speech=Mock();b.speech.availableLocales.return_value=[QLocale('en')];b.speech.availableVoices.return_value=[]
     b.voice_wake_pending=True;b.wake_cancel=Event()
     b.speak('Listening',fast=True,language='en')
     assert not b.wake_cancel.is_set()
@@ -245,3 +245,30 @@ def test_recognizer_language_survives_wake_word_removal():
     with patch.object(local_voice,'available',return_value=True),patch.object(local_voice,'prepare'),patch.object(local_voice,'recognize',return_value=VoiceText('Kaito, what time is it?','en')):
         result=wait_for_phrase('Kaito','auto',Event())
     assert result=='what time is it?' and language_of(result)=='en'
+
+def test_name_then_empty_command_keeps_skin_and_retries_once(bridge):
+    b=bridge
+    b.speak=Mock()
+    b.send=Mock()
+    jobs=[]
+    b.run_job=lambda *args:jobs.append(args)
+    b.wake_detected('')
+    b.speak.call_args.args[1](True)
+    assert b.recording and b.voice_only
+    jobs.pop()[1]('')
+    assert b.recording and b.voice_only and b.level==1
+    jobs.pop()[1]('YouTube аш')
+    b.send.assert_called_once_with('YouTube аш',spoken=True)
+
+def test_quiet_wake_capture_closes_without_starting_a_second_wait(bridge):
+    from doai.services.voice_text import NoSpeech
+    b=bridge
+    jobs=[]
+    b.run_job=lambda *args:jobs.append(args)
+    b.speak=Mock()
+    b.send=Mock()
+    b.wake_detected('')
+    b.speak.call_args.args[1](True)
+    jobs.pop()[1](NoSpeech())
+    assert not jobs and not b.recording and not b.voice_only and b.level==0
+    b.send.assert_not_called()

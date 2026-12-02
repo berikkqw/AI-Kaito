@@ -17,7 +17,7 @@ Controls.CheckBox {
         Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:120 } }
     }
     contentItem:Text {
-        text:control.text;color:win.ink;leftPadding:34;rightPadding:6;wrapMode:Text.Wrap
+        text:control.text;textFormat:Text.PlainText;color:win.ink;leftPadding:34;rightPadding:6;wrapMode:Text.Wrap
         verticalAlignment:Text.AlignVCenter;font.pixelSize:12;opacity:control.enabled?1:0.5
     }
 }

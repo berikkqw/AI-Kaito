@@ -116,7 +116,10 @@ class Relay {
     static int Run(string[] args) {
         try {
             token=Secret();if(String.IsNullOrEmpty(token))return 0;
-            char[] chars=new char[2097153];int count=Console.In.ReadBlock(chars,0,chars.Length);
+            Console.OutputEncoding=new UTF8Encoding(false);
+            // Claude pipes UTF-8, irrespective of the Windows OEM console codepage.
+            var input=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false,true),true);
+            char[] chars=new char[2097153];int count=input.ReadBlock(chars,0,chars.Length);
             if(count>2097152)return 0;
             string data=new string(chars,0,count).TrimStart('\uFEFF').Trim();
             if(!data.StartsWith("{")||!data.EndsWith("}"))return 0;

@@ -11,19 +11,19 @@ ScrollView {
  ColumnLayout { width:root.availableWidth;spacing:9
   RowLayout { Layout.fillWidth:true
    Icon { name:"folder";color:win.accent;Layout.preferredWidth:22;Layout.preferredHeight:22 }
-   Text { text:win.t("Жұмыс кеңістігі","Рабочее пространство","Workspace");color:win.ink;font.pixelSize:16;Layout.fillWidth:true }
+   Text { text:win.t("Жұмыс кеңістігі","Рабочее пространство","Workspace");color:win.ink;font.pixelSize:15;font.weight:Font.DemiBold;elide:Text.ElideRight;Layout.fillWidth:true }
    ActionButton { visible:root.state.busy;symbol:"stop";text:win.tr("cancel");onClicked:win.act("task_cancel") }
-   ActionButton { symbol:"routines";text:win.tr("routines");onClicked:win.act("routines") }
-   ActionButton { symbol:"close";text:win.tr("close");onClicked:win.act("chat") }
+   ActionButton { symbol:"routines";text:win.tr("tab_routines");onClicked:win.act("routines") }
+   ActionButton { symbol:"close";text:win.tr("close");onClicked:win.act("tab",{tab:"chat"}) }
   }
-  CheckBox { text:win.t("Тапсырмаға агентті автоматты таңдау","Автовыбор агента для задачи","Choose an agent for each task");checked:root.state.auto;onToggled:win.act("workspace_auto",{enabled:checked}) }
+  RoundedCheck { text:win.t("Тапсырмаға агентті автоматты таңдау","Автовыбор агента для задачи","Choose an agent for each task");checked:root.state.auto;onToggled:win.act("workspace_auto",{enabled:checked}) }
   Repeater { model:[{id:"code",label:win.t("Код","Код","Code")},{id:"study",label:win.t("Оқу","Учёба","Study")},{id:"writing",label:win.t("Мәтін","Текст","Writing")},{id:"vision",label:win.t("Экран","Экран","Screen")}]
    RowLayout { required property var modelData;Layout.fillWidth:true
     Text { text:modelData.label;color:win.muted;Layout.preferredWidth:70 }
     RoundedCombo { Layout.fillWidth:true;model:[{id:"",name:win.t("Авто","Авто","Auto")}].concat(root.agents.filter(function(r){return modelData.id!=="vision"||r.id==="ollama"||r.id==="anthropic"}));textRole:"name";valueRole:"id";currentIndex:Math.max(0,model.findIndex(function(r){return r.id===root.state.routes[modelData.id]}));onActivated:win.act("workspace_route",{category:modelData.id,agent:currentValue}) }
    }
   }
-  Text { text:win.t("Жобалар","Проекты","Projects");color:win.ink;font.pixelSize:14 }
+  Text { text:win.t("Жобалар","Проекты","Projects");color:win.ink;font.pixelSize:13;font.weight:Font.DemiBold;Layout.topMargin:3 }
   RoundedCombo { Layout.fillWidth:true;model:root.state.projects;textRole:"name";valueRole:"id";currentIndex:root.state.projects.findIndex(function(r){return r.id===root.state.current});onActivated:win.act("workspace_select",{id:currentValue}) }
   RowLayout { Layout.fillWidth:true
    RoundedField { id:projectName;placeholderText:win.t("Жаңа жоба","Новый проект","New project");Layout.fillWidth:true }

@@ -23,7 +23,7 @@ class ChatSessions:
                 if not isinstance(raw,dict) or not isinstance(raw.get('chats'),list):raise ValueError('invalid_history')
                 for row in raw.get('chats',[])[-MAX_CHATS:]:
                     if isinstance(row,dict) and isinstance(row.get('id'),str) and row.get('mode') in MODES:
-                        self.chats.append(dict(id=row['id'][:64],title=str(row.get('title',''))[:80],agent=str(row.get('agent','ollama'))[:100],mode=row['mode'],closed=bool(row.get('closed')),updated=float(row.get('updated',0)),messages=self.messages(row.get('messages',[]))))
+                        self.chats.append(dict(id=row['id'][:64],title=str(row.get('title',''))[:80],agent=('claude_cli' if row.get('agent','ollama')=='ollama' else str(row.get('agent')))[:100],mode=row['mode'],closed=bool(row.get('closed')),updated=float(row.get('updated',0)),messages=self.messages(row.get('messages',[]))))
                 self.current=raw.get('current','')
             except (OSError,ValueError,TypeError):pass
         if not any(r['id']==self.current and not r['closed'] for r in self.chats):self.current=''

@@ -70,6 +70,17 @@ class SpotifyClient:
         if not query.strip():return []
         rows=self.api('/search?'+urlencode(dict(q=query[:200],type='track',limit=10))).get('tracks',{}).get('items',[])
         return [track(row) for row in rows if row]
+    def liked_tracks(self):
+        items=self.api('/me/tracks?limit=50').get('items',[])
+        return [track(item['track']) for item in items if item.get('track') and not item['track'].get('is_local')]
+
+    def play_liked(self,device):
+        if not device:raise SpotifyError('device_not_ready')
+        tracks=[t for t in self.liked_tracks() if re.fullmatch(r'spotify:track:[A-Za-z0-9]{22}',t['uri'] or '')]
+        if not tracks:raise SpotifyError('command_no_music')
+        self.api('/me/player/play?'+urlencode({'device_id':device}),{'uris':[t['uri'] for t in tracks]},'PUT')
+        return tracks[0]['title']
+
     def play(self,uri='',device=''):
         if uri and not re.fullmatch(r'spotify:track:[A-Za-z0-9]{22}',uri):raise SpotifyError('invalid_track')
         if not device:raise SpotifyError('device_not_ready')

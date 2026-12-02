@@ -22,7 +22,7 @@ ColumnLayout {
                 Text { text:modelData.status==="undone"?root.t("Қайтарылды","Отменено","Undone"):modelData.status==="undoing"?root.t("Қайтарылуда…","Отмена…","Undoing…"):modelData.reason;visible:text.length>0;textFormat:Text.PlainText;color:win.muted;font.pixelSize:10;wrapMode:Text.Wrap;Layout.fillWidth:true }
             }
         }
-        ScrollBar.vertical:ScrollBar {}
+        ScrollBar.vertical:SlimScrollBar {}
     }
     Text { visible:(win.s.historyStatus||"").length>0;text:win.s.historyStatus||"";color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
 }

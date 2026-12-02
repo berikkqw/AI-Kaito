@@ -41,8 +41,14 @@ from .services.toolset import island_tools
 
 
 class NativeHotkey(QAbstractNativeEventFilter):
-    def __init__(self,callback):super().__init__();self.callback=callback
+    def __init__(self,callback,devices_changed=None):super().__init__();self.callback=callback;self.devices_changed=devices_changed
     def nativeEventFilter(self,event_type,message):
+        if self.devices_changed and sys.platform=='win32':
+            import ctypes
+            from ctypes import wintypes
+            msg=ctypes.cast(int(message),ctypes.POINTER(wintypes.MSG)).contents
+            if msg.message==0x0219 and msg.wParam in (0x8000,0x8004,0x0007):
+                self.devices_changed()
         if platform_win.is_hotkey_message(bytes(event_type),int(message)):
             self.callback();return True,0
         return False,0
@@ -51,6 +57,8 @@ class NativeHotkey(QAbstractNativeEventFilter):
 class IslandController(QObject):
     changed = Signal()
     musicLibraryChanged = Signal()
+    musicWindowRequested = Signal()
+    claudeWindowRequested = Signal()
     focusInput = Signal()
     requestDecision = Signal(object)
     textChunk = Signal(str)
@@ -60,15 +68,18 @@ class IslandController(QObject):
     wakeHeard = Signal()
     voiceAgentChosen = Signal(object)
     characterChanged = Signal()
+    mediaChanged = Signal()
     taskStage = Signal(str)
 
     def __init__(self, app, integration=True):
         super().__init__()
+        self.changed.connect(self.mediaChanged.emit)
         self.app, self.integration = app, integration
         self.wakeHeard.connect(self.wake_heard)
         self.voiceAgentChosen.connect(self.voice_agent_chosen)
         self.voice_only=False;self.voice_language='kk';self.voice_ack_pending=False;self.voice_answer=None;self.voice_wake_pending=False
         self.wake_capture_pending=False
+        self.voice_empty_retries=0
         self.config = load_config()
         self.task_phase=""
         self.taskStage.connect(self.set_task_phase)
@@ -76,6 +87,8 @@ class IslandController(QObject):
         from .services.spotify_hub import SpotifyHub
         self.workbench=Workbench(self)
         self.spotify=SpotifyHub(self)
+        from .services.yandex_music import YandexMusic
+        self.yandex=YandexMusic(self)
         self.appearance_save_timer=QTimer(self);self.appearance_save_timer.setSingleShot(True);self.appearance_save_timer.setInterval(350)
         self.appearance_save_timer.timeout.connect(lambda:self.run_job(lambda:save_config(self.config),lambda _:None))
         if not (data_dir()/'config.json').exists():self.config.provider='demo'
@@ -101,7 +114,8 @@ class IslandController(QObject):
         import_legacy_history=not self.chat_store.chats
         chat=self.chat_store.selected() or self.chat_store.new(self.config.active_agent or self.config.provider)
         self.messages=chat['messages'];self.chat_mode=chat['mode']
-        chat_agents={'ollama','anthropic','claude_cli','catalog_codex','demo'}|{p.get('id') for p in self.config.agent_profiles if p.get('kind')=='compatible'}
+        from .services.codex_agents import BY_ID
+        chat_agents={'anthropic','claude_cli','catalog_codex','codex_team','demo'}|set(BY_ID)|{p.get('id') for p in self.config.agent_profiles if p.get('kind')=='compatible'}
         if chat['agent'] in chat_agents:self.config.active_agent=chat['agent']
         from .services.list_model import ListModel
         self.chat_model=ListModel(self)
@@ -110,6 +124,14 @@ class IslandController(QObject):
         self.agent_connections={}
         from .services.messengers import MessengerHub
         self.messengers=MessengerHub(self)
+        from .services.utility_hub import UtilityHub
+        self.utilities=UtilityHub(self)
+        from .services.claude_console import ClaudeConsole
+        self.claude_console=ClaudeConsole(self)
+        from .services.academic_hub import AcademicHub
+        self.academic=AcademicHub(self) if not integration else None
+        from .services.accounts import ACTIVE
+        self.account_profile=ACTIVE['store'].profile(ACTIVE['uid']) if ACTIVE else {}
         self.agent_status='';self.agent_setup={};self.agent_models=[];self.agent_checking=False
         self.catalog_rows=[];self.catalog_loading=False
         self.codex_usage={};self.plan_loading=False;self.plan_error='';self.plan_attempt=0;self.plan_source='claude'
@@ -126,6 +148,9 @@ class IslandController(QObject):
         self.notes = []
         self.approval = {}
         self.pool = QThreadPool(self)
+        self.pool.setExpiryTimeout(10000)
+        self.media_pool=QThreadPool(self);self.media_pool.setMaxThreadCount(2)
+        self.media_pool.setExpiryTimeout(5000)
         self.jobs = set()
         self.cancelled = Event()
         self.requests = {}
@@ -149,7 +174,11 @@ class IslandController(QObject):
         self.clipboard_rows=[]
         self.media={'available':False,'title':'','artist':'','playing':False,'position':0,'duration':0,'artwork':''}
         self.volume={'value':50,'muted':False}
-        self.media_loading=False
+        self.media_loading=False;self.media_next_poll=0
+        self.media_command_loading=False;self.media_revision=0
+        self.volume_pending=None;self.volume_loading=False
+        self.volume_flush=QTimer(self);self.volume_flush.setSingleShot(True);self.volume_flush.setInterval(80)
+        self.volume_flush.timeout.connect(self.flush_volume)
         from .services.music import MusicLibrary,MusicPlayer
         self.music_library=MusicLibrary(data_dir()/'music.json');self.music_rows=self.music_library.snapshot()
         self.music_player=MusicPlayer(self);self.music_request=0
@@ -268,10 +297,19 @@ class IslandController(QObject):
             self.run_job(self.start_relay,self.relay_ready)
         self.clock = QTimer(self)
         self.clock.setInterval(50)
+        from .services.binance_readonly import BinanceHub
+        self.binance=BinanceHub(self)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
+        self.media_clock=QTimer(self)
+        self.media_clock.setInterval(300)
+        self.media_clock.timeout.connect(self.poll_media)
+        if integration:self.media_clock.start()
         self.hotkey=platform_win.Hotkey()
-        self.native_filter=NativeHotkey(self.wake)
+        self.microphone_refreshing=False
+        self.microphone_timer=QTimer(self);self.microphone_timer.setSingleShot(True);self.microphone_timer.setInterval(600)
+        self.microphone_timer.timeout.connect(self.refresh_microphones)
+        self.native_filter=NativeHotkey(self.wake,self.microphone_timer.start)
         if integration:
             app.installNativeEventFilter(self.native_filter)
             if not self.hotkey.register(self.config.hotkey):self.add_inbox('error',self.text('hotkey_failed'))
@@ -322,16 +360,16 @@ class IslandController(QObject):
         now=time.time()
         elapsed=sum(b-a for a,b in selected.get('periods',[]))+(now-selected.get('active_since',now) if selected.get('active') else 0)
         timer=self.timer_service.snapshot()
-        return dict(workspace=self.workbench.snapshot(),spotify=self.spotify.snapshot(),taskPhase=self.task_phase,messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
+        return dict(claudeConsole=self.claude_console.snapshot(),business=getattr(self,'business_state',{}),businessError=getattr(self,'business_error',''),github=getattr(self,'github_state',{}),workspace=self.workbench.snapshot(),spotify=self.spotify.snapshot(),taskPhase=self.task_phase,messengerUnread={k:sum(c["unread"] for c in v["chats"]) for k,v in self.messengers.states.items()},messenger=self.messengers.snapshot(),level=self.level, tab=self.tab, page=self.page, name=self.config.name,voiceOnly=self.voice_only,
                     skin=self.effective_config().mascot_skin,skinChoice=self.config.agent_skins.get(self.config.active_agent or self.config.provider,self.agent_preferences.get(self.config.active_agent or self.config.provider,{}).get('skin',self.config.mascot_skin)),skinOptions=skin_rows(self.config.language),agentSkins=self.config.agent_skins,dockTabs=self.config.dock_tabs,agents=self.agent_cards(),activeAgent=self.config.active_agent or self.config.provider,
                     skinColor=self.config.skin_color,glowStrength=self.config.glow_strength,glowSpectrum=self.config.glow_spectrum,
                     chatThreads=self.chat_store.rows(),chatArchive=self.chat_store.rows(closed=True),currentChat=self.chat_store.current,chatMode=self.chat_mode,chatHistoryError=self.chat_store.last_error if self.chat_store.persistent else '',screenMonitor=self.screen_monitor.snapshot(),
                     plans=self.plan_data(),planSource=self.plan_source,planLoading=self.plan_loading,planError=self.plan_error,monitorCodex=self.config.monitor_codex,now=time.time(),
                     agentSetup=self.agent_setup,agentModels=self.agent_models,agentChecking=self.agent_checking,catalog=self.catalog_rows,catalogEnabled=self.config.catalog_agents,catalogLoading=self.catalog_loading,pinned=self.pinned,openOnHover=self.config.open_on_hover,
-                    autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
+                    homeAgents=self.config.home_agents,homeAgentsCustom=self.config.home_agents_custom,binance=self.binance.snapshot(),autoFallback=self.config.auto_fallback,agentStatus=self.agent_status,musicSource=self.config.music_source,
                     mailEnabled=self.config.mail_enabled,mailHost=self.config.mail_host,mailAddress=self.config.mail_address,
                     mailRows=self.mail_rows,mailUnread=self.mail_unread,mailLoading=self.mail_loading,mailStatus=self.mail_status,
-                    language=self.config.language, speechLanguage=self.config.speech_language, theme=self.config.island_theme,
+                    language=self.config.language, speechLanguage=self.config.speech_language, microphoneDevice=self.config.microphone_device, microphoneDevices=__import__('doai.services.microphone',fromlist=['devices']).devices(), theme=self.config.island_theme, glassOpacity=self.config.glass_opacity, glassSheen=self.config.glass_sheen, glassBlur=self.config.glass_blur, glassAvailable=getattr(self,"glass_result",{}).get("applied",False), panelRadius=self.config.panel_radius, claudeTerminal=self.config.claude_terminal, claudeModel=self.config.claude_model, micLevel=__import__('doai.services.voice',fromlist=['input_level']).input_level(),
                     reduceMotion=self.config.reduce_motion or not self.animations_enabled,
                     accessory=self.config.mascot_accessory, mascotColor=self.config.avatar_color,
                     gazeX=self.gaze[0],gazeY=self.gaze[1],startup=self.config.startup,
@@ -346,7 +384,7 @@ class IslandController(QObject):
                     attachments=self.attachment_names, allowedTools=self.config.allowed_tools,
                     attachmentPreview=self.attachment_preview,screenPreview=self.screen_preview,
                     personal=self.personal_store.snapshot,sharePersonalContext=self.config.share_personal_context,
-                    personalStatus=self.personal_status,personalRevision=self.personal_revision,
+                    personalStatus=self.personal_status,personalRevision=self.personal_revision,utilities=self.utilities.snapshot(),account=self.account_profile,accountMail=getattr(self,'account_mail',{}),accountStatus=getattr(self,'account_status',''),accountBusy=getattr(self,'account_busy',False),academic=self.academic.snapshot() if self.academic else {},
                     dictionary=self.dictionary_rows,dictionaryStatus=self.dictionary_status,dictionaryRevision=self.dictionary_revision,
                     actionHistory=self.history_rows,historyStatus=self.history_status,checkpoints=self.checkpoints,
                     study=self.study_state,folderSearch=self.folder_search,retryReady=bool(self.pending_retry and self.pending_retry['chat']==(self.chat_store.selected() or {}).get('id')),draftReady=bool(self.draft_target and self.study_state['answer']),guide=self.guide,
@@ -359,7 +397,7 @@ class IslandController(QObject):
                     voiceEnabled=self.config.voice_enabled, dictationEnabled=self.config.dictation_enabled,
                     dictationKey=self.config.dictation_key,wakeEnabled=self.config.wake_word_enabled,wakePaused=self.wake_paused,
                     speakAnswers=self.config.speak_answers,
-                    ttsVoice=self.config.tts_voice,naturalConsent=self.config.natural_voice_consent,companionEnabled=self.config.companion_enabled,companionFocus=self.config.companion_focus,companionSleep=self.config.companion_sleep,focusAlert=self.focus_alert,focusImportantChats=self.config.focus_important_chats,startupBriefing=self.config.startup_briefing,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
+                    characterVoices=self.config.character_voices,ttsVoice=self.config.tts_voice,naturalConsent=self.config.natural_voice_consent,companionEnabled=self.config.companion_enabled,companionFocus=self.config.companion_focus,companionSleep=self.config.companion_sleep,focusAlert=self.focus_alert,focusImportantChats=self.config.focus_important_chats,startupBriefing=self.config.startup_briefing,voiceName=self.config.voice_name,voiceReference=bool(self.config.voice_reference),
                     cloneReady=self.clone_ready,cloneBusy=self.clone_speech.active or self.natural_speech.active,voiceImporting=self.voice_importing,voiceStatus=self.voice_status,
                     recording=self.recording,wakeListening=self.wake_active,voiceText=self.voice_text,voiceMode=self.voice_mode,
                     voiceTarget=self.voice_target.get('title',''),downloadPercent=self.download_percent,
@@ -367,7 +405,7 @@ class IslandController(QObject):
                     selectedSession=selected, elapsed=f'{int(elapsed)//60}:{int(elapsed)%60:02d}', recap=self.recap,
                     hookDiff=self.hook_diff, hookStatus=self.hook_status,
                     timerText=timer['text'],timerRunning=timer['running'],timer=timer,
-                    clipboard=self.clipboard_rows,media=self.media,volume=self.volume)
+                    clipboard=self.clipboard_rows,media=self.media,mediaCommandBusy=self.media_command_loading,volume=self.volume)
 
     @Property(QObject,constant=True)
     def camera(self):return self.camera_service
@@ -412,12 +450,16 @@ class IslandController(QObject):
         self.run_job(lambda:self.music_library.resolve(identifier),ready,'music_error',error)
 
     def agent_cards(self):
-        rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='ollama',name='Local · Ollama',kind='chat'),dict(id='grok_web',name='Grok',kind='launcher',web=True,installed=True),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
+        rows=[dict(id='claude_cli',name='Claude Code',kind='chat'),dict(id='grok_web',name='Grok',kind='launcher',web=True,installed=True),dict(id='anthropic',name='Claude API',kind='chat')]+[dict(p) for p in self.config.agent_profiles]
         from .services.agent_catalog import CATALOG,CONNECTIONS
         configured={p['id'] for p in self.config.agent_profiles}
         rows += [dict(p,kind='setup',status='offline') for p in CONNECTIONS if p['id'] not in configured]
         installed={r['id']:r['installed'] for r in self.catalog_rows}
         rows += [dict(id='catalog_'+identifier,name=('ChatGPT · Codex' if identifier=='codex' else name),kind=('chat' if identifier=='codex' else 'launcher'),catalogId=identifier,installed=installed.get(identifier,False)) for identifier,name,_,_ in CATALOG if identifier in self.config.catalog_agents]
+        if 'codex' in self.config.catalog_agents:
+            from .services.codex_agents import PROFILES
+            rows.append(dict(id='codex_team',name='Codex · Команда',kind='chat',catalogId='codex',installed=installed.get('codex',False)))
+            rows += [dict(id=identifier,name=name,model=model,kind='chat',catalogId='codex',installed=installed.get('codex',False)) for identifier,name,model,_ in PROFILES]
         for row in rows:
             if self.agent_limit_until.get(row['id'],float('inf'))<=time.time():self.agent_limits.pop(row['id'],None)
             row['limited']=self.agent_limits.get(row['id'],False)
@@ -477,6 +519,54 @@ class IslandController(QObject):
     def bind(self, window):
         self.window = window
         self.place()
+        QTimer.singleShot(0,self.apply_glass)
+
+    def apply_glass(self):
+        if not self.window:return
+        from .services.window_glass import apply_glass, _transparency_enabled, _Native
+        mode=self.config.glass_blur if self.config.island_theme=='glass' else 0
+        if getattr(self,'_surface_animating',False):mode=0
+        # The HWND-wide accent ignores rounded corners. Always remove it;
+        # desktop blur now belongs to a geometrically clipped compositor visual.
+        self.glass_result=apply_glass(int(self.window.winId()),0)
+        backing=getattr(self,'_backdrop',None)
+        if mode:
+            try:
+                if not _transparency_enabled() or not _Native().composed():
+                    raise OSError('Windows transparency disabled')
+                if backing is None:
+                    from .services.clipped_backdrop import ClippedBackdrop
+                    backing=ClippedBackdrop(self.window)
+                    self._backdrop=backing
+                    self.window.xChanged.connect(backing.move)
+                    self.window.yChanged.connect(backing.move)
+                    self.window.visibleChanged.connect(backing.move)
+                    self.window.visibilityChanged.connect(backing.move)
+                    self.window.destroyed.connect(backing.close)
+                    self.app.aboutToQuit.connect(backing.close)
+                backing.set_mode(mode)
+                self.glass_result=dict(applied=True,mode=mode,backend='clipped-composition',reason='')
+            except (OSError,ImportError,RuntimeError,ValueError,AttributeError) as exc:
+                if backing:backing.set_mode(0)
+                self.glass_result=dict(applied=False,mode=0,backend='',reason=type(exc).__name__)
+        elif backing:
+            backing.set_mode(0)
+        self._mask_geometry=None
+        self.changed.emit()
+
+    @Slot(bool)
+    def surfaceAnimating(self, active):
+        if active==getattr(self,'_surface_animating',False):return
+        self._surface_animating=active
+        if not self.window:return
+        # Resizing acrylic's backing store blocks the GUI thread on Windows.
+        # Morph the Qt surface first, restore native frost after it settles.
+        from .services.window_glass import apply_glass
+        if active:
+            apply_glass(int(self.window.winId()),0)
+            backing=getattr(self,'_backdrop',None)
+            if backing:backing.set_mode(0)
+        else:self.apply_glass()
 
     @Slot()
     def placeWindow(self):self.place()
@@ -491,17 +581,23 @@ class IslandController(QObject):
     @Slot(float, float, float, float, float)
     def mask(self, x, y, width, height, radius):
         if self.window:
-            geometry=tuple(round(v) for v in (x,y,width,height,radius))
+            dpr=self.window.devicePixelRatio()
+            geometry=tuple(round(v) for v in (x,y,width,height,radius))+(dpr,)
             if geometry==self._mask_geometry:return
             self._mask_geometry=geometry
             path = QPainterPath()
             # Flush top edge, two rounded bottom corners. Include the painted AA edge.
-            left,top,right,bottom=x-1,y-1,x+width+1,y+height+1
-            r=min(radius+1,width/2,height)
+            left,top,right,bottom=x,y,x+width,y+height
+            r=min(radius,width/2,height)
             path.moveTo(left,top);path.lineTo(right,top);path.lineTo(right,bottom-r)
-            path.quadTo(right,bottom,right-r,bottom);path.lineTo(left+r,bottom)
-            path.quadTo(left,bottom,left,bottom-r);path.closeSubpath()
-            self.window.setMask(QRegion(path.toFillPolygon().toPolygon()))
+            path.arcTo(right-2*r,bottom-2*r,2*r,2*r,0,-90);path.lineTo(left+r,bottom)
+            path.arcTo(left,bottom-2*r,2*r,2*r,270,-90);path.closeSubpath()
+            polygon=path.toFillPolygon()
+            self.window.setMask(QRegion(polygon.toPolygon()))
+            from .services.window_glass import clip_window
+            clip_window(int(self.window.winId()),[(round(p.x()*dpr),round(p.y()*dpr)) for p in polygon])
+            backing=getattr(self,'_backdrop',None)
+            if backing:backing.update(x,y,width,height,radius,dpr)
 
     def tick(self):
         history_status=self.chat_store.last_error if self.chat_store.persistent else ''
@@ -522,6 +618,8 @@ class IslandController(QObject):
         local = self.window.mapFromGlobal(point)
         inside = self.window.mask().contains(local)
         now = time.monotonic()
+        if self.recording and now-getattr(self,"_meter_update",0)>.1:
+            self._meter_update=now;self.changed.emit()
         gaze=(round(max(-1,min(1,(local.x()-self.window.width()/2)/220)),2),round(max(-1,min(1,(local.y()-28)/220)),2))
         if gaze!=self.gaze:
             self.gaze=gaze;self.characterChanged.emit()
@@ -534,7 +632,7 @@ class IslandController(QObject):
             elif now-self.hover_since>.5:self.level=3;self.changed.emit()
         else:self.hover_since=None
         if self.level>0 and not self.voice_only and not self.pinned and not self.approval and self.page!='onboarding' and not getattr(self,'dialog_active',False):
-            if inside or hot:
+            if inside or hot or getattr(self,'claude_window_interacting',False) or self.messengers.web.hovering() or (self.yandex.panel_visible and getattr(self,'music_hover',False)):
                 self.away_since = None
             elif self.away_since is None:
                 self.away_since = now
@@ -583,17 +681,118 @@ class IslandController(QObject):
     @Slot(str, str)
     def action(self, name, raw=''):
         data = json.loads(raw) if raw else {}
+        if name in ('account','academic'):
+            self.page='account';self.level=3;self.changed.emit();return
+        if name.startswith('account_'):
+            from .services.account_panel import handle
+            handle(self,name,data);return
+        if name.startswith('academic_'):
+            if self.academic:self.academic.action(name,data)
+            return
         if self.approval and name not in ('decision','question_answer','collapse','quit'):
             return
         self.last_active = time.monotonic()
         if self.mood=='sleepy':self.mood='idle';self.changed.emit()
+        if name in ('business','business_add'):
+            from .services import business_hub
+            self.business_error=''
+            try:
+                if name=='business_add':business_hub.add(data)
+                self.business_state=business_hub.snapshot()
+            except (ValueError,ArithmeticError):
+                self.business_error={'kk':'Атауды, күнді және соманы тексеріңіз.','ru':'Проверьте название, дату и сумму.','en':'Check the title, date and amount.'}[self.config.language]
+            self.page='business';self.level=3;self.changed.emit();return
+        if name.startswith('github_'):
+            from .services import github_import
+            state=getattr(self,'github_state',{})
+            self.github_state=state
+            if state.get('busy'):return
+            if name=='github_select':
+                path=QUrl(data.get('url','')).toLocalFile()
+                if path and Path(path).suffix.lower()=='.zip':
+                    state.update(path=path,filename=Path(path).name,status='')
+                else:state.update(path='',filename='',status='ZIP required')
+            else:
+                if name=='github_account':work=github_import.account
+                elif name=='github_login':work=github_import.login
+                elif name=='github_publish':
+                    archive=state.get('path','');owner=state.get('owner','');repo=data.get('repo','')
+                    work=lambda:github_import.publish(archive,repo,owner)
+                else:return
+                state.update(busy=True,status='')
+                def task():
+                    try:return True,work()
+                    except Exception as exc:return False,str(exc)
+                def done(result):
+                    ok,value=result
+                    state.update(busy=False,status=value)
+                    if name in ('github_account','github_login'):state['owner']=value if ok else ''
+                    elif ok:state.update(path='',filename='')
+                self.run_job(task,done)
+            self.changed.emit();return
+        if name.startswith('binance_'):
+            self.binance.action(name,data);return
+        if name=='home_agent_toggle':
+            identifier=data.get('id','')
+            if identifier not in {r['id'] for r in self.agent_cards()}:return
+            if not self.config.home_agents_custom:
+                self.config.home_agents=[r['id'] for r in self.agent_cards() if r.get('kind') not in ('launcher','setup')][:6]
+            self.config.home_agents_custom=True
+            if identifier in self.config.home_agents:self.config.home_agents.remove(identifier)
+            elif len(self.config.home_agents)<6:self.config.home_agents.append(identifier)
+            self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit();return
+        if name=='yandex_control':
+            self.yandex.control(data.get('action','toggle'),data.get('value',0),data.get('title'));return
+        if name=='now_playing_control':
+            if getattr(self,'media_command_loading',False):return
+            action=data.get('action','toggle')
+            if action not in ('toggle','next','previous','pause','play','seek'):return
+            media=self.current_media()
+            local=self.music_player.state
+            if (local.get('playing') and not media.get('playing')) or not media.get('session'):
+                if action=='seek' and data.get('title')!=local.get('title'):return
+                self.action('music_control',json.dumps(dict(action=action,value=data.get('value',0))));return
+            if media.get('source')=='kaito:yandex':
+                if action=='seek' and data.get('source')!='kaito:yandex':return
+                self.yandex.control(action,data.get('value',0),data.get('title'));return
+            source=self.media.get('source','current')
+            if action=='seek' and (data.get('source')!=source or data.get('title')!=self.media.get('title')):return
+            self.media_revision=getattr(self,'media_revision',0)+1;self.media_command_loading=True
+            def finished(value):
+                self.media=value;self.media_command_loading=False;self.media_next_poll=time.monotonic()+.2
+            def failed(_):
+                self.media_command_loading=False;self.media_next_poll=0
+            work=(lambda:platform_win.media_control(action,source,position=data.get('value'),expected_title=data.get('title'))) if action=='seek' else (lambda:platform_win.media_control(action,source))
+            self.run_media_job(work,finished,'unavailable',failed);return
         if name=='task_cancel':self.cancelled.set();self.stop_speech();self.task_phase=self.text('cancelled');self.changed.emit();return
         if name.startswith('workspace_'):self.workbench.action(name,data);return
         if name.startswith('spotify_'):self.spotify.action(name,data);return
+        if name=='spotify' or (name=='tab' and data.get('tab')=='music'):
+            self.level=3;self.away_since=None;self.changed.emit();self.musicWindowRequested.emit();return
+        if name=='music_window_hover':
+            self.music_hover=bool(data.get('active'));return
+        if name=='claude_window_interacting':
+            self.claude_window_interacting=bool(data.get('active'));return
+        if name=='claude_window' or name=='claude' or (name=='tab' and data.get('tab')=='claude'):
+            self.level=3;self.away_since=None;self.changed.emit();self.claudeWindowRequested.emit();return
+        if name=='music_window_visible':
+            if not data.get('visible'):self.music_hover=False
+            self.yandex.set_panel_visible(bool(data.get('visible')))
+            self.messengers.web.timer.start();self.messengers.web.arrange();return
+        if name=='side_windows_layout':
+            self.messengers.web.timer.start();self.messengers.web.arrange();return
+        if name=='yandex_browse':
+            if self.integration:self.yandex.browse(data.get('action','home'),data)
+            return
+        if name=='yandex_open':self.yandex.open(bool(data.get('login')));return
+        if name=='yandex_stop':self.yandex.close();return
         if name.startswith('messenger_'):self.messengers.action(name,data)
+        elif name=='translation_capture':self.prepare_screen(dict(operation='translate'))
+        elif name.startswith('translation_') or name.startswith('alarm_'):self.utilities.action(name,data)
+        elif name in ('translator','alarms'):self.page=name;self.level=3
         elif name=='dictionary_action':self.dictionary_action(data)
         elif name=='history_action':self.history_action(data)
-        elif name in ('dictionary','action_history','study','work','phone','guidance','appearance'):
+        elif name in ('dictionary','action_history','study','work','phone','guidance','appearance','quick_panel','home_agents','binance'):
             self.page=name;self.level=3;self.voice_only=False
             if name=='action_history':self.refresh_history()
             if name=='phone' and self.integration and not self.iphone_service.state['connected'] and not self.iphone_service.busy:self.iphone_service.refresh()
@@ -731,7 +930,7 @@ class IslandController(QObject):
                 self.config.name=self.config.name or 'Kaito'
                 self.config.voice_enabled=True;self.config.speak_answers=True
                 if (self.config.active_agent or self.config.provider)=='demo':
-                    self.config.provider='ollama';self.config.active_agent='ollama'
+                    self.config.provider='claude_cli';self.config.active_agent='claude_cli'
                 self.rebuild_provider()
             self.prepare_wake_ack()
             self.run_job(lambda:save_config(self.config),lambda _:None)
@@ -741,11 +940,20 @@ class IslandController(QObject):
             self.page='addons' if name=='addons' else '';self.tab=name if name!='addons' else self.tab;self.level=3
         elif name=='dock_toggle':
             tab=data.get('tab')
-            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help','dictionary','action_history','study','work','phone'):
+            if tab in ('home','chat','agents','camera','music','timer','mail','inbox','clipboard','notes','claude','messengers','whatsapp','telegram','instagram','personal','routines','screen_help','dictionary','action_history','study','work','phone','github','binance'):
                 if tab in self.config.dock_tabs:self.config.dock_tabs.remove(tab)
                 elif len(self.config.dock_tabs)<12:self.config.dock_tabs.append(tab)
-                if not self.config.dock_tabs:self.config.dock_tabs=['chat']
                 self.run_job(lambda:save_config(self.config),lambda _:None)
+        elif name=='claude_terminal':
+            prompt=data.get('prompt','')
+            if not isinstance(prompt,str) or len(prompt)>16000:return
+            cwd=str(data.get('cwd','')).strip() or None
+            self.claudeWindowRequested.emit()
+            if prompt:self.claude_console.send(prompt,self.config.claude_model,cwd)
+        elif name=='claude_console_stop':self.claude_console.stop()
+        elif name=='claude_console_clear':self.claude_console.clear()
+        elif name=='claude_console_draft':self.claude_console.set_draft(data.get('text',''),data.get('project'))
+        elif name=='claude_console_permission':self.claude_console.permission(str(data.get('id','')),data.get('allow') is True)
         elif name=='skin':
             from .services.skin_catalog import VALID_SKINS
             if data.get('skin') in VALID_SKINS:
@@ -764,7 +972,7 @@ class IslandController(QObject):
         elif name=='remove_agent':
             identifier=data.get('id')
             self.config.agent_profiles=[p for p in self.config.agent_profiles if p['id']!=identifier]
-            if self.config.active_agent==identifier:self.config.active_agent='ollama';self.rebuild_provider()
+            if self.config.active_agent==identifier:self.config.active_agent='claude_cli';self.rebuild_provider()
             def remove():
                 import keyring
                 try:keyring.delete_password('DoAI.Agents',identifier)
@@ -809,7 +1017,7 @@ class IslandController(QObject):
             else:
                 if action=='stop':self.music_request+=1
                 self.music_player.command(action,data.get('value',0))
-        elif name=='voice_reference':self.import_voice(data.get('url',''))
+        elif name=='voice_reference':self.import_voice(data.get('url',''),data.get('skin',''))
         elif name=='voice_preview':self.speak(self.text('voice_clone_preview'))
         elif name=='voice_stop':
             self.voice_cancel.set()
@@ -824,6 +1032,19 @@ class IslandController(QObject):
             if self.conversation_service.active:self.conversation_service.stop()
             elif self.recording:self.voice_stop.set()
             else:self.stop_speech()
+        elif name=='character_voice':
+            from .services.character_voice import normalize
+            skin=data.get('skin','')
+            row=dict(self.config.character_voices.get(skin,{}))
+            row.update({k:data[k] for k in ('mode','gender') if k in data})
+            valid=normalize({skin:row})
+            if skin not in valid:return
+            if valid[skin]['mode']=='natural' and not self.config.natural_voice_consent:
+                if data.get('consent') is not True:return
+                self.config.natural_voice_consent=True
+            self.stop_speech();self.config.character_voices[skin]=valid[skin]
+            self.run_job(lambda:save_config(self.config),lambda _:None)
+            self.prepare_wake_ack()
         elif name=='tts_voice':
             if data.get('mode') in ('system','clone','natural') and (data['mode']!='clone' or self.config.voice_reference):
                 if data['mode']=='natural' and not self.config.natural_voice_consent:
@@ -860,6 +1081,12 @@ class IslandController(QObject):
             self.place();self.action('hide')
         elif name == 'tab':
             self.tab, self.page, self.level = data['tab'], '', 3
+            if self.tab in ('translator','alarms'):self.page=self.tab
+            if self.integration and self.tab in ('instagram','telegram'):self.messengers.web.ensure(self.tab)
+            if self.tab=='binance' and self.integration and not self.binance.data['updated']:
+                self.binance.refresh()
+        elif name == 'microphones_refresh':
+            self.refresh_microphones()
         elif name == 'settings':
             self.page, self.level = 'settings', 3
         elif name == 'save_settings':
@@ -901,7 +1128,7 @@ class IslandController(QObject):
         elif name == 'about':
             self.show_card(self.text('about_island'))
         elif name == 'screen_vision':
-            self.confirm(self.text('screen_consent') if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else self.text('screen_consent_local'),self.prepare_screen)
+            self.confirm(self.text('screen_region_consent'),lambda:self.prepare_screen(data))
         elif name=='screen_analyze':self.analyze_screen(data)
         elif name=='screen_monitor_toggle':
             enabled=data.get('enabled') is True
@@ -950,9 +1177,10 @@ class IslandController(QObject):
             self.page,self.level='volume',3
             self.run_job(platform_win.volume_control,lambda value:setattr(self,'volume',value),'unavailable')
         elif name == 'volume_set':
-            self.run_job(lambda:platform_win.volume_control(data.get('value'),data.get('muted')),lambda value:setattr(self,'volume',value),'unavailable')
-        elif name == 'media' and self.config.music_enabled:
-            self.run_job(lambda:platform_win.media_control(data['action'],self.config.music_source),lambda value:setattr(self,'media',value),'unavailable')
+            self.volume_pending=dict(value=data.get('value'),muted=data.get('muted'))
+            if not self.volume_loading:self.volume_flush.start()
+        elif name == 'media':
+            self.run_job(lambda:platform_win.media_control(data['action'],'current'),lambda value:setattr(self,'media',value),'unavailable')
         elif name == 'clipboard_copy':
             item=next((r for r in self.clipboard_rows if r['id']==data['id']),None)
             if item:self.clipboard_service.copy(item)
@@ -1014,19 +1242,28 @@ class IslandController(QObject):
                 self.settings_error=self.text('invalid_settings');return
         if any(field in data and not re.fullmatch(r'[A-Za-z0-9_./:-]{1,120}',str(data[field])) for field in ('local_model','local_vision_model')):
             self.settings_error=self.text('invalid_settings');return
+        if isinstance(data.get('microphone_device'),str):
+            from .services.microphone import devices
+            devices.cache_clear()
+            if data['microphone_device'] in [d['id'] for d in devices()]:
+                self.config.microphone_device=data['microphone_device']
+                self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
+        for field,low,high in [('glass_sheen',0.,1.),('glass_opacity',.08,1.),('panel_radius',8,24)]:
+            if type(data.get(field)) in (int,float):setattr(self.config,field,max(low,min(high,data[field])))
+        if type(data.get('glass_blur')) is int and data['glass_blur'] in (0,1,2):self.config.glass_blur=data['glass_blur']
         old_hotkey=self.config.hotkey
-        if data.get('provider') in ('ollama','anthropic','demo'):self.config.active_agent=data['provider']
+        if data.get('provider') in ('claude_cli','anthropic','demo'):self.config.active_agent=data['provider']
         name = str(data.get('name', self.config.name)).strip()
         if not 1 <= len(name) <= 24:
             self.settings_error = self.text('name_required')
             return
         self.config.name = name
-        for field, choices in {'language': ('kk', 'ru', 'en'), 'speech_language': ('kk','ru','en'), 'island_theme': ('dark', 'light', 'system'),
+        for field, choices in {'language': ('kk', 'ru', 'en'), 'speech_language': ('kk','ru','en'), 'island_theme': ('dark', 'light', 'system', 'glass'), 'claude_model': ('sonnet','opus','haiku'),
                                'mascot_accessory': ('none', 'tymaq', 'glasses', 'headphones'),
-                               'provider': ('ollama', 'anthropic', 'demo')}.items():
+                               'provider': ('claude_cli', 'anthropic', 'demo')}.items():
             if data.get(field) in choices:
                 setattr(self.config, field, data[field])
-        for field in ('companion_enabled','companion_focus','companion_sleep','startup_briefing','open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
+        for field in ('claude_terminal','companion_enabled','companion_focus','companion_sleep','startup_briefing','open_on_hover','always_show_pill', 'reduce_motion', 'clipboard_enabled', 'music_enabled', 'voice_enabled', 'dictation_enabled','wake_word_enabled','speak_answers','hook_auto_peek','startup','save_history'):
             if type(data.get(field)) is bool:
                 setattr(self.config, field, data[field])
         if data.get('dictation_key') in ('Right Ctrl','Right Alt','F8','F9'):self.config.dictation_key=data['dictation_key']
@@ -1035,6 +1272,8 @@ class IslandController(QObject):
             self.conversation_service.stop()
             self.voice_cancel.set();self.voice_stop.set();self.wake_cancel.set()
             self.stop_speech()
+            from .local_voice import release_models
+            self.run_job(release_models,lambda _:None)
         elif not self.config.wake_word_enabled:
             self.wake_cancel.set()
             if self.voice_ack_pending or self.voice_wake_pending:self.stop_speech()
@@ -1072,8 +1311,13 @@ class IslandController(QObject):
         self.run_job(lambda:save_config(self.config),lambda _:None)
         self.settings_error = ''
         self.page = ''
+        self.apply_glass()
         self.place()
         self.rebuild_provider()
+
+    def run_media_job(self,function,completed,error='service_error',on_error=None):
+        function._fast_media=True
+        self.run_job(function,completed,error,on_error)
 
     def run_job(self, function, completed, error='service_error',on_error=None):
         job=Job(function,error)
@@ -1081,15 +1325,17 @@ class IslandController(QObject):
         def done(value):
             self.jobs.discard(job)
             completed(value)
-            self.changed.emit()
+            if getattr(function,'_fast_media',False):self.mediaChanged.emit()
+            else:self.changed.emit()
         def failed(key):
             self.jobs.discard(job)
             if on_error:on_error(key)
             else:
                 self.busy=False;self.show_card(self.text(key))
+            if getattr(function,'_fast_media',False):self.mediaChanged.emit()
         job.signals.done.connect(done)
         job.signals.failed.connect(failed)
-        self.pool.start(job)
+        (self.media_pool if getattr(function,'_fast_media',False) else self.pool).start(job)
 
     def set_notes(self, rows):
         self.notes=rows
@@ -1104,6 +1350,8 @@ class IslandController(QObject):
     def effective_config(self,identifier=None):
         from .services.agent_preferences import effective_config
         value=effective_config(self.config,identifier or self.config.active_agent or self.config.provider,self.agent_preferences)
+        from .services.character_voice import apply
+        value=apply(value,self.config.character_voices)
         value.chat_mode=self.chat_mode
         return value
 
@@ -1232,15 +1480,19 @@ class IslandController(QObject):
     def readonly_provider(self,vision=False,config=None):
         base=config or self.config
         identifier=base.active_agent or base.provider
-        if vision and (identifier!='anthropic' or not self.key):identifier='ollama'
+        if vision and (identifier!='anthropic' or not self.key):identifier='claude_cli'
         from .services.agent_preferences import effective_config
         cfg=effective_config(base,identifier,self.agent_preferences);cfg.share_personal_context=False
+        from .services.codex_agents import is_codex_agent
         if identifier=='anthropic' and self.key:
             from .ai.anthropic_provider import AnthropicProvider
             provider=AnthropicProvider(self.key,cfg)
-        elif identifier in ('claude_cli','catalog_codex'):
+        elif identifier=='codex_team':
+            from .services.codex_team import CodexTeam
+            provider=CodexTeam(cfg)
+        elif identifier=='claude_cli' or is_codex_agent(identifier):
             from .services.agent_chat import ClaudeCLI,CodexCLI,AppToolCLI
-            provider=AppToolCLI((ClaudeCLI if identifier=='claude_cli' else CodexCLI)(cfg),cfg)
+            provider=AppToolCLI(ClaudeCLI(cfg) if identifier=='claude_cli' else CodexCLI(cfg,identifier),cfg)
         elif identifier=='ollama':provider=OllamaProvider(cfg)
         else:
             from .services.agent_chat import CompatibleChat
@@ -1415,9 +1667,14 @@ class IslandController(QObject):
         previous=self.provider
         active=cfg.active_agent or cfg.provider
         profile=next((p for p in cfg.agent_profiles if p['id']==active and p['kind']=='compatible'),None)
-        if active in ('claude_cli','catalog_codex'):
+        from .services.codex_agents import is_codex_agent
+        if active=='codex_team':
+            from .services.codex_team import CodexTeam
+            from .services.agent_chat import AppToolCLI
+            self.provider=AppToolCLI(CodexTeam(cfg),cfg)
+        elif active=='claude_cli' or is_codex_agent(active):
             from .services.agent_chat import ClaudeCLI,CodexCLI,AppToolCLI
-            self.provider=AppToolCLI((ClaudeCLI if active=='claude_cli' else CodexCLI)(cfg),cfg)
+            self.provider=AppToolCLI(ClaudeCLI(cfg) if active=='claude_cli' else CodexCLI(cfg,active),cfg)
         elif profile:
             from .services.agent_chat import CompatibleChat
             self.provider=CompatibleChat(profile,cfg)
@@ -1547,13 +1804,61 @@ class IslandController(QObject):
         for path in cache.glob('*.png'):
             if path.resolve().parent==cache:path.unlink(missing_ok=True)
 
+    def flush_volume(self):
+        if self.volume_loading or self.volume_pending is None:return
+        pending=self.volume_pending;self.volume_pending=None;self.volume_loading=True
+        def done(value):
+            self.volume_loading=False
+            if value is not None and self.volume_pending is None:self.volume=value
+            if self.volume_pending is not None:self.volume_flush.start()
+        self.run_media_job(lambda:platform_win.volume_control(pending['value'],pending['muted']),done,'unavailable',lambda _:done(None))
+
+    def poll_media(self):
+        # Keep visible transport controls responsive, but avoid repeated WinRT
+        # session/COM work when the assistant is tucked away or playback is idle.
+        visible=self.level>0 or self.yandex.panel_visible
+        playing=bool(self.current_media().get('playing'))
+        interval=300 if visible and playing else 1000 if visible else 1500 if playing else 3000
+        if self.media_clock.interval()!=interval:self.media_clock.setInterval(interval)
+        if not self.media_loading and not self.media_command_loading and time.monotonic()>=self.media_next_poll:
+            self.media_next_poll=time.monotonic()+interval/1000
+            self.refresh_media()
+
     def refresh_media(self):
+        if self.media_loading:return
         self.media_loading=True
+        revision=self.media_revision
         def read():
-            try:return platform_win.media_control(source=self.config.music_source)
-            except Exception:return dict(self.media,available=False)
-        def done(value):self.media=value;self.media_loading=False
-        self.run_job(read,done)
+            try:
+                return platform_win.media_control(source='current')
+            except Exception:return None
+        def done(value):
+            self.media_loading=False
+            if value is None:return
+            volume=value.pop('_volume',self.volume)
+            if not self.volume_loading and self.volume_pending is None:self.volume=volume
+            if revision==self.media_revision:self.media=value
+            self.media_loading=False
+        self.run_media_job(read,done,on_error=lambda _:done(None))
+
+    def current_media(self):
+        from .services.yandex_music import selected_media
+        return selected_media(self.media,self.yandex.track)
+
+    @Property('QVariantMap',notify=mediaChanged)
+    def mediaState(self):return dict(self.current_media())
+
+    @Property('QVariantMap',notify=changed)
+    def yandexState(self):return self.yandex.snapshot()
+
+    @Property('QVariantMap',notify=mediaChanged)
+    def yandexMedia(self):return dict(self.yandex.track)
+
+    @Property('QVariantMap',notify=mediaChanged)
+    def volumeState(self):return dict(self.volume)
+
+    @Property(bool,notify=mediaChanged)
+    def mediaBusy(self):return self.media_command_loading
 
     def agent_name(self,identifier):
         return next((r['name'] for r in self.agent_cards() if r['id']==identifier),identifier)
@@ -1720,10 +2025,15 @@ class IslandController(QObject):
             elif mode=='dictation':self.page='voice_review';self.level=3
             elif mode=='wake_chat':
                 self.page='';self.level=1
-                from .services.voice_text import language_of
+                from .services.voice_text import language_of,NoSpeech
                 self.voice_language=language_of(text,self.voice_language)
                 if text:
                     self.followup_capture=False;self.send(text,spoken=True)
+                elif isinstance(text,NoSpeech):
+                    self.followup_capture=False;self.companion_turn=False;self.voice_only=False;self.level=0
+                elif not self.followup_capture and self.voice_empty_retries and not self._closing and not self.wake_paused:
+                    self.voice_empty_retries-=1
+                    self.start_capture('wake_chat')
                 elif self.followup_capture:
                     self.followup_capture=False;self.companion_turn=False;self.voice_only=False;self.level=0
                 else:self.speak_voice_answer(tr('voice_empty',self.voice_language))
@@ -1812,9 +2122,27 @@ class IslandController(QObject):
             self.voice_warm_active=False;self.voice_warm_model=model;self.voice_warm_at=time.monotonic()-450
         self.run_job(lambda:OllamaProvider(config).preload(cancelled),ready,'local_error',failed)
 
+    def refresh_microphones(self):
+        if self._closing:return
+        if self.microphone_refreshing:
+            self.microphone_timer.start();return
+        self.microphone_refreshing=True
+        self.wake_cancel.set();self.voice_cancel.set();self.voice_stop.set();self.stop_barge()
+        from .services.microphone import refresh_devices
+        def done(rows):
+            self.microphone_refreshing=False
+            self.changed.emit()
+            self.resume_wake()
+        def failed(_):
+            self.microphone_refreshing=False;self.changed.emit()
+        self.run_job(refresh_devices,done,'voice_error',failed)
+
     def start_wake(self):
         from . import local_voice
-        if self.wake_active or self.barge_monitor.active or self.barge_monitor.mic_busy or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
+        from .services.microphone import devices
+        if self.microphone_refreshing:return
+        if self.config.microphone_device and self.config.microphone_device not in {d['id'] for d in devices()}:return
+        if self.voice_only or self.wake_active or self.barge_monitor.active or self.barge_monitor.mic_busy or self.busy or self.recording or self.wake_followup or self.mood=='speaking' or self.clone_speech.active or self.natural_speech.active:return
         if self.conversation_service.active or self.conversation_service.pending:return
         if not self.config.name or not local_voice.available():return
         from .services.voice import wait_for_phrase
@@ -1855,6 +2183,7 @@ class IslandController(QObject):
         if command is not None and self.voice_ack_pending and not self.voice_wake_pending:return
         if not self.voice_wake_pending:
             self.voice_cancel=Event()
+            self.voice_empty_retries=1
             self.voice_only=True;self.voice_answer=None;self.wake_capture_pending=False
             self.level=1;self.page='';self.mood='listening'
             self.voice_wake_pending=True;self.wake_followup=True;self.voice_ack_pending=True
@@ -1983,12 +2312,21 @@ class IslandController(QObject):
             self.busy=False;self.voice_only=False;self.level=0;self.mood='idle';self.companion_turn=False
             if call.active:call.stop()
             self.changed.emit();return
+        from .services.barge_in import is_stop_request
+        if is_stop_request(text):
+            self.busy=False;self.voice_only=False;self.companion_turn=False
+            self.voice_empty_retries=0;self.followup_capture=False;self.level=0;self.mood='idle'
+            if call.active:call.stop()
+            self.changed.emit();return
         if call.active:
             if str(text).strip():call.ask(text,call.generation)
             else:call.listen(call.generation)
             return
         self.busy=False
         if str(text).strip():self.send(text,spoken=True)
+        elif self.voice_empty_retries and not self.wake_paused and not self.voice_cancel.is_set():
+            self.voice_empty_retries-=1
+            self.start_capture('wake_chat')
         else:
             self.voice_only=False;self.companion_turn=False;self.level=0;self.mood='idle';self.changed.emit()
 
@@ -2005,14 +2343,20 @@ class IslandController(QObject):
         if generation!=self.barge_generation:return
         self.barge_generation=None;self.changed.emit()
 
-    def import_voice(self,url):
+    def import_voice(self,url,skin=""):
+        from .services.skin_catalog import ANIME_SKINS
+        if skin and skin not in ANIME_SKINS:return
         from .services.clone_voice import import_reference
         self.stop_speech();self.voice_import_request+=1;request=self.voice_import_request
         self.voice_importing=True;self.voice_status=''
         def imported(sample):
             if request!=self.voice_import_request:return
-            self.voice_importing=False;self.config.voice_reference=sample['file'];self.config.voice_name=sample['name']
-            self.config.tts_voice='clone';self.config.speak_answers=True;self.clone_ready=self.clone_speech.available
+            self.voice_importing=False
+            if skin:
+                self.config.character_voices[skin]=dict(mode='clone',gender='male',reference=sample['file'],name=sample['name'])
+            else:
+                self.config.voice_reference=sample['file'];self.config.voice_name=sample['name'];self.config.tts_voice='clone'
+            self.config.speak_answers=True;self.clone_ready=self.clone_speech.available
             self.voice_status='voice_clone_ready';self.run_job(lambda:save_config(self.config),lambda _:None);self.changed.emit()
         def failed(key):
             if request==self.voice_import_request:self.voice_importing=False;self.voice_status=key;self.changed.emit()
@@ -2036,7 +2380,7 @@ class IslandController(QObject):
             return
         if effective.tts_voice=='clone' and not fast:
             self.speech_callback=finished
-            self.clone_speech.speak(text,language or self.config.language,data_dir()/'voices'/self.config.voice_reference)
+            self.clone_speech.speak(text,language or self.config.language,data_dir()/'voices'/effective.voice_reference)
             return
         from PySide6.QtTextToSpeech import QTextToSpeech
         from PySide6.QtCore import QLocale
@@ -2067,6 +2411,10 @@ class IslandController(QObject):
         if matching is None and speech_language=='kk':matching=next((locale for locale in locales if locale.language()==QLocale('ru').language()),None)
         if matching is None and locales:matching=locales[0]
         if matching:self.speech.setLocale(matching)
+        from PySide6.QtTextToSpeech import QVoice
+        wanted=QVoice.Male if effective.natural_voice_gender=='male' else QVoice.Female
+        chosen=next((v for v in self.speech.availableVoices() if v.gender()==wanted),None)
+        if chosen:self.speech.setVoice(chosen)
         self.speech_callback=finished
         if not locales:
             self.speech_callback=None
@@ -2151,39 +2499,68 @@ class IslandController(QObject):
             self.attachment_size+=size
             if content.get('type')=='image':self.attachment_preview=QUrl.fromLocalFile(str(Path(path).resolve())).toString()
             self.level,self.tab=3,'chat'
-        self.run_job(lambda:load_attachment(path),loaded,'attachment_error')
+        self.run_job(lambda:load_attachment(path, local=isinstance(self.provider, OllamaProvider)),loaded,'attachment_error')
 
-    def prepare_screen(self):
+    def capture_claude_request(self,text,spoken=False):
+        """One confirmed screenshot, submitted only for this user request."""
         if not self.window or self.busy:return
+        self.window.hide()
+        def capture():
+            import base64
+            from PySide6.QtCore import QByteArray,QBuffer,QIODevice
+            try:
+                picture=self.window.screen().grabWindow(0)
+                if picture.isNull():raise ValueError('capture_failed')
+                picture=picture.scaled(1600,1000,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+                raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly)
+                if not picture.save(buffer,'PNG'):raise ValueError('capture_failed')
+                buffer.close()
+                self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode('ascii')))]
+                self.window.show();self.send(text,spoken=spoken)
+            except Exception:
+                self.window.show();self.show_card(self.text('screen_unavailable'))
+        QTimer.singleShot(250,capture)
+
+    def prepare_screen(self,data=None):
+        if not self.window or self.busy or getattr(self,'_region_picker',None):return
+        options=data or {}
+        self.screen_options=dict(operation=options.get('operation','help'),goal=str(options.get('goal',''))[:1500])
         self.window.hide()
         QTimer.singleShot(250,self.capture_screen)
 
     def capture_screen(self):
-        import base64
-        from PySide6.QtCore import QByteArray,QBuffer,QIODevice
+        from .services.region_picker import RegionPicker
         try:
             picture=self.window.screen().grabWindow(0)
             if picture.isNull():raise ValueError('capture_failed')
             self.screen_picture=picture
             geometry=self.window.screen().geometry()
             self.screen_geometry=dict(x=geometry.x(),y=geometry.y(),width=geometry.width(),height=geometry.height())
-            self.screen_destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'ollama'
-            picture=picture.scaled(1600,1200,Qt.KeepAspectRatio,Qt.SmoothTransformation)
-            raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
-            self.screen_preview='data:image/png;base64,'+base64.b64encode(bytes(raw)).decode()
-            self.page,self.level='screen_help',3
-        except Exception:self.show_card(self.text('service_error'))
-        finally:self.window.show();self.changed.emit()
+            self.screen_destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'claude_cli'
+            picker=RegionPicker(self.window.screen(),picture,self.config.language)
+            self._region_picker=picker
+            def selected(data):
+                self._region_picker=None
+                self.window.show()
+                self.analyze_screen(dict(data,**getattr(self,'screen_options',{})))
+                self.changed.emit()
+            def cancelled():
+                self._region_picker=None;self.screen_picture=None;self.screen_preview=''
+                self.window.show();self.changed.emit()
+            picker.selected.connect(selected);picker.cancelled.connect(cancelled)
+            picker.show();picker.activateWindow();picker.setFocus()
+        except Exception:
+            self.screen_picture=None;self.window.show();self.show_card(self.text('screen_unavailable'))
 
     def analyze_screen(self,data):
         if self.screen_picture is None or self.busy:return
-        destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'ollama'
+        destination='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'claude_cli'
         if destination!=getattr(self,'screen_destination',destination):
             picture=self.screen_picture
             def approved():
                 if picture is self.screen_picture:
                     self.screen_destination=destination;self.analyze_screen(data)
-            self.confirm(self.text('screen_consent' if destination=='anthropic' else 'screen_consent_local'),approved);return
+            self.confirm(self.text('screen_region_consent'),approved);return
         from .services.screen_selection import selection_rect,screen_prompt
         from PySide6.QtCore import QByteArray,QBuffer,QIODevice
         import base64
@@ -2196,7 +2573,9 @@ class IslandController(QObject):
             raw=QByteArray();buffer=QBuffer(raw);buffer.open(QIODevice.WriteOnly);picture.save(buffer,'PNG');buffer.close()
             self.attachments=[dict(type='image',source=dict(type='base64',media_type='image/png',data=base64.b64encode(bytes(raw)).decode()))]
             self.screen_picture=None;self.screen_preview=''
-            if data.get('operation')=='guide':
+            if data.get('operation')=='translate':
+                attachments,self.attachments=self.attachments,[];self.utilities.translate(attachments)
+            elif data.get('operation')=='guide':
                 attachments,self.attachments=self.attachments,[]
                 self.run_guidance(attachments,region,data.get('goal') or self.text('guide_default_goal'))
             else:self.explain_selection(screen_prompt(data.get('operation'),self.config.language)+(('\n'+str(data['goal'])[:1500]) if data.get('goal') else ''))
@@ -2204,6 +2583,18 @@ class IslandController(QObject):
 
     def explain_selection(self,prompt):
         attachments,self.attachments=self.attachments,[]
+        self.chat_store.update(self.messages,self.config.active_agent or self.config.provider)
+        self.config.save_history=True;self.chat_store.persistent=True
+        save_config(self.config)
+        agent='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'claude_cli'
+        row=self.chat_store.new(agent)
+        title={'kk':'Экран талдауы','ru':'Анализ экрана','en':'Screen analysis'}.get(self.config.language,'Screen analysis')
+        self.messages=[dict(role='user',text=title+' · '+time.strftime('%H:%M')+'\n'+prompt)]
+        self.chat_mode=row['mode'];self.config.active_agent=agent
+        self.rebuild_provider()
+        self.voice_only=False;self.level=3;self.page='';self.tab='chat'
+        self.chat_store.update(self.messages,agent)
+        self.changed.emit()
         self.busy=True;self.cancelled=Event();cancelled=self.cancelled;config=copy.deepcopy(self.config)
         def work():
             from .services.agent_router import checked
@@ -2213,8 +2604,12 @@ class IslandController(QObject):
             finally:attachments.clear()
         def done(answer):
             self.busy=False
-            if not cancelled.is_set():self.show_card(str(answer))
-        def failed(key):self.busy=False;self.show_card(self.text(key))
+            if not cancelled.is_set():
+                self.messages.append(dict(role='assistant',text=str(answer)))
+                self.chat_store.update(self.messages,agent)
+                self.provider.history=[dict(role=m['role'],content=m['text']) for m in self.messages][-12:]
+                self.changed.emit()
+        def failed(key):done(self.text(key))
         self.run_job(work,done,'service_error',failed)
 
     def append_token(self,token):
@@ -2231,6 +2626,16 @@ class IslandController(QObject):
             self.voice_only=True
         text=str(text).strip()
         if self.busy or not self.config.name or (not text and not self.attachments):return
+        from .services.screen_monitor import screen_question
+        from .services.voice_commands import parse_sequence
+        if not self.attachments and screen_question(text):
+            self.confirm(self.text('screen_consent'),lambda:self.capture_claude_request(text,spoken));return
+        if self.config.active_agent=='claude_cli' and self.config.claude_terminal and not spoken and not self.attachments and parse_sequence(text) is None:
+            if self.attachments:
+                self.show_card({'kk':'Файлды Claude терминалында қосыңыз.','ru':'Добавьте файл в терминале Claude.','en':'Attach the file in the Claude terminal.'}[self.config.language]);return
+            self.claudeWindowRequested.emit()
+            self.claude_console.send(text,self.config.claude_model)
+            return
         self.last_active=time.monotonic()
         if self.workbench.store.data.get('auto'):
             from .services.project_hub import preferred_agent
@@ -2244,9 +2649,9 @@ class IslandController(QObject):
             try:self.attachments=[self.screen_monitor.attachment()]
             except ValueError:
                 self.show_card({'kk':'Экран қолжетімсіз. Бақылауды тоқтатып, қайта қосыңыз.','ru':'Экран недоступен. Выключите и снова включите наблюдение.','en':'Screen unavailable. Stop and restart screen context.'}[self.config.language]);return
-        from .services.voice_commands import parse_command
+        from .services.voice_commands import parse_sequence
         from .services.companion import companion_intent,messenger_briefing,startup_briefing,expression_for_reply,conversation_reply
-        command=parse_command(text) if not self.attachments else None
+        command=parse_sequence(text) if not self.attachments else None
         intent=companion_intent(text) if not self.attachments else None
         personal_command=not self.attachments and self.personal_store.matches(text)
         from .services.action_history import history_intent
@@ -2255,7 +2660,8 @@ class IslandController(QObject):
         from .services.scenarios import match_routine
         routine=match_routine(text,self.routines) if not self.attachments else None
         if spoken:self.companion_turn=bool(self.config.companion_enabled and command is None and routine is None and intent!='stop')
-        local_answer=None
+        from .services.business_hub import reply as business_reply
+        local_answer=business_reply(text,self.voice_language if spoken else self.config.language) if not self.attachments else None
         if intent=='messages':local_answer=messenger_briefing(self.messengers.states,self.voice_language if spoken else self.config.language,self.config.messenger_services)
         elif intent=='briefing':
             language=self.voice_language if spoken else self.config.language
@@ -2276,11 +2682,9 @@ class IslandController(QObject):
         provider=self.provider
         provider.voice_reply=spoken
         routing_active=self.config.active_agent or self.config.provider
-        if monitored_screen or (attachments and routing_active not in ('ollama','anthropic')):
-            vision_config=self.effective_config('ollama');vision_config.provider='ollama'
-            provider=OllamaProvider(vision_config);provider.tools=self.tools;provider.tool_names=set(self.tools)
-            provider.voice_reply=spoken
-            routing_active='ollama'
+        if attachments:
+            provider=self.readonly_provider(vision=True);provider.voice_reply=spoken
+            routing_active='anthropic' if (self.config.active_agent or self.config.provider)=='anthropic' and self.key else 'claude_cli'
         blocked=self.blocked_voice_agents()
         reply_language=self.voice_language if spoken else self.config.language
         routing_config=copy.deepcopy(self.config);routing_config.language=reply_language
@@ -2299,7 +2703,7 @@ class IslandController(QObject):
             executed.append(name)
             return dispatcher(name,args)
         def primary_reply():
-            if command is not None:return self.command_service.execute(command,cancelled,reply_language)
+            if command is not None:return self.command_service.execute_sequence(command,cancelled,reply_language)
             if isinstance(provider,DemoProvider):
                 if text.casefold() in ('open notepad','открой блокнот','блокнот аш'):
                     result=dispatch('open_application',{'app_name':'notepad'})
@@ -2416,6 +2820,10 @@ class IslandController(QObject):
         self.study_generation+=1
         self.stop_barge();self.barge_monitor.release()
         self.spotify.close()
+        self.yandex.close()
+        self.utilities.cancelled.set();self.utilities.timer.stop()
+        self.claude_console.shutdown()
+        if self.academic:self.academic.cancelled.set()
         if self.messengers:self.messengers.shutdown()
         self.conversation_service.stop()
         if self.window:self.window.hide()
@@ -2427,17 +2835,21 @@ class IslandController(QObject):
         if hasattr(self,'speech'):self.speech.stop()
         for request in self.requests.values():request['event'].set()
         self.clock.stop()
+        self.media_clock.stop()
         self.hotkey.unregister()
         if self.integration:self.app.removeNativeEventFilter(self.native_filter)
         if self.relay:
             self.relay.heartbeat=0
             self.run_job(self.relay.close,lambda _:None)
         self.shutdown_timer=QTimer(self)
-        self.shutdown_timer.timeout.connect(lambda:self.app.quit() if self.pool.activeThreadCount()==0 else None)
+        self.shutdown_timer.timeout.connect(lambda:self.app.quit() if self.pool.activeThreadCount()==0 and self.media_pool.activeThreadCount()==0 else None)
         self.shutdown_timer.start(50)
 
 
 def main():
+    if '--yandex-smoke-test' in sys.argv:
+        from .services.yandex_music import smoke_test
+        return smoke_test()
     if "--workspace-smoke-test" in sys.argv:
         from .services.workbench import smoke_test
         return smoke_test()
@@ -2471,6 +2883,15 @@ def main():
         from .services.voice_commands import smoke_test
         return smoke_test()
     camera_smoke='--camera-smoke-test' in sys.argv
+    if '--media-diagnostics' in sys.argv:
+        try:
+            result=platform_win.media_control(source='spotify')
+            result={key:result.get(key) for key in ('available','session','source','playing','position','duration')}
+        except Exception as error:
+            result={'error':type(error).__name__,'detail':str(error)}
+        target=data_dir()/'media-diagnostics.json';target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_text(json.dumps(result),encoding='utf-8')
+        return 0
     messenger_smoke='--messenger-smoke-test' in sys.argv
     features_smoke='--features-smoke-test' in sys.argv
     smoke=camera_smoke or messenger_smoke or features_smoke or '--smoke-test' in sys.argv
@@ -2480,23 +2901,32 @@ def main():
     if '--music-smoke-test' in sys.argv:
         from .services.music import smoke_test
         return smoke_test()
-    if '--legacy' in sys.argv or '--voice-smoke-test' in sys.argv:
+    if '--voice-smoke-test' in sys.argv:
         from .app import main as legacy
         return legacy()
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setApplicationName('Do AI')
     app.setQuitOnLastWindowClosed(False)
+    account_root=data_dir()
     if not smoke:
         from .services.instance import InstanceGuard
-        instance=InstanceGuard(data_dir(),app)
-        if not instance.acquire(lambda:bridge.wake()):return 0
+        instance=InstanceGuard(account_root,app)
+        def reveal():
+            current=getattr(app,'kaito_bridge',None)
+            if current:current.wake()
+            else:
+                for widget in app.topLevelWidgets():widget.show();widget.raise_();widget.activateWindow()
+        if not instance.acquire(reveal):return 0
+        from .services.account_ui import authenticate
+        if not authenticate(app,account_root):return 0
     from PySide6.QtQuickControls2 import QQuickStyle
     QQuickStyle.setStyle('Basic')
     engine = QQmlApplicationEngine()
     warnings=[]
     if smoke:engine.warnings.connect(lambda errors:warnings.extend(error.toString() for error in errors))
     bridge = IslandController(app, integration=not smoke)
+    app.kaito_bridge=bridge
     if features_smoke:
         bridge.config.name='Preview';bridge.config.voice_enabled=False;bridge.config.wake_word_enabled=False
         bridge.clock.stop();bridge.pinned=True;bridge.level=3;bridge.page='personal'
@@ -2511,8 +2941,12 @@ def main():
     if not engine.rootObjects():
         return 2
     bridge.bind(engine.rootObjects()[0])
+    if not smoke and '--claude-window' in sys.argv:
+        QTimer.singleShot(350,lambda:bridge.action('claude_window',''))
+    if not smoke and ('--academic-window' in sys.argv or '--profile' in sys.argv):
+        QTimer.singleShot(350,lambda:bridge.action('account',''))
     if features_smoke:
-        pages=['personal','routines','agent_style','screen_help','dictionary','action_history','study','work','phone','guidance'];loaded=[]
+        pages=['personal','routines','agent_style','screen_help','dictionary','action_history','study','work','phone','guidance','business'];loaded=[]
         waiting_since=[time.monotonic()]
         def next_feature():
             loader=bridge.window.findChild(QObject,'islandPageLoader')
@@ -2529,7 +2963,14 @@ def main():
         QTimer.singleShot(50,next_feature)
     elif smoke:
         def smoke_done():
-            (data_dir()/('messenger-smoke.json' if messenger_smoke else 'camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested,'inline':engine.rootObjects()[0].property('messengerExpanded')}),encoding='utf-8')
+            (data_dir()/('messenger-smoke.json' if messenger_smoke else 'camera-smoke.json' if camera_smoke else 'qml-smoke.json')).write_text(json.dumps({'loaded':True,'warnings':warnings,'camera_off':not bridge.camera_service.requested,'inline':engine.rootObjects()[0].property('messengerExpanded'),'glass':bridge.glass_result}),encoding='utf-8')
             bridge.shutdown()
         QTimer.singleShot(4000 if messenger_smoke else 1200,smoke_done)
-    return app.exec()
+    result=app.exec()
+    if not smoke and app.property('accountLogout'):
+        import subprocess
+        instance.server.close()
+        environment=dict(os.environ,DOAI_DATA_DIR=str(account_root))
+        command=[sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).resolve().parents[1]/'main.py')]
+        subprocess.Popen(command,env=environment,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    return result

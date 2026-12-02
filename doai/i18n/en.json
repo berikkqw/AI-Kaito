@@ -1,4 +1,5 @@
 {
+  "tab_github": "GitHub",
   "home_hint": "How can I help today? Choose an action or type a question.",
   "ask": "Ask {name}...",
   "voice": "Local voice input",
@@ -75,7 +76,7 @@
   "attachment_large": "Choose files up to 10 MB each, with a combined maximum of 20 MB.",
   "attachment_error": "Could not read that file. Choose a text, PDF, PNG, JPEG or WebP file.",
   "attached": "Attached: {name}",
-  "attachment_filter": "Supported files (*.txt *.md *.csv *.json *.log *.pdf *.png *.jpg *.jpeg *.webp)",
+  "attachment_filter": "Supported files (*.txt *.md *.csv *.json *.log *.pdf *.docx *.png *.jpg *.jpeg *.webp)",
   "attachment_prompt": "Please review the attached files.",
   "remove_key": "Remove saved API key",
   "key_hint": "Leave empty to keep the saved key.",
@@ -119,7 +120,7 @@
   "speak_answers": "Read answers aloud",
   "always_on_top": "Keep above other windows",
   "screen_vision": "Analyze screen",
-  "screen_consent": "Capture this display? It may contain private information. After reviewing your question, press Enter to send the image to Anthropic. Nothing is saved to disk.",
+  "screen_consent": "A screenshot will be sent to Claude for analysis. Continue?",
   "screen_error": "Could not capture the screen.",
   "screen_question": "Describe this screen and suggest the next step. Do not take actions yet.",
   "screen_ready": "Screen attached. Edit the question and press Enter to send, or Escape to discard.",
@@ -381,7 +382,7 @@
   "music_add": "Add music",
   "music_search": "Search…",
   "music_select": "Choose a track",
-  "music_empty": "Add songs from your computer with ＋.",
+  "music_empty": "Add songs from your computer with +.",
   "music_no_favorites": "Tap a heart to save a favorite.",
   "music_remove": "Remove from library",
   "music_shuffle": "Shuffle",
@@ -515,5 +516,10 @@
   "phone_file_saved": "File saved in phone-inbox.",
   "guide_invalid": "No reliable guidance could be read from the image. Select a clearer area and capture again.",
   "guide_default_goal": "Explain the visible main controls.",
-  "action_read_document": "Read document and send its contents to Anthropic: {path}"
+  "action_read_document": "Read document and send its contents to Anthropic: {path}",
+  "ollama_removed": "Ollama was removed. Sign in under Claude Code. Local screen/camera analysis is disabled.",
+  "tab_binance": "Binance",
+  "screen_region_consent": "The area you select will be sent to Claude for analysis. The image is not saved to disk. Continue?",
+  "tab_translator": "Translator",
+  "tab_alarms": "Alarms"
 }

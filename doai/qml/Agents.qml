@@ -33,8 +33,9 @@ ScrollView {
             ActionButton { symbol:"agents";text:win.tr("agent_catalog");onClicked:win.act("catalog") }
             ActionButton { symbol:root.adding?"close":"plus";text:win.tr(root.adding?"cancel":"add_agent");primary:root.adding;onClicked:{if(root.adding)root.adding=false;else root.loadSetup({})} }
         }
+        RoundedCombo { id:agentFilter;Layout.fillWidth:true;model:[win.t("Барлығы · A–Z","Все · A–Z","All · A–Z"),win.t("Дайын","Готовы","Ready"),win.t("Жергілікті","Локальные","Local")] }
         GridLayout { visible:!root.adding;Layout.fillWidth:true;columns:4;columnSpacing:7;rowSpacing:7
-            Repeater { model:win.agentItems.filter(function(a){return a.kind!=="launcher"})
+            Repeater { model:win.agentItems.filter(function(a){return a.kind!=="launcher"&&(agentFilter.currentIndex!==1||a.status==="ready")&&(agentFilter.currentIndex!==2||a.id==="ollama")}).sort(function(a,b){return (a.name||a.id).localeCompare(b.name||b.id)})
                 Button { id:agentTile;required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:110;implicitHeight:88;enabled:!win.s.busy;hoverEnabled:true
                     readonly property real remaining:win.remaining(modelData)
                     readonly property color brand:win.brandColor(modelData)

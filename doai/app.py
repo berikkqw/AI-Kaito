@@ -445,7 +445,7 @@ class Window(QWidget):
             self.confirmed_paths.add(str(Path(path).resolve()))
             self.show_text(self.t('attached', name=Path(path).name))
             self.pill.focus_input()
-        self.start_job(Job(lambda: load_attachment(path), 'attachment_error'), loaded)
+        self.start_job(Job(lambda: load_attachment(path, local=isinstance(self.provider, OllamaProvider)), 'attachment_error'), loaded)
 
     def show_settings(self, onboarding: bool = False) -> None:
         if self.busy:

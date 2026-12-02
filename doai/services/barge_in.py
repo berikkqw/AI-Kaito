@@ -6,6 +6,8 @@ first word is retained in a short RAM-only pre-roll. WASAPI loopback is used
 only as an echo reference, never transcribed or saved. This is conservative
 echo rejection, not a substitute for a hardware echo-cancelling microphone.
 """
+from doai.services.microphone import input_stream
+
 from collections import deque
 import threading
 import time
@@ -15,6 +17,13 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 RATE = 16000
 BLOCK = 640  # 40 ms; three positive blocks confirm an interruption.
+
+
+def is_stop_request(text):
+    import re
+    normalized = re.sub(r'[^\w\s]', ' ', str(text).casefold())
+    normalized = ' '.join(normalized.split())
+    return normalized in ('тоқта', 'замолчи', 'кайто тоқта', 'кайто замолчи')
 
 
 def rms(audio):
@@ -218,7 +227,8 @@ class BargeInMonitor(QObject):
                     finally:
                         self._microphone_busy.clear()
                         self._microphone_lock.release()
-                    break
+                    if self._capturing_generation == token:
+                        break
         except Exception:
             if not cancelled.is_set():
                 # Device/driver exceptions may contain private device names.
@@ -247,7 +257,7 @@ class BargeInMonitor(QObject):
         # microphone VAD, which would interrupt on the assistant's own voice.
         with platform_win.LoopbackCapture() as reference:
             resampler = ReferenceResampler(reference.format.contents.nSamplesPerSec)
-            with sd.InputStream(samplerate=RATE, channels=1, dtype='float32', blocksize=BLOCK) as microphone:
+            with input_stream(samplerate=RATE, channels=1, dtype='float32', blocksize=BLOCK) as microphone:
                 while not cancelled.is_set():
                     audio, overflow = microphone.read(BLOCK)
                     if cancelled.is_set():
@@ -271,14 +281,13 @@ class BargeInMonitor(QObject):
                             # Publish the token before queuing the Qt signal.
                             # TTS completion may already be queued on the GUI
                             # thread and must preserve this detected utterance.
-                            if not self._mark_capturing(token):
+                            if not self.current(token):
                                 return
                             triggered = True
                             gate.frozen = True
                             chunks.extend(preroll)
                             started = now
                             endpoint.feed(True, BLOCK * 3)
-                            self._interrupt.emit(token)
                         continue
                     chunks.append(clean)
                     if endpoint.feed(speaking, len(clean)) or now - started > 25:
@@ -286,6 +295,11 @@ class BargeInMonitor(QObject):
         if cancelled.is_set() or not triggered or not chunks:
             return
         audio = np.concatenate(chunks)
-        text = local_voice.transcribe(audio, language, cancelled, hint=recognition_hint(), speech_segment=True)
-        if not cancelled.is_set():
-            self._result.emit(token, text)
+        text = local_voice.transcribe(audio, language, cancelled, speech_segment=True, fast=True)
+        if not cancelled.is_set() and not is_stop_request(text) and language in ('kk', 'ru'):
+            other = 'ru' if language == 'kk' else 'kk'
+            text = local_voice.transcribe(audio, other, cancelled, speech_segment=True, fast=True)
+        if not cancelled.is_set() and is_stop_request(text):
+            if self._mark_capturing(token):
+                self._interrupt.emit(token)
+                self._result.emit(token, text)

@@ -67,3 +67,23 @@ def test_selecting_reference_enables_cloned_answers_and_persists(qt_app,tmp_path
         assert (data_dir()/'voices'/bridge.config.voice_reference).exists()
         assert load_config().tts_voice=='clone'
     finally:bridge.clone_speech.release();bridge.pool.waitForDone(5000);qt_app.processEvents()
+
+
+def test_character_sample_does_not_replace_other_characters(qt_app,tmp_path):
+    from doai.island import IslandController
+    from PySide6.QtTest import QTest
+    file=tmp_path/'Character sample.wav';wav(file)
+    bridge=IslandController(qt_app,integration=False);bridge.clock.stop()
+    try:
+        bridge.action('voice_reference',json.dumps(dict(url=QUrl.fromLocalFile(str(file)).toString(),skin='naruto')))
+        bridge.pool.waitForDone(5000);QTest.qWait(100);bridge.pool.waitForDone(5000);qt_app.processEvents()
+        assert bridge.config.character_voices['naruto']['mode']=='clone'
+        assert bridge.config.character_voices['naruto']['reference']
+        assert bridge.config.voice_reference==''
+        assert 'sakura' not in bridge.config.character_voices
+        assert load_config().character_voices['naruto']['name']=='Character sample'
+        bridge.action('character_voice',json.dumps(dict(skin='sakura',mode='natural',gender='female',consent=True)))
+        assert bridge.config.character_voices['sakura']['gender']=='female'
+        assert bridge.config.character_voices['naruto']['mode']=='clone'
+    finally:
+        bridge.clone_speech.release();bridge.pool.waitForDone(5000);qt_app.processEvents()

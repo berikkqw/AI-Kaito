@@ -1,4 +1,4 @@
-"""Local, half-duplex conversation: listen → infer → speak → listen.
+"""Half-duplex conversation using local transcription and Claude text replies: listen → infer → speak → listen.
 
 Generation tokens prevent cancelled workers or speech callbacks restarting a mic.
 Camera frames only enter a fresh local provider and are removed after each turn.
@@ -6,7 +6,7 @@ Camera frames only enter a fresh local provider and are removed after each turn.
 import copy
 from threading import Event
 from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer
-from ..ai.ollama_provider import OllamaProvider
+from .agent_chat import ClaudeCLI,AppToolCLI
 
 
 class Conversation(QObject):
@@ -100,19 +100,26 @@ class Conversation(QObject):
 
     def ask(self, text, generation):
         b = self.bridge
-        from .voice_commands import parse_command
+        from .voice_commands import parse_sequence
         from ..permissions import PermissionManager
         from ..tools.dispatcher import ToolDispatcher
-        command=parse_command(text)
-        try:attachments = [self.camera.snapshot()] if self.camera.requested and command is None else []
-        except ValueError as error:
-            self.fail(str(error), generation); return
-        # This provider is always local, regardless of the main chat's agent.
-        config=b.effective_config('ollama') if hasattr(b,'effective_config') else copy.deepcopy(b.config)
-        config.provider='ollama'
-        provider = OllamaProvider(config); provider.tools = {} if attachments else b.tools
+        # Use the same exact, whole-utterance fast path as wake-name chat.
+        # A second unknown/negated step must not execute the first step alone.
+        commands=parse_sequence(text)
+        spoken_turn=self.active
+        language=b.recognition_language() if spoken_turn else b.config.language
+        if self.camera.requested and commands is None:
+            self.fail('ollama_removed',generation);return
+        attachments = []
+        # Transcription stays local; text replies use the selected Claude account.
+        config=copy.deepcopy(b.effective_config('claude_cli') if hasattr(b,'effective_config') else b.config)
+        config.provider='claude_cli';config.active_agent='claude_cli';config.language=language
+        provider = AppToolCLI(ClaudeCLI(config),config); provider.tools = {} if attachments else b.tools
         provider.history = copy.deepcopy(self.history[-8:])
-        provider.keep_alive = '2m'
+        # Voice calls previously used the UI language and the ordinary chat
+        # prompt, even when recognition was explicitly set to Kazakh/Russian.
+        provider.voice_reply = spoken_turn
+        provider.keep_alive = '10m' if spoken_turn and not attachments else '2m'
         answer_row = dict(role='assistant', text='')
         b.messages.extend([dict(role='user', text=text), answer_row]); b.messages = b.messages[-100:]
         self.owns_turn = True; self.pending = True; b.busy = True; b.mood = 'thinking'; self.update('call_thinking')
@@ -121,12 +128,12 @@ class Conversation(QObject):
         dispatcher=ToolDispatcher(manager,lambda _:None,provider.tools)
         def work():
             try:
-                if command is not None:
-                    answer=b.command_service.execute(command,cancel)
+                if commands is not None:
+                    answer=b.command_service.execute_sequence(commands,cancel,language)
                     provider.history.extend([dict(role='user',content=text),dict(role='assistant',content=answer)])
                     return answer,''
                 answer = provider.reply(text, attachments, dispatcher, cancel)
-                return answer, provider.last_error_type
+                return answer, getattr(provider,'last_error_type','')
             finally:
                 attachments.clear()
                 for row in provider.history:row.pop('images', None)
@@ -144,6 +151,6 @@ class Conversation(QObject):
                     if not success:self.fail('voice_error', generation); return
                     if self.active:QTimer.singleShot(300, lambda:self.listen(generation))
                     else:self.release(); self.update('call_ready')
-                b.speak(answer, spoken)
+                b.speak(answer, spoken, language=language)
             else:self.release(); b.mood = 'idle'; self.update('call_ready')
         b.run_job(work, done, 'local_error', lambda key:self.failed_job(key, generation))

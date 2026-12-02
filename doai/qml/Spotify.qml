@@ -61,7 +61,7 @@ ColumnLayout {
    }
    onClicked:win.act("spotify_play",{uri:modelData.uri})
   }
-  ScrollBar.vertical:ScrollBar {}
+  ScrollBar.vertical:SlimScrollBar {}
  }
  Text { visible:!!root.s.error;text:root.errorText(root.s.error);color:win.caution;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
 }

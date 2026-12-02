@@ -206,8 +206,9 @@ def test_whatsapp_saved_contacts_override_chat_names_and_keep_lid_separate():
  chats={'data':[{'jid':'77001112233:2@s.whatsapp.net','name':'Push name'}, {'jid':'123@lid','name':'LID name'},{'jid':'123@g.us','name':'Our group'}]}
  client.request=Mock(side_effect=lambda method,path:contacts if path=='/user/my/contacts' else chats)
  try:
-  assert [row['name'] for row in client.chats()]==['Анам','LID name','Our group']
-  assert [row['id'] for row in client.chats()]==['77001112233:2@s.whatsapp.net','123@lid','123@g.us']
+  assert [row['name'] for row in client.chats()]==['Анам','LID name','Our group','Saved PN']
+  assert [row['id'] for row in client.chats()]==['77001112233:2@s.whatsapp.net','123@lid','123@g.us','123@s.whatsapp.net']
+  assert [row['name'] for row in client.chats() if row['contact']]==['Анам','Saved PN']
   assert sum(call.args[1]=='/user/my/contacts' for call in client.request.call_args_list)==1
  finally:client.close()
 
@@ -220,7 +221,47 @@ def test_whatsapp_unavailable_contacts_does_not_break_chat_sync():
  finally:client.close()
 
 
+def test_whatsapp_contact_without_previous_chat_opens_empty():
+ import requests
+ from doai.services.messenger_clients import WhatsAppClient
+ client=WhatsAppClient();response=requests.Response();response.status_code=404
+ client.request=Mock(side_effect=requests.HTTPError(response=response))
+ try:
+  assert client.messages('123@s.whatsapp.net')==[]
+  response.status_code=401
+  with pytest.raises(requests.HTTPError):client.messages('123@s.whatsapp.net')
+ finally:client.close()
+
+
+def test_whatsapp_qr_resume_waits_only_until_token_expiry():
+ from doai.services.messenger_clients import WhatsAppClient,LoginRequired
+ client=WhatsAppClient();client.process=Mock();client.process.poll.return_value=None
+ client.qr_at=time.monotonic();client.base='http://127.0.0.1:1234'
+ client.request=Mock(return_value={'is_logged_in':False})
+ response=Mock();response.content=b'\x89PNGsynthetic';client.http.get=Mock(return_value=response)
+ try:
+  with pytest.raises(LoginRequired) as waiting:client.connect({'resume':True})
+  assert waiting.value.stage=='qr' and not waiting.value.qr
+  client.qr_at=time.monotonic()-46
+  client.request=Mock(side_effect=[{'is_logged_in':False},{'qr_link':'/statics/new.png'}])
+  with pytest.raises(LoginRequired) as renewed:client.connect({'resume':True})
+  assert renewed.value.qr.startswith('data:image/png;base64,')
+  client.request.assert_any_call('GET','/devices/doai/login')
+ finally:client.close()
+
+
 def test_whatsapp_new_saved_name_refreshes_current_chat_title(hub):
  connected(hub)
  hub.finish('whatsapp',dict(op='poll',chats=[dict(id='alice',name='Saved contact',preview='',unread=0)]))
  assert hub.states['whatsapp']['title']=='Saved contact'
+
+def test_whatsapp_group_name_uses_joined_group_metadata():
+ from doai.services.messenger_clients import WhatsAppClient
+ client=WhatsAppClient()
+ responses={'/user/my/contacts':{'data':[]},'/chats?limit=100':{'data':[{'jid':'123@g.us','name':'Group 123'}]},'/user/my/groups':{'data':[{'JID':'123@g.us','Name':'Отбасы'}]}}
+ client.request=Mock(side_effect=lambda method,path:responses[path])
+ try:
+  assert client.chats()[0]['name']=='Отбасы'
+  client.chats()
+  assert sum(c.args[1]=='/user/my/groups' for c in client.request.call_args_list)==1
+ finally:client.close()

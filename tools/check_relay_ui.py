@@ -11,20 +11,20 @@ app=QApplication([]);app.setQuitOnLastWindowClosed(False)
 bridge=IslandController(app,integration=False);bridge.config.name='Preview';bridge.config.provider='demo'
 bridge.relay_ready(bridge.start_relay())
 engine=QQmlApplicationEngine();engine.rootContext().setContextProperty('B',bridge);engine.load(QUrl.fromLocalFile(str(ROOT/'doai/qml/Island.qml')));bridge.bind(engine.rootObjects()[0])
-events=[dict(hook_event_name='SessionStart'),dict(hook_event_name='PreToolUse',tool_name='Read',tool_input={}),dict(hook_event_name='PermissionRequest',tool_name='Read',tool_input={'file_path':'synthetic.txt'}),dict(hook_event_name='PreToolUse',tool_name='AskUserQuestion',tool_input={'questions':[{'question':'Pick one','options':[{'label':'Compact'}]}]}),dict(hook_event_name='Stop',last_assistant_message='Synthetic session finished')]
+events=[dict(hook_event_name='SessionStart'),dict(hook_event_name='PreToolUse',tool_name='Read',tool_input={}),dict(hook_event_name='PermissionRequest',tool_name='Read',tool_input={'file_path':'synthetic.txt'}),dict(hook_event_name='PreToolUse',tool_name='AskUserQuestion',tool_input={'questions':[{'question':'Қай тілде жауап берейін? / На каком языке?','options':[{'label':'Қазақша және русский — мәтін дұрыс көрінуі керек'}]}]}),dict(hook_event_name='Stop',last_assistant_message='Synthetic session finished')]
 process=QProcess();outputs=[];errors=[];index=0
 def advance():
     global index
     if index==len(events):
         assert len(outputs)==2,outputs
         assert outputs[0]['hookSpecificOutput']['decision']['behavior']=='deny'
-        assert outputs[1]['hookSpecificOutput']['updatedInput']['answers']=={'Pick one':'Compact'}
+        assert outputs[1]['hookSpecificOutput']['updatedInput']['answers']=={'Қай тілде жауап берейін? / На каком языке?':'Қазақша және русский — мәтін дұрыс көрінуі керек'}
         assert bridge.session_rows['ui-fixture']['status']=='done'
-        output=ROOT/'artifacts/island/relay-ui.json';output.write_text(json.dumps({'passed':True,'events':index,'decisions':outputs},indent=2))
+        output=ROOT/'artifacts/island/relay-ui.json';output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps({'passed':True,'events':index,'decisions':outputs},indent=2))
         print('Helper / Qt permission and question round trips passed',flush=True);bridge.shutdown();return
     data=dict(events[index],session_id='ui-fixture',cwd=str(ROOT));index+=1
-    process.start(str(ROOT/'dist/island/DoAI/relay/DoAIRelay.exe'),['--doai-owned-hook-v1'])
-    process.write(json.dumps(data).encode());process.closeWriteChannel()
+    process.start(os.environ.get('DOAI_RELAY_EXE',str(ROOT/'dist/companion-048/DoAI/relay/DoAIRelay.exe')),['--doai-owned-hook-v1'])
+    process.write(json.dumps(data,ensure_ascii=False).encode("utf-8"));process.closeWriteChannel()
 def finished(code,status):
     raw=bytes(process.readAllStandardOutput())
     if raw:outputs.append(json.loads(raw))
@@ -33,7 +33,7 @@ process.finished.connect(finished)
 def respond():
     if not bridge.approval:return
     data=bridge.approval
-    if data.get('questions'):bridge.action('question_answer',json.dumps({'id':data['id'],'answers':{'Pick one':'Compact'}}))
+    if data.get('questions'):bridge.action('question_answer',json.dumps({'id':data['id'],'answers':{'Қай тілде жауап берейін? / На каком языке?':'Қазақша және русский — мәтін дұрыс көрінуі керек'}}))
     else:bridge.action('decision',json.dumps({'id':data['id'],'allow':False}))
 timer=QTimer();timer.timeout.connect(respond);timer.start(80)
 QTimer.singleShot(200,advance)

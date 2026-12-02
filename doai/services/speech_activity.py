@@ -17,10 +17,11 @@ class SpeechActivity:
     sample_rate = 16000
     frame_samples = 512
 
-    def __init__(self):
+    def __init__(self, wake_mode=False):
         import numpy as np
 
         self.audio = np.zeros(0, dtype=np.float32)
+        self.wake_mode = wake_mode
         self.filtered = self.audio.copy()
         self.active = False
         self.score = 0.0
@@ -126,13 +127,14 @@ class SpeechActivity:
                             self.active = self.score >= 0.28
                             self._onset_frames = 0
                         else:
-                            self._onset_frames = self._onset_frames + 1 if self.score >= 0.45 else 0
+                            onset = 0.65 if self.wake_mode else 0.45
+                            self._onset_frames = self._onset_frames + 1 if self.score >= onset else 0
                             # Once a phrase is confirmed, a new strong frame
                             # after a brief word/comma pause resumes it at once.
                             # Requiring a second onset here could expire the
                             # endpoint while the next word has already begun.
                             resuming = self._frames_since_speech is not None and self._frames_since_speech < 15
-                            self.active = self._onset_frames >= 2 or (resuming and self.score >= 0.45)
+                            self.active = self._onset_frames >= (3 if self.wake_mode else 2) or (resuming and self.score >= onset)
                         if self.active:
                             self._frames_since_speech = 0
                         elif self._frames_since_speech is not None:

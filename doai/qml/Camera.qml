@@ -10,7 +10,7 @@ Rectangle {
     ColumnLayout { anchors.fill:parent;anchors.margins:10;spacing:6
         RowLayout { Layout.fillWidth:true
             Text { text:win.tr("camera_local");color:win.ink;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight }
-            ComboBox { id:devices;model:root.camera.devices;textRole:"name";valueRole:"id";enabled:!root.camera.starting&&!root.call.active;Layout.preferredWidth:180;implicitHeight:28;font.pixelSize:12;visible:count>1 }
+            RoundedCombo { id:devices;model:root.camera.devices;textRole:"name";valueRole:"id";enabled:!root.camera.starting&&!root.call.active;Layout.preferredWidth:180;implicitHeight:28;font.pixelSize:12;visible:count>1 }
             ActionButton { symbol:root.camera.starting?"stop":"camera";text:win.tr(root.camera.starting?"camera_off":"camera_on");primary:root.camera.starting;enabled:!root.call.pending||root.camera.starting;onClicked:root.camera.starting?B.camera.stop():B.camera.start(devices.currentValue||"") }
         }
         Rectangle { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:60;color:win.surface;radius:14

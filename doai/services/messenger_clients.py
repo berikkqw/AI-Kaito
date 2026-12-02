@@ -201,7 +201,8 @@ class WhatsAppClient:
     def __init__(self):
         self.process=None
         self.http=requests.Session();self.http.trust_env=False
-        self.base='';self.device='doai';self.contacts={};self.contacts_at=float('-inf')
+        self.base='';self.device='doai';self.contacts={};self.saved_contacts=set();self.contacts_at=float('-inf');self.qr_at=0.
+        self.groups={};self.groups_at=float('-inf')
 
     @staticmethod
     def contact_key(value):
@@ -219,15 +220,19 @@ class WhatsAppClient:
         try:
             data=self.request('GET','/user/my/contacts')
             entries=data if isinstance(data,list) else data.get('data',data.get('contacts',[])) or []
-            contacts={}
+            if isinstance(entries,dict):
+                entries=[dict(v,jid=k) for k,v in entries.items() if isinstance(v,dict)]
+            contacts={};saved=set()
             for item in entries:
                 if not isinstance(item,dict):continue
                 label=str(item.get('full_name') or item.get('name') or item.get('push_name') or '').strip()
                 if not label:continue
                 for key in ('jid','id','lid','phone_jid'):
                     identifier=self.contact_key(item.get(key))
-                    if identifier:contacts[identifier]=label[:200]
-            self.contacts=contacts
+                    if identifier:
+                        contacts[identifier]=label[:200]
+                        if item.get('full_name') or item.get('name'):saved.add(identifier)
+            self.contacts=contacts;self.saved_contacts=saved
         except (requests.RequestException,RuntimeError,ValueError,TypeError,AttributeError):
             # Chat sync remains usable when an older gateway lacks contacts.
             pass
@@ -264,28 +269,45 @@ class WhatsAppClient:
                 self.request('POST','/devices',{'device_id':self.device})
         state=self.request('GET','/app/status')
         if not state.get('is_logged_in'):
-            if fields.get('resume'): raise LoginRequired('qr')
+            if fields.get('resume') and time.monotonic()-self.qr_at<45: raise LoginRequired('qr')
             result=self.request('GET','/devices/'+self.device+'/login')
             path=urlsplit(result.get('qr_link','')).path
             if not path.startswith('/statics/'): raise RuntimeError('qr_missing')
             response=self.http.get(self.base+path,timeout=10,allow_redirects=False);response.raise_for_status()
             png=response.content
             if len(png)>2_000_000 or not png.startswith(b'\x89PNG'): raise RuntimeError('qr_invalid')
+            self.qr_at=time.monotonic()
             raise LoginRequired('qr','data:image/png;base64,'+base64.b64encode(png).decode())
 
     def chats(self):
         self.refresh_contacts()
-        data=self.request('GET','/chats?limit=30')
+        data=self.request('GET','/chats?limit=100')
         entries=data if isinstance(data,list) else (data.get('data',data.get('chats',[])) or [])
+        if any(str(c.get('jid',c.get('id',''))).endswith('@g.us') for c in entries) and time.monotonic()-self.groups_at>300:
+            self.groups_at=time.monotonic()
+            try:
+                groups=self.request('GET','/user/my/groups');groups=groups if isinstance(groups,list) else groups.get('data',[])
+                self.groups={str(g.get('jid',g.get('JID',g.get('id','')))):str(g.get('name',g.get('Name',g.get('subject','')))) for g in groups if isinstance(g,dict) and str(g.get('jid',g.get('JID',g.get('id','')))).endswith('@g.us')}
+            except (requests.RequestException,RuntimeError,ValueError,TypeError):pass
         result=[]
         for c in entries:
             identifier=c.get('jid',c.get('id',''))
-            label=self.contacts.get(self.contact_key(identifier)) or c.get('name') or c.get('display_name') or identifier
-            result.append(dict(row(identifier,label,c.get('last_message') or c.get('last_message_time','') or '',0),activity=c.get('last_message_time','')))
+            label=self.groups.get(identifier) or self.contacts.get(self.contact_key(identifier)) or c.get('name') or c.get('display_name') or identifier
+            result.append(dict(row(identifier,label,c.get('last_message') or c.get('last_message_time','') or '',0),activity=c.get('last_message_time',''),contact=self.contact_key(identifier) in self.saved_contacts))
+        seen={self.contact_key(r['id']) for r in result}
+        for identifier,label in self.contacts.items():
+            if identifier not in seen and identifier.endswith(('@s.whatsapp.net','@lid')):
+                result.append(dict(row(identifier,label),activity='',contact=identifier in self.saved_contacts));seen.add(identifier)
+            if len(result)>=500:break
         return result
 
     def messages(self, chat):
-        data=self.request('GET','/chat/'+quote(chat,safe='')+'/messages?limit=40')
+        try:data=self.request('GET','/chat/'+quote(chat,safe='')+'/messages?limit=40')
+        except requests.HTTPError as error:
+            # A saved contact may not have a conversation yet. It is a valid
+            # empty chat, not an expired login or a connection failure.
+            if error.response is not None and error.response.status_code==404:return []
+            raise
         entries=data if isinstance(data,list) else (data.get('data',data.get('messages',[])) or [])
         return [message(m.get('id',''),m.get('content') or m.get('body') or '[Media]',m.get('is_from_me',False)) for m in reversed(entries)]
 

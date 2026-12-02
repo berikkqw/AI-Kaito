@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.VectorImage
+import QtQuick.Window
 Item {
     id:root
     property var agent: ({})
@@ -21,6 +21,6 @@ Item {
         return "";
     }
     readonly property bool colored:nativeColor&&["claude","openai","gemini","githubcopilot","hermesagent","amp","lmstudio"].indexOf(brand)>=0
-    VectorImage { anchors.fill:parent;visible:root.brand.length>0;source:root.brand?"../ui/icons/brand-"+root.brand+"-"+(root.colored?"color":root.ink.r+root.ink.g+root.ink.b<1.5?"light":"dark")+".svg":"";preferredRendererType:VectorImage.CurveRenderer }
+    Image { anchors.fill:parent;sourceSize.width:Math.max(1,Math.ceil(width*Screen.devicePixelRatio));sourceSize.height:Math.max(1,Math.ceil(height*Screen.devicePixelRatio));fillMode:Image.PreserveAspectFit;smooth:true;mipmap:true;visible:root.brand.length>0;source:root.brand?"../ui/icons/brand-"+root.brand+"-"+(root.colored?"color":root.ink.r+root.ink.g+root.ink.b<1.5?"light":"dark")+".svg":"" }
     Icon { anchors.fill:parent;visible:!root.brand;name:"agents";color:root.ink }
 }

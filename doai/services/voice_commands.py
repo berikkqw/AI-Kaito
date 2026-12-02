@@ -24,14 +24,14 @@ SITES = {'youtube':'https://www.youtube.com/', 'ютуб':'https://www.youtube.c
          'ютюб':'https://www.youtube.com/', 'you tube':'https://www.youtube.com/',
          'google':'https://www.google.com/', 'гугл':'https://www.google.com/',
          'spotify':'https://open.spotify.com/', 'спотифай':'https://open.spotify.com/',
-         'gmail':'https://mail.google.com/', 'github':'https://github.com/',
+         'гитхаб':'https://github.com/', 'гит хаб':'https://github.com/', 'гитхабты':'https://github.com/', 'джимейл':'https://mail.google.com/', 'gmail':'https://mail.google.com/', 'github':'https://github.com/',
          'браузер':'https://www.google.com/', 'browser':'https://www.google.com/'}
 APPS = {'блокнот':'notepad', 'notepad':'notepad', 'калькулятор':'calculator',
         'блокнотты':'notepad', 'калькуляторды':'calculator',
         'calculator':'calculator', 'calc':'calculator', 'проводник':'explorer',
         'explorer':'explorer', 'файлдар':'explorer', 'paint':'paint', 'пейнт':'paint',
-        'chrome':'chrome', 'хром':'chrome', 'edge':'edge', 'word':'word', 'ворд':'word',
-        'терминал':'terminal','terminal':'terminal','майнкрафт':'minecraft','minecraft':'minecraft','excel':'excel', 'эксель':'excel', 'vscode':'vscode', 'vs code':'vscode'}
+        'chrome':'chrome', 'google chrome':'chrome', 'гугл хром':'chrome', 'google хром':'chrome', 'хром':'chrome', 'edge':'edge', 'word':'word', 'ворд':'word',
+        'терминал':'terminal','terminal':'terminal','майнкрафт':'minecraft','minecraft':'minecraft','excel':'excel', 'эксель':'excel', 'ви эс код':'vscode','вижуал студио код':'vscode','вс код':'vscode','вордты':'word','эксельді':'excel','хромды':'chrome','эдж':'edge','пэйнт':'paint','vscode':'vscode', 'vs code':'vscode'}
 
 _KK_NUMBERS=dict(zip(('нөл','бір','екі','үш','төрт','бес','алты','жеті','сегіз','тоғыз','он','жиырма','отыз','қырық','елу','алпыс','жетпіс','сексен','тоқсан','жүз'),
                      (0,1,2,3,4,5,6,7,8,9,10,20,30,40,50,60,70,80,90,100)))
@@ -61,10 +61,62 @@ def web_url(value):
     return url
 
 
+def parse_sequence(text):
+    """Validate the whole sequence before executing any recognized step."""
+    from .voice_text import has_negation
+    if has_negation(text):
+        return None
+    # Keep commas within a single ASR command (e.g. "Ютуб, аш").
+    parts = re.split(r'\s*;\s*|(?:,?\s+)(?:и затем|and then|содан кейін|одан кейін|және|сосын|затем|потом|then|and|и)[,]?\s+', str(text), flags=re.I)
+    if len(parts) > 12:
+        return None
+    def resolve(parts):
+        steps = []
+        for part in parts:
+            if steps and steps[-1].kind == 'create_named_folder' and part.strip(' .!?').casefold() in (
+                'оның ішіне файлдарды жина', 'ішіне файлдарды жина', 'собери туда файлы',
+                'собери в неё файлы', 'собери в нее файлы', 'collect files there',
+            ):
+                step = Command('collect_named_folder', steps[-1].value)
+            else:
+                step = parse_command(part)
+            if step is None:
+                return None
+            # A search after an explicitly opened search service belongs there.
+            # Never type into an arbitrary currently focused window.
+            if steps and step.kind == 'website' and step.value.startswith('https://www.google.com/search?'):
+                previous = steps[-1]
+                if previous.kind == 'website' and previous.value == SITES['youtube']:
+                    step = Command('website', step.value.replace('https://www.google.com/search?q=', 'https://www.youtube.com/results?search_query=', 1))
+            steps.append(step)
+        return steps
+
+    if len(parts) > 1:
+        return resolve(parts)
+    comma_parts = str(text).split(',')
+    if 2 <= len(comma_parts) <= 12:
+        steps = resolve(comma_parts)
+        if steps:
+            return steps
+    single = parse_command(text)
+    return [single] if single else None
+
+
 def parse_command(text):
     text=re.sub(r'\s+',' ',str(text)).strip().strip(' .!?').strip()
     from .voice_text import has_negation
     if has_negation(text):return None
+    from .voice_git import parse as parse_git
+    git_command=parse_git(text)
+    if git_command:return Command('git_'+git_command[0],git_command[1])
+    from .voice_files import parse as parse_local_file
+    local_file = parse_local_file(text)
+    if local_file:return Command(*local_file)
+    from .voice_folders import parse_folder
+    folder=parse_folder(text)
+    if folder:return Command(*folder)
+    if text.casefold() in ('любимые треки','включи любимые треки','любимые треки қой','сүйікті әндерді қой','play liked songs'):
+        return Command('spotify','@liked')
     if text.casefold() in ('спотифай аш','spotify аш','открой спотифай','открой spotify','open spotify'):return Command('panel','music')
     spotify=re.fullmatch(r'(?:спотифайдан|spotify) (.+?) (?:қой|қос)',text,re.I) or re.fullmatch(r'(?:play|включи) (.+?) (?:on|в) spotify',text,re.I)
     if spotify:return Command('spotify',spotify[1].strip())
@@ -84,6 +136,15 @@ def parse_command(text):
     # Match the whole utterance; questions, negation and chained instructions
     # are never partially executed by this deterministic path.
     if re.search(r'\b(?:не|not|don.t|ашпа|қоспа|and|then|и|және|сосын)\b|[;\n]',lower):return None
+    search = re.fullmatch(r'(?:поискқа|поиска|іздеуге|іздеу жолына|іздеуге арналған жолға) (.+?) (?:деп )?(?:жаз|тер)', text, re.I)
+    if not search:
+        search = re.fullmatch(r'(?:напиши в поиске|в поиске напиши|введи в поиск|найди в гугле|search for) (.+)', text, re.I)
+    if search:
+        return Command('website', 'https://www.google.com/search?' + urlencode({'q': search[1].strip()}))
+    navigation = re.fullmatch(r'(?:перейди по ссылке|open link|сілтемені аш) (.+)', text, re.I)
+    if navigation:
+        url = web_url(navigation[1])
+        return Command('website', url) if url else None
     opening=re.fullmatch(r'(?:open|открой|открыть|аш) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:аш|ашшы|ашып бер|ашып берші)',text,re.I)
     if opening:
         target=re.sub(r'^(?:сайт|website|site|приложение|бағдарлама)\s+','',opening[1],flags=re.I).strip()
@@ -98,6 +159,9 @@ def parse_command(text):
     if lower in ('музыканы тоқтат','музыка тоқта','музыка тоқтат','әнді тоқтат','останови музыку','выключи музыку','stop music'):
         return Command('music','stop')
     if lower in ('пауза','музыка пауза','pause music','поставь на паузу'):return Command('music','pause')
+    if lower in ('ауыстыр','музыканы ауыстыр','әнді ауыстыр','переключи музыку','skip song'):return Command('music','next')
+    if lower in ('даусын азайт','дауысын азайт','дыбысын азайт','дыбысты азайт','тише','убавь звук','volume down'):return Command('volume_delta','-10')
+    if lower in ('даусын көтер','дыбысты көтер','громче','volume up'):return Command('volume_delta','10')
     if lower in ('келесі ән','следующая песня','следующий трек','next track','next song'):return Command('music','next')
     if lower in ('алдыңғы ән','предыдущий трек','previous track'):return Command('music','previous')
     named=re.fullmatch(r'(?:play|включи песню|поставь песню) (.+)',text,re.I) or re.fullmatch(r'(.+?) (?:әнін|әнді) (?:қой|қос)',text,re.I)
@@ -123,6 +187,17 @@ class CommandService(QObject):
     def __init__(self,bridge):
         super().__init__(bridge);self.bridge=bridge;self.requested.connect(self.on_request)
 
+    def execute_sequence(self, steps, cancelled, language):
+        answers = []
+        for step in steps:
+            if cancelled.is_set():
+                raise InterruptedError()
+            answer = self.execute(step, cancelled, language)
+            answers.append(answer)
+            if answer in {tr(key, language) for key in ('command_failed', 'command_no_music', 'cancelled')}:
+                break
+        return '\n'.join(answers)
+
     def execute(self,command,cancelled,language=None):
         if cancelled is not None and cancelled.is_set():raise InterruptedError()
         from .action_history import record_action
@@ -142,14 +217,27 @@ class CommandService(QObject):
         def say(key,**values):return tr(key,language,**values)
         storage.audit('direct_command',{'kind':command.kind,'value':command.value},{'status':'started'})
         try:
-            if command.kind=='website':
+            if command.kind.startswith('git_'):
+                from .voice_git import perform
+                project=self.bridge.workbench.store.selected() or {}
+                answer=perform(command.kind[4:],command.value,project.get('folder'),language,self.bridge.ask,cancelled)
+            elif command.kind in ('create_named_folder','collect_named_folder'):
+                from .voice_folders import execute_folder
+                answer=execute_folder(command,self.bridge,cancelled,language)
+            elif command.kind=='website':
                 platform_win.open_website(command.value);answer=say('command_opened',target=urlparse(command.value).hostname)
+            elif command.kind=='local_folder':
+                from .voice_files import open_folder
+                open_folder(command.value);answer=say('command_opened',target=command.value)
             elif command.kind=='document':
                 from .scenarios import normalize_step
                 checked=normalize_step({'kind':'document','value':command.value})
                 platform_win.open_file(checked['value']);answer=say('command_opened',target=checked['value'])
             elif command.kind=='application':
                 platform_win.open_application(command.value);answer=say('command_opened',target=command.value)
+            elif command.kind=='volume_delta':
+                current=platform_win.volume_control()['value'];value=max(0,min(100,current+int(command.value)))
+                platform_win.volume_control(value);answer=say('command_volume',value=str(round(value)))
             elif command.kind=='volume':
                 platform_win.volume_control(float(command.value));answer=say('command_volume',value=command.value)
             elif command.kind=='mute':
@@ -196,15 +284,17 @@ class CommandService(QObject):
             complete({'kk':'Реттеу жоспарын көрсетемін. Файлдарды көшіру алдында әр қадамды растаңыз.','ru':'Покажу план уборки. Подтвердите каждый шаг перед перемещением файлов.','en':'Opening the organization preview. Review each step before files move.'}[language]);return
         if command.kind=='messages':
             b.messengers.read_aloud(command.value,language,lambda text:complete(text));return
-        if command.kind=='spotify':
+        explicit_spotify=command.kind=='spotify'
+        if explicit_spotify:
             if not b.spotify.data['connected']:
-                b.tab='music';b.page='';b.level=3;b.changed.emit();complete({'kk':'Spotify аккаунты қосылмаған. Музыка панелінде қосылымды аяқтаңыз.','ru':'Spotify не подключён. Завершите подключение в музыкальной панели.','en':'Spotify is not connected. Complete login in the music panel.'}[language]);return
+                b.tab='music';b.page='';b.level=3;b.changed.emit();complete({'kk':'Spotify бұл нұсқада қосылмаған. Музыка бөліміне аудио файл қосыңыз.','ru':'Spotify в этой версии не подключён. Добавьте аудиофайл в разделе музыки.','en':'Spotify is not connected in this version. Add an audio file in Music.'}[language],error=True);return
             command=Command('music','play') if command.value.casefold() in ('музыка','music','музыку') else Command('track',command.value)
-        if hasattr(b,'spotify') and b.spotify.data['connected']:
+        if command.kind in ('music','track') and (explicit_spotify or getattr(b.config,'music_source','local')=='spotify') and hasattr(b,'spotify') and b.spotify.data['connected']:
             hub=b.spotify
             def work():
                 if cancelled.is_set():raise InterruptedError()
                 if command.kind=='track':
+                    if explicit_spotify and command.value=='@liked':return hub.client.play_liked(hub.data['device'])
                     tracks=hub.client.search(command.value)
                     if not tracks:raise ValueError('command_no_music')
                     hub.client.play(tracks[0]['uri'],hub.data['device']);return tracks[0]['title']
@@ -223,6 +313,10 @@ class CommandService(QObject):
                 if request['event'].is_set():timer.stop();timer.deleteLater()
                 elif not hub.data['busy']:complete(error=True);timer.stop();timer.deleteLater()
             timer.timeout.connect(check_spotify);timer.start();return
+        if command.kind=='music' and not b.music_player.state.get('playing') and b.media.get('session'):
+            source=b.media.get('source','current')
+            action='pause' if command.value=='stop' else command.value
+            b.run_job(lambda:platform_win.media_control(action,source) if not cancelled.is_set() else {},lambda r:complete(say('command_music_changed') if r.get('session') else say('command_no_music')),'command_failed',lambda _:complete(error=True));return
         player=b.music_player
         if command.kind=='track':
             rows=b.music_rows

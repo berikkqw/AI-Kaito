@@ -3,32 +3,71 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ScrollView {
     id:root;clip:true
-    ColumnLayout { width:root.availableWidth;spacing:8
-        ActionButton { Layout.fillWidth:true;implicitHeight:43;iconOnly:false;symbol:"spark";text:win.t("Кейіпкер, түс және жарық","Персонаж, цвет и свечение","Character, color & illumination");accent:win.illuminationColor;primary:true;onClicked:win.act("appearance") }
-        Flow { Layout.fillWidth:true;spacing:6
-            Repeater { model:["dictionary","action_history","study","work","phone"]
-                ActionButton { required property string modelData;iconOnly:false;symbol:modelData;text:win.tr("tab_"+modelData);onClicked:win.act(modelData) }
+    property string category:"all"
+    property bool editingDock:false
+    readonly property var functions:[
+        {id:"home",group:"assistant",icon:"home",tab:true},
+        {id:"chat",group:"assistant",icon:"chat",tab:true},
+        {id:"agents",group:"assistant",icon:"agents",tab:true},
+        {id:"claude",group:"assistant",icon:"claude",tab:true},
+        {id:"appearance",group:"assistant",icon:"spark"},
+        {id:"whatsapp",group:"communication",icon:"whatsapp",tab:true},
+        {id:"telegram",group:"communication",icon:"telegram",tab:true},
+        {id:"instagram",group:"communication",icon:"instagram",tab:true},
+        {id:"binance",group:"work",icon:"binance",tab:true},
+        {id:"mail",group:"communication",icon:"mail",tab:true},
+        {id:"inbox",group:"communication",icon:"inbox",tab:true},
+        {id:"study",group:"work",icon:"study",dock:true},
+        {id:"account",group:"assistant",icon:"personal"},
+        {id:"work",group:"work",icon:"work",dock:true},
+        {id:"business",group:"work",icon:"folder"},
+        {id:"github",group:"work",icon:"github",tab:true},
+        {id:"notes",group:"work",icon:"notes",tab:true},
+        {id:"clipboard",group:"work",icon:"clipboard",tab:true},
+        {id:"dictionary",group:"work",icon:"dictionary",dock:true},
+        {id:"action_history",group:"work",icon:"action_history",dock:true},
+        {id:"personal",group:"work",icon:"personal",dock:true},
+        {id:"routines",group:"work",icon:"routines",dock:true},
+        {id:"music",group:"devices",icon:"music",tab:true},
+        {id:"timer",group:"devices",icon:"timer",tab:true},
+        {id:"phone",group:"devices",icon:"phone",dock:true},
+        {id:"camera",group:"devices",icon:"camera",tab:true},
+        {id:"screen_help",group:"devices",icon:"screen_help",dock:true}
+    ]
+    function label(id) {
+        if(id==="appearance")return win.t("Кейіпкерлер","Персонажи","Characters")
+        if(id==="business")return win.t("Жұмыс орталығы","Рабочий центр","Work center")
+        if(id==="account")return win.t("Менің профилім","Мой профиль","My profile")
+        return win.tr("tab_"+id)
+    }
+    function categoryLabel(id) {
+        if(id==="all")return win.t("Барлық функциялар","Все функции","All functions")
+        if(id==="assistant")return win.t("Көмекші","Помощник","Assistant")
+        if(id==="communication")return win.t("Байланыс","Общение","Communication")
+        if(id==="work")return win.t("Оқу және жұмыс","Учёба и работа","Study and work")
+        return win.t("Құрылғылар мен медиа","Устройства и медиа","Devices and media")
+    }
+    function open(row) {
+        if(editingDock) { if(row.tab||row.dock)win.act("dock_toggle",{tab:row.id});return }
+        if(row.tab)win.act("tab",{tab:row.id})
+        else win.act(row.id)
+    }
+    ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+    ColumnLayout { width:root.availableWidth;spacing:10
+        RowLayout { Layout.fillWidth:true;spacing:5
+            Repeater { model:[{id:"all",icon:"more"},{id:"assistant",icon:"agents"},{id:"communication",icon:"chat"},{id:"work",icon:"work"},{id:"devices",icon:"screen"}]
+                ActionButton { required property var modelData;Layout.preferredWidth:32;Layout.preferredHeight:32;symbol:modelData.icon;text:root.categoryLabel(modelData.id);primary:root.category===modelData.id;onClicked:root.category=modelData.id }
             }
+            Item { Layout.fillWidth:true }
+            ActionButton { Layout.preferredWidth:32;Layout.preferredHeight:32;symbol:root.editingDock?"check":"pen";text:root.editingDock?win.t("Дайын","Готово","Done"):win.t("Төменгі панельді өзгерту","Настроить нижнюю панель","Customize bottom bar");primary:root.editingDock;onClicked:root.editingDock=!root.editingDock }
         }
-        RowLayout { Layout.fillWidth:true
-            ActionButton { iconOnly:false;symbol:"personal";text:win.tr("tab_personal");onClicked:win.act("personal") }
-            ActionButton { iconOnly:false;symbol:"routines";text:win.tr("tab_routines");onClicked:win.act("routines") }
-            ActionButton { iconOnly:false;symbol:"screen";text:win.tr("tab_screen_help");onClicked:win.act("screen_help") }
-        }
-        Flow { Layout.fillWidth:true;spacing:5
-            Repeater { model:["dictionary","action_history","study","work","phone","personal","routines","screen_help","whatsapp","telegram","instagram","chat","camera","agents","music","timer","mail","home","notes","clipboard","inbox","claude"]
-                ActionButton { required property string modelData;iconOnly:true;width:38;height:38;symbol:modelData==="messengers"?"chat":modelData;text:win.tr("tab_"+modelData);primary:win.s.dockTabs.indexOf(modelData)>=0;onClicked:win.act("dock_toggle",{tab:modelData}) }
-            }
-        }
-        Text { text:win.s.language==="kk"?"Кейіпкер":win.s.language==="ru"?"Персонаж":"Companion";color:win.ink;font.pixelSize:13;font.weight:Font.DemiBold;Layout.topMargin:5 }
-        Flow { Layout.fillWidth:true;spacing:6
-            Repeater { model:win.s.skinOptions||[{id:"agent",label:"Agent",primary:"#B7ADFF"},{id:"orbit",label:"Orbit",primary:"#B7ADFF"},{id:"cat",label:"Cat",primary:"#FFC98C"}]
-                ActionButton { id:skinButton;required property var modelData;property color tint:modelData.primary;width:58;height:54;text:modelData.label;symbol:"";primary:false
-                    background:Rectangle { radius:17;color:skinButton.hovered?Qt.rgba(skinButton.tint.r,skinButton.tint.g,skinButton.tint.b,0.14):win.raised;border.color:(win.s.skinChoice||win.s.skin)===skinButton.modelData.id?skinButton.tint:win.line;border.width:(win.s.skinChoice||win.s.skin)===skinButton.modelData.id?1.6:1
-                        Behavior on color { ColorAnimation { duration:win.s.reduceMotion?0:130 } }
-                    }
-                    contentItem:Item { Mascot { anchors.centerIn:parent;width:41;height:41;skin:skinButton.modelData.id==="agent"?win.s.skin:skinButton.modelData.id;mood:skinButton.hovered?"happy":"idle";animate:skinButton.hovered&&!win.s.reduceMotion } }
-                    onClicked:win.act("skin",{skin:modelData.id})
+        GridLayout { Layout.fillWidth:true;columns:Math.max(4,Math.floor(root.availableWidth/64));columnSpacing:8;rowSpacing:8
+            Repeater { model:root.functions.filter(function(row){return root.category==="all"||row.group===root.category})
+                DashboardTile { required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:48;symbol:modelData.icon;text:root.label(modelData.id)
+                    enabled:!root.editingDock||modelData.tab===true||modelData.dock===true
+                    active:root.editingDock&&win.s.dockTabs.indexOf(modelData.id)>=0
+                    subtitle:root.editingDock?(active?win.t("Панельден алу","Убрать с панели","Remove from bar"):win.t("Панельге қосу","Добавить на панель","Add to bar")):""
+                    onClicked:root.open(modelData)
                 }
             }
         }

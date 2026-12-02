@@ -29,9 +29,9 @@ Rectangle {
                     }
                     onClicked:{agentMenu.close();win.act("select_agent",{id:modelData.id})}
                 }
-                ScrollBar.vertical:ScrollBar {}
+                ScrollBar.vertical:SlimScrollBar {}
             }
-            CheckBox { text:win.t("Лимитте басқа агентке ауысу","Менять агента при лимите","Switch agent at limit");checked:win.s.autoFallback;font.pixelSize:11;onToggled:win.act("auto_fallback",{enabled:checked}) }
+            RoundedCheck { text:win.t("Лимитте басқа агентке ауысу","Менять агента при лимите","Switch agent at limit");checked:win.s.autoFallback;font.pixelSize:11;onToggled:win.act("auto_fallback",{enabled:checked}) }
         }
     }
     Popup { id:archiveMenu;objectName:"chatArchivePopup";x:root.width-width-10;y:43;width:Math.min(280,root.width-20);height:Math.min(190,Math.max(76,root.archived.length*35+42));padding:9;closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
@@ -49,16 +49,16 @@ Rectangle {
                     onClicked:{archiveMenu.close();win.act("chat_select",{id:modelData.id})}
                 }
                 Text { anchors.centerIn:parent;visible:!root.archived.length;text:win.t("Әзірге бос","Пока пусто","No closed chats");color:win.muted;font.pixelSize:12 }
-                ScrollBar.vertical:ScrollBar {}
+                ScrollBar.vertical:SlimScrollBar {}
             }
         }
     }
     ColumnLayout { anchors.fill:parent;anchors.margins:11;spacing:6
         RowLayout { Layout.fillWidth:true;spacing:4
-            Button { objectName:"chatAgentSelector";implicitWidth:34;implicitHeight:28;padding:4;hoverEnabled:true;Accessible.name:root.selected.name||win.tr("agents");onClicked:agentMenu.open()
+            Button { objectName:"chatAgentSelector";implicitWidth:34;implicitHeight:28;padding:4;hoverEnabled:true;Accessible.name:root.selected.name||win.tr("tab_agents");onClicked:agentMenu.open()
                 background:Rectangle { radius:10;color:parent.hovered?win.tint(root.brand,0.15):"transparent" }
                 contentItem:BrandLogo { agent:root.selected }
-                CompactTip { visible:parent.hovered;text:root.selected.name||win.tr("agents") }
+                CompactTip { visible:parent.hovered;text:root.selected.name||win.tr("tab_agents") }
             }
             Rectangle { width:5;height:5;radius:3;color:win.statusColor(root.selected) }
             Text { text:(root.selected.name||"AI")+" · "+root.modeLabel(root.mode);color:win.muted;font.pixelSize:11;Layout.fillWidth:true;elide:Text.ElideRight }
@@ -106,7 +106,7 @@ Rectangle {
                         Text { id:message;x:12;y:9;width:Math.min(implicitWidth,bubble.parent.width*(bubble.mine?0.88:0.96)-24);text:modelData.text||"…";textFormat:Text.PlainText;color:win.ink;font.pixelSize:13;lineHeight:1.16;wrapMode:Text.Wrap }
                     }
                 }
-                ScrollBar.vertical:ScrollBar {}
+                ScrollBar.vertical:SlimScrollBar {}
             }
         }
         RowLayout { visible:win.s.attachments.length>0;Layout.fillWidth:true

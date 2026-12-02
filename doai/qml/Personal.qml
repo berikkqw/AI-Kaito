@@ -48,11 +48,25 @@ Item {
         submittedRevision=revision;savePending=true;error="";
         win.act("personal_action",{action:section==="memory"?"memory_save":section==="day"?"task_save":"reminder_save",id:editId,title:title.text,text:section==="reminders"?title.text:details.text,deadline:due,due_at:due});
     }
+    Popup { id:alarmChooser;width:Math.min(300,root.width);height:Math.min(190,win.height-50);x:root.width-width;y:28;property string taskId:""
+        background:Rectangle { radius:14;color:win.raised;border.color:win.line }
+        contentItem:ListView { clip:true;model:win.s.utilities.alarms;spacing:4
+            delegate:Rectangle { objectName:"planAlarmDrop";required property var modelData;width:ListView.view.width;height:38;radius:9;color:drop.containsDrag?win.accent:win.surface
+                Text { anchors.centerIn:parent;width:parent.width-12;text:modelData.time+" · "+modelData.title;color:win.ink;elide:Text.ElideRight }
+                DropArea { id:drop;anchors.fill:parent;keys:["kaito-task"];onDropped:function(event){var args={id:modelData.id,taskId:event.source.taskId};event.acceptProposedAction();alarmChooser.close();win.act("alarm_attach",args)} }
+                TapHandler { onTapped:{var args={id:modelData.id,taskId:alarmChooser.taskId};alarmChooser.close();if(args.taskId)win.act("alarm_attach",args)} }
+            }
+            Text { visible:parent.count===0;text:win.t("Алдымен будильник қосыңыз","Сначала добавьте будильник","Add an alarm first");color:win.muted;wrapMode:Text.Wrap;width:parent.width }
+        }
+    }
     RowLayout {
         id: tabs;anchors.top:parent.top;anchors.left:parent.left;anchors.right:parent.right;spacing:4
         ActionButton { symbol:"heart";iconOnly:false;text:root.l("Жад","Память","Memory");primary:root.section==="memory";onClicked:{root.section="memory";root.editing=false;root.deleteId=""} }
         ActionButton { symbol:"clipboard";iconOnly:false;text:root.l("Жоспар","План","Plan");primary:root.section==="day";onClicked:{root.section="day";root.editing=false;root.deleteId=""} }
         ActionButton { symbol:"timer";text:root.l("Еске салу","Напоминания","Reminders");primary:root.section==="reminders";onClicked:{root.section="reminders";root.editing=false;root.deleteId=""} }
+        ActionButton { objectName:"planAlarmTarget";symbol:"alarms";text:root.l("Будильник","Будильник","Alarms");onClicked:win.act("alarms")
+            DropArea { anchors.fill:parent;keys:["kaito-task"];onEntered:function(event){alarmChooser.taskId=event.source.taskId;alarmChooser.open()} }
+        }
         Item { Layout.fillWidth:true }
         ActionButton { symbol:root.editing?"close":"plus";text:root.editing?win.tr("cancel"):root.l("Қосу","Добавить","Add");onClicked:{if(root.editing)root.editing=false;else root.startEdit(null)} }
         ActionButton { visible:root.editing;enabled:!root.savePending;symbol:"check";text:win.tr("save");primary:true;onClicked:root.save() }
@@ -81,18 +95,26 @@ Item {
         ListView {
             id: entries;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true;spacing:5
             model:root.section==="memory"?root.personalData.memory.filter(function(item){return !memorySearch.text||(item.title+" "+item.text).toLowerCase().indexOf(memorySearch.text.toLowerCase())>=0}):root.section==="day"?(root.allTasks?root.personalData.tasks:root.personalData.today):root.personalData.reminders
-            ScrollBar.vertical:ScrollBar {}
+            ScrollBar.vertical:SlimScrollBar {}
             delegate:Rectangle {
-                required property var modelData
+                id:taskRow;required property var modelData
                 width:entries.width-4;height:row.implicitHeight+16;radius:14;color:win.raised;border.color:win.line
                 RowLayout {
                     id:row;x:9;y:8;width:parent.width-18;spacing:5
                     ActionButton { visible:root.section==="day"&&modelData.kind!=="reminder";symbol:modelData.status==="done"?"check":"clipboard";text:root.l("Аяқталды","Готово","Done");primary:modelData.status==="done";onClicked:win.act("personal_action",{action:"task_toggle",id:modelData.id,done:modelData.status!=="done"}) }
                     Icon { visible:root.section==="day"&&modelData.kind==="reminder";name:"timer";color:win.muted;width:24;height:24 }
+                    Item { id:taskHandle;visible:root.section==="day"&&modelData.kind!=="reminder";Layout.preferredWidth:24;Layout.preferredHeight:24
+                        Item { id:taskDrag;objectName:"planAlarmDrag";width:24;height:24;property string taskId:modelData.id;Drag.active:taskDragHandler.active;Drag.keys:["kaito-task"];Drag.source:taskDrag;Drag.hotSpot.x:12;Drag.hotSpot.y:12;z:100
+                            Icon { anchors.fill:parent;name:"alarms";color:win.muted }
+                            DragHandler { id:taskDragHandler;onActiveChanged:if(!active){taskDrag.Drag.drop();taskDrag.x=0;taskDrag.y=0} }
+                            TapHandler { onTapped:{alarmChooser.taskId=modelData.id;alarmChooser.open()} }
+                        }
+                    }
                     ColumnLayout { Layout.fillWidth:true;spacing:3
                         Text { Layout.fillWidth:true;text:modelData.title||modelData.text;textFormat:Text.PlainText;color:win.ink;font.pixelSize:12;font.weight:Font.Medium;font.strikeout:modelData.status==="done";elide:Text.ElideRight;maximumLineCount:1 }
+                        Text { visible:root.section==="day";Layout.fillWidth:true;text:win.s.utilities.alarms.filter(function(a){return a.taskId===modelData.id}).map(function(a){return "⏰ "+a.time+" "+a.title}).join(" · ");color:win.muted;font.pixelSize:10;elide:Text.ElideRight }
                         Text { visible:root.section==="memory";Layout.fillWidth:true;text:root.section==="memory"?modelData.text:"";textFormat:Text.PlainText;color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight }
-                        Text { visible:root.section!=="memory"&&(modelData.dueLabel||modelData.delivered_at);Layout.fillWidth:true;text:(modelData.dueLabel||"")+(modelData.delivered_at?root.l(" · жеткізілді"," · доставлено"," · delivered"):"");color:win.muted;font.pixelSize:11;elide:Text.ElideRight }
+                        Text { visible:root.section!=="memory"&&!!(modelData.dueLabel||modelData.delivered_at);Layout.fillWidth:true;text:(modelData.dueLabel||"")+(modelData.delivered_at?root.l(" · жеткізілді"," · доставлено"," · delivered"):"");color:win.muted;font.pixelSize:11;elide:Text.ElideRight }
                     }
                     ActionButton { visible:root.section!=="reminders"&&modelData.kind!=="reminder"&&root.deleteId!==modelData.id;symbol:"pen";text:root.l("Өңдеу","Изменить","Edit");onClicked:root.startEdit(modelData) }
                     ActionButton { symbol:root.deleteId===modelData.id?"check":"trash";primary:root.deleteId===modelData.id;text:root.deleteId===modelData.id?root.l("Өшіруді растау","Подтвердить удаление","Confirm delete"):win.tr("delete");onClicked:{if(root.deleteId!==modelData.id){root.deleteId=modelData.id;return}win.act("personal_action",{action:root.section==="memory"?"memory_delete":root.section==="day"&&modelData.kind!=="reminder"?"task_delete":"reminder_delete",id:modelData.id});root.deleteId=""} }

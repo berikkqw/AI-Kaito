@@ -40,7 +40,7 @@ ColumnLayout {
             }
             onClicked:{win.act("study_hit",{index:index});root.finding=false;question.text=search.text}
         }
-        ScrollBar.vertical:ScrollBar {}
+        ScrollBar.vertical:SlimScrollBar {}
     }
     Text { visible:!root.finding&&text.length>0;text:win.s.study.status||(win.s.study.name?"":root.t("PDF, Word немесе мәтін таңдаңыз","Выберите PDF, Word или текст","Choose a PDF, Word or text file"));color:win.muted;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.Wrap }
     ScrollView { visible:!root.finding&&!root.cards.length;Layout.fillWidth:true;Layout.fillHeight:true;clip:true

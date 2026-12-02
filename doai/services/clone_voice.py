@@ -101,7 +101,8 @@ class CloneSpeech(QObject):
         self.active=True;self.identifier=uuid.uuid4().hex;self.queue=[];self.generating=True
         self.jobdir=self.directory/'voice-cache'/self.identifier;self.jobdir.mkdir(parents=True,exist_ok=True)
         self.phaseChanged.emit('loading');self.timeout.start();self.ensure_process()
-        request=dict(id=self.identifier,text=str(text)[:6000],language=language,reference=str(reference),output=str(self.jobdir))
+        from .spoken_text import spoken_text
+        request=dict(id=self.identifier,text=spoken_text(text,language,clone=True),language=language,reference=str(reference),output=str(self.jobdir))
         self.process.write((json.dumps(request)+'\n').encode())
 
     def read(self,process):

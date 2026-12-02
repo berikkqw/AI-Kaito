@@ -18,6 +18,8 @@ import time
 import uuid
 import wave
 
+from .spoken_text import spoken_text
+
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 
 
@@ -417,7 +419,7 @@ class NaturalSpeech(QObject):
     def speak(self, text, language='kk', gender='female'):
         self.stop()
         self.last_error = ''
-        chunks = speech_chunks(text)
+        chunks = speech_chunks(spoken_text(text, language))
         if not chunks:
             self.done.emit(True)
             return
@@ -472,7 +474,9 @@ class NaturalSpeech(QObject):
                 if cacheable and self.valid_phrase(cached):
                     shutil.copyfile(cached, target)
                 else:
-                    speech = edge_tts.Communicate(text, voice, boundary='WordBoundary', connect_timeout=8, receive_timeout=20)
+                    # Give questions a little space and keep short confirmations brisk.
+                    rate = '-3%' if text.rstrip().endswith('?') else '+4%' if len(text) <= 75 else '+0%'
+                    speech = edge_tts.Communicate(text, voice, rate=rate, boundary='WordBoundary', connect_timeout=8, receive_timeout=20)
                     await speech.save(str(target), str(target.with_suffix('.timing.jsonl')))
                     if cacheable and not cancelled.is_set():
                         cached.parent.mkdir(parents=True, exist_ok=True)

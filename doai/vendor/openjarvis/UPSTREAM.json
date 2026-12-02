@@ -1,0 +1,18 @@
+{
+  "repository": "https://github.com/open-jarvis/OpenJarvis",
+  "commit": "13706f2b5b5ba6cac9ad31bc575d9e115213784f",
+  "files": {
+    "orchestrator.py": {
+      "source": "src/openjarvis/agents/orchestrator.py",
+      "sha256": "54d730bc9401dc07b1a7c0305883fb861fd501381bfce3aa738c3b0be87718e3"
+    },
+    "faster_whisper.py": {
+      "source": "src/openjarvis/speech/faster_whisper.py",
+      "sha256": "65fe51c0ae1928eb796431998efdcf3acb375e84ff1be6fda4a9083daf91831a"
+    },
+    "LICENSE": {
+      "source": "LICENSE",
+      "sha256": "ac617ecddb7ffeb27a239c6c9c8145212306baa90e23ee694849bf3cefb10743"
+    }
+  }
+}

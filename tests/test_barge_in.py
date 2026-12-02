@@ -179,7 +179,7 @@ def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch
         return True
     monkeypatch.setattr(speech_activity, 'SpeechActivity', lambda: activity)
     monkeypatch.setattr('doai.services.barge_in.time.monotonic', lambda: position[0] / RATE)
-    transcribe = Mock(return_value='YouTube аш')
+    transcribe = Mock(return_value='тоқта')
     monkeypatch.setattr(local_voice, 'transcribe', transcribe)
     monitor = BargeInMonitor()
     monitor.active = True
@@ -187,7 +187,7 @@ def test_one_mic_stream_spans_interruption_and_transcription(qt_app, monkeypatch
     monitor.interrupted.connect(lambda _: events.append('interrupt'))
     monitor.recognized.connect(lambda _, text: events.append(text))
     monitor._run(monitor.generation, 'auto', Event())
-    assert events == ['interrupt', 'YouTube аш']
+    assert events == ['interrupt', 'тоқта']
     microphone.assert_called_once()
     captured = transcribe.call_args.args[0]
     # The whole first packet precedes trigger confirmation, but is retained.

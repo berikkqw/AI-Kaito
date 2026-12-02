@@ -34,7 +34,7 @@ Item {
             Text { text:root.l("Нұсқалар міндетті емес. Тек атаулар түзетіледі; бұйрық пен «ашпа» өзгермейді.","Варианты необязательны. Исправляются только названия; команды и отрицания не меняются.","Aliases are optional. Only names are corrected; commands and negation stay unchanged.");color:win.muted;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
         }
         ListView { id:list;visible:!root.editing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:0;clip:true;spacing:5;model:root.entries
-            ScrollBar.vertical:ScrollBar {}
+            ScrollBar.vertical:SlimScrollBar {}
             delegate:Rectangle { required property var modelData;width:list.width-4;height:row.implicitHeight+16;radius:14;color:win.raised;border.color:win.line
                 RowLayout { id:row;x:9;y:8;width:parent.width-18;spacing:5
                     ColumnLayout { Layout.fillWidth:true;spacing:3

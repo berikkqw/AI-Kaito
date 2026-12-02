@@ -26,6 +26,8 @@ class MessengerHub(QObject):
     completed=Signal(str,object)
     def __init__(self,bridge):
         super().__init__();self.bridge=bridge;self.closed=False
+        from .social_browser import SocialBrowser
+        self.web=SocialBrowser(bridge)
         self.enabled=list(bridge.config.messenger_services);self.selected='whatsapp'
         self.clients={};self.workers={};self.states={};self.next_poll={};self.voice_callbacks={}
         for service in SERVICES:
@@ -37,8 +39,13 @@ class MessengerHub(QObject):
 
     def snapshot(self):
         service=self.bridge.tab if self.bridge.tab in SERVICES else self.selected
-        state=self.states[service]
-        return dict(service=service,help=connection_help(state['error'],self.bridge.config.language),retryAfter=max(0,int(state['retry_until']-time.monotonic())),**state)
+        state=dict(self.states[service])
+        session=self.web.sessions.get(service)
+        if service=='telegram' and session and session.chat_ready and state['status']!='connected':
+            if session.sent!=state.get('webSent',0):
+                self.states[service].update(webSent=session.sent,draft='');state['draft']=''
+            state.update(chat=session.selected_chat,messages=session.messages,busy=session.sending,sent=session.sent,error=session.error,title=next((c['name'] for c in session.chats if c['id']==session.selected_chat),''))
+        return dict(service=service,web=self.web.snapshot(),help=connection_help(state['error'],self.bridge.config.language),retryAfter=max(0,int(state['retry_until']-time.monotonic())),**state)
 
     def open(self,service):
         if service not in SERVICES:return
@@ -166,17 +173,46 @@ class MessengerHub(QObject):
         service=data.get('service') or self.snapshot()['service']
         if service not in SERVICES:return
         s=self.states[service]
-        if name=='messenger_open':self.open(service)
+        if name=='messenger_web_open':
+            self.bridge.level=3;self.web.open(service,str(data.get('url','')))
+        elif name=='messenger_notifications':
+            session=self.web.sessions.get('instagram')
+            if not session:self.web.open('instagram',show=False);session=self.web.sessions['instagram']
+            session.instagram_mode='stories' if session.instagram_mode=='notifications' else 'notifications'
+            from PySide6.QtCore import QUrl
+            session.view.setUrl(QUrl('https://www.instagram.com/accounts/activity/' if session.instagram_mode=='notifications' else 'https://www.instagram.com/'))
+            from PySide6.QtWebEngineCore import QWebEnginePage
+            session.view.page().setLifecycleState(QWebEnginePage.Active)
+        elif name=='messenger_story':
+            session=self.web.sessions.get('instagram')
+            if session:session.open_story(str(data.get('key','')))
+        elif name=='messenger_web_chat':
+            session=self.web.sessions.get(service)
+            if session:session.open_chat(str(data.get('id','')))
+        elif name=='messenger_web_more':
+            session=self.web.sessions.get(service)
+            if session:session.more_chats()
+        elif name=='messenger_open':self.open(service)
         elif name=='messenger_connect':self.submit(service,'connect',data)
         elif name=='messenger_disconnect':self.submit(service,'disconnect')
         elif name=='messenger_chat':self.select_chat(service,str(data.get('id','')))
-        elif name=='messenger_list':s.update(chat='',title='',messages=[],draft='')
+        elif name=='messenger_list':
+            s.update(chat='',title='',messages=[],draft='')
+            session=self.web.sessions.get(service)
+            if session:session.selected_chat='';session.messages=[]
         elif name=='messenger_draft':s['draft']=str(data.get('text',''))[:4000]
-        elif name=='messenger_send':self.submit(service,'send',{'chat':data.get('chat'),'text':data.get('text','')})
-        elif name=='messenger_refresh':self.submit(service,'poll',{'chat':s['chat']}) if s['status']=='connected' else self.submit(service,'connect',{'retry':True})
+        elif name=='messenger_send':
+            session=self.web.sessions.get(service)
+            if service=='telegram' and session and session.chat_ready and s['status']!='connected':session.send_text(str(data.get('text','')))
+            else:self.submit(service,'send',{'chat':data.get('chat'),'text':data.get('text','')})
+        elif name=='messenger_refresh':
+            session=self.web.sessions.get(service)
+            if service=='telegram' and session and session.chat_ready and s['status']!='connected':session.read_chats()
+            else:self.submit(service,'poll',{'chat':s['chat']}) if s['status']=='connected' else self.submit(service,'connect',{'retry':True})
         self.bridge.changed.emit()
 
     def shutdown(self):
+        self.web.close()
         self.closed=True;self.timer.stop()
         for service,worker in self.workers.items():
             def close(key=service):

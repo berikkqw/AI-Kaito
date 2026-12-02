@@ -1,3 +1,23 @@
+# Current build: 0.49.0 — Claude Code
+
+Claude Code is the default agent. Its native terminal uses the selected Sonnet/Opus/Haiku model, project folder, account skills/plugins and standard permissions. The Claude panel includes a new-session prompt and a preview/backup flow for hooks. Ollama has been retired: no auto-start, warm-up, or automatic fallback. Compatibility modules only report that the provider was removed. Voice transcription remains local; spoken text is answered through Claude. Screen analysis now sends a confirmed screenshot through Claude Code structured image input. Images are not stored in chat history; screen explanation cannot execute desktop tools. Wake-name screen questions ask for confirmation and capture a fresh frame. Explicit desktop commands such as “хром аш” use the existing command executor without waiting for an AI answer. Camera analysis remains disabled.
+
+The previous UI update is described below.
+
+# Glass and conversation update
+
+Run `dist/companion-048/DoAI/DoAI.exe` with its complete folder. The native window now follows the animated island bounds so Windows acrylic does not blur the desktop outside the panel. Settings provides separate glass opacity (8–100%) and clear/soft/frosted material controls; the glass palette uses a subtle neutral tint. The character gallery adapts to narrow panels and has seven distinct emotion controls.
+
+Local voice conversations use the selected speech language and concise spoken replies. Exact supported command sequences use the existing command executor without waiting for model inference. Speech recognition remains local; microphone quality and hardware still affect recognition and latency. The notes below describe older releases.
+
+# Historical release: 0.38.0
+
+See README.md for Home media controls, top Panel, six configurable agents and read-only Binance Spot balances. Run `dist/companion-038/DoAI/DoAI.exe`. Earlier notes follow.
+
+# Current release: 0.37.0
+
+Use `dist/companion-037/DoAI/DoAI.exe`. Music now defaults to local files. Character voices are configured in Settings → Voice. See README.md for current setup. The notes below are historical.
+
 ## Current release: 0.36.0
 
 Run `dist/companion-036/DoAI/DoAI.exe`. See README.md for learning cards, folder search, routines, reply drafts and manual request recovery.
@@ -290,3 +310,15 @@ Final 0.20 validation: 235 regression tests passed. The packaged executable pass
 
 ## 0.21 in-island web messaging
 See MESSENGERS.md for session lifetime, direct replies, notification limits and account validation. Qt WebEngineQuick is bundled with the main EXE. No private messaging API or DOM-based automatic sending is used.
+
+### Memory usage
+
+The fast local speech model stays warm for the wake name. Additional verification/dictation Whisper weights expire after 45 seconds without use; disabling voice releases Whisper weights after any active decode finishes. A later verification may need to reload its model. Character atlases use display-size and DPI-aware texture buckets instead of full-size textures for small heads. No accounts, speech models on disk, or character assets are removed.
+
+### Compact material UI
+
+Expanded pages use a shared 420 x 310 logical-pixel shell (bounded by screen size). Long settings and asset lists scroll inside it. During open/close, the native HWND changes size only at transition boundaries; acrylic is suspended during the morph and restored after settling. An explicit physical-pixel Win32 region clips both lower corners. Liquid glass adds a GPU specular bevel over the native backdrop, with independent reflection, tint, and Off/Soft/Frosted blur controls; it does not capture or refract desktop screenshots.
+
+Binance lives in the customizable bottom dock beside messengers; Spot and USD-M Futures remain read-only. The compact view shows real balance/positions, PnL and asset allocation, without fabricated historical charts.
+
+Validation: tools/check_material_ui.py exercises the common layout, 3 languages, synthetic Spot/Futures rows, native rounded region and open/close frame timing. Character mouth review covered all 14 skins at four opening levels; the mouth uses elongated warm lips rather than a black circle.

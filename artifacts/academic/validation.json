@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-24",
+  "unit_and_regression_tests": {"passed": 40, "files": ["tests/test_academic.py", "tests/test_academic_hub.py", "tests/test_claude_console.py", "tests/test_utilities.py"]},
+  "native_qt_workflow": {"passed": true, "qml_warnings": 0, "runner": "tools/check_academic_ui.py"},
+  "live_ai": {"passed": 3, "total": 3, "provider": "catalog_codex", "data": "synthetic only", "details": "ai-validation.json"},
+  "local_nlp_search": {"passed": 3, "languages": ["en", "kk", "ru"]},
+  "smtp": {"mocked_tls_delivery_and_reset_tests": true, "real_email_sent": false},
+  "figma": {"url": "https://www.figma.com/design/mMIuRJ9Dmg0NQ6GB8qxU6S", "frames": ["2:411", "2:446", "2:466"], "editable": true}
+}

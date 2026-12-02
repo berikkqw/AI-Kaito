@@ -212,6 +212,7 @@ def test_natural_voice_cannot_send_text_without_saved_consent(companion):
     b.config.natural_voice_consent = False
     b.speech = Mock()
     b.speech.availableLocales.return_value = [QLocale('en')]
+    b.speech.availableVoices.return_value = []
     b.natural_speech.speak = Mock()
     IslandController.speak(b, 'Local synthetic test.', language='en')
     b.natural_speech.speak.assert_not_called()

@@ -26,5 +26,5 @@ ListView {
         Text { x:39;y:4;width:30;text:modelData.newNumber;color:win.muted;font.family:"Consolas";font.pixelSize:12;horizontalAlignment:Text.AlignRight }
         Text { id:line;x:80;y:4;width:parent.width-88;text:modelData.text;color:modelData.kind==="add"?win.ink:modelData.kind==="remove"?win.ink:win.ink;wrapMode:Text.WrapAnywhere;font.family:"Consolas";font.pixelSize:12 }
     }
-    ScrollBar.vertical:ScrollBar {}
+    ScrollBar.vertical:SlimScrollBar {}
 }

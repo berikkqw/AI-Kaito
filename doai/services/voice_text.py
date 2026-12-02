@@ -1,6 +1,10 @@
 """Transcripts retain their spoken language without changing the UI locale."""
 import re
 
+class NoSpeech(str):
+    """Empty capture with no confirmed speech, distinct from a failed decode."""
+
+
 class VoiceText(str):
     def __new__(cls,text='',language=''):
         value=super().__new__(cls,text)

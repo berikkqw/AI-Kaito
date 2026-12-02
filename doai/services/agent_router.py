@@ -37,11 +37,13 @@ def checked(provider,call):
     return result
 
 def candidates(config,key,attachments,*,preferred='',blocked=()):
-    rows=[('ollama',None)]
+    rows=[]
     # Local vision stays local. Cloud adapters are only considered for text.
     if not attachments:
         rows += [('anthropic',None),('claude_cli',None)]
-        if 'codex' in config.catalog_agents:rows.append(('catalog_codex',None))
+        if 'codex' in config.catalog_agents:
+            from .codex_agents import PROFILES
+            rows += [('catalog_codex',None)]+[(identifier,None) for identifier,_,_,_ in PROFILES]
         rows += [(p['id'],p) for p in config.agent_profiles if p.get('kind')=='compatible']
     if preferred:rows.sort(key=lambda row:row[0]!=preferred)
     for identifier,p in rows:
@@ -66,11 +68,13 @@ def candidates(config,key,attachments,*,preferred='',blocked=()):
             try:executable('claude')
             except ValueError:continue
             yield identifier,lambda:AppToolCLI(ClaudeCLI(copy.deepcopy(config)),copy.deepcopy(config)),config
-        elif identifier=='catalog_codex':
+        elif identifier=='catalog_codex' or identifier.startswith('codex_'):
+            from .codex_agents import is_codex_agent
+            if not is_codex_agent(identifier):continue
             from .agent_catalog import command_for
             try:command_for('codex')
             except ValueError:continue
-            yield identifier,lambda:AppToolCLI(CodexCLI(copy.deepcopy(config)),copy.deepcopy(config)),config
+            yield identifier,lambda identifier=identifier:AppToolCLI(CodexCLI(copy.deepcopy(config),identifier),copy.deepcopy(config)),config
 
 
 def readonly_reply(provider,message,attachments,cancelled,config,key,blocked=()):

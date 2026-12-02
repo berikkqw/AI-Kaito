@@ -1,4 +1,4 @@
-"""Bake the facial rig for Qt's OpenGL, Direct3D and Metal backends."""
+"""Bake the face and voice rim for Qt's OpenGL, Direct3D and Metal backends."""
 from pathlib import Path
 import subprocess
 import sys
@@ -9,8 +9,9 @@ if (ROOT / '.deps/PySide6').is_dir():
 import PySide6
 
 compiler = Path(PySide6.__file__).parent / ('qsb.exe' if sys.platform == 'win32' else 'qsb')
-source = ROOT / 'doai/qml/face.frag'
-subprocess.run([
-    str(compiler), '--glsl', '100 es,120,150', '--hlsl', '50', '--msl', '12',
-    '-o', str(source.with_suffix('.frag.qsb')), str(source),
-], check=True)
+for name in ('face.frag', 'voice-neon.frag', 'liquid-glass.frag'):
+    source = ROOT / 'doai/qml' / name
+    subprocess.run([
+        str(compiler), '--glsl', '100 es,120,150', '--hlsl', '50', '--msl', '12',
+        '-o', str(source.with_suffix('.frag.qsb')), str(source),
+    ], check=True)

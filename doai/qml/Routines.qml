@@ -93,7 +93,7 @@ ColumnLayout {
             }
         }
         Text { visible:list.count===0;anchors.centerIn:parent;width:parent.width-30;text:root.say("Бір тіркес — бірнеше әрекет.\nОқу режимін немесе өз сценарийіңізді қосыңыз.","Одна фраза — несколько действий.\nСоздайте режим учёбы или свой сценарий.","One phrase, several actions.\nCreate a study routine or your own.");color:win.muted;font.pixelSize:12;wrapMode:Text.Wrap;horizontalAlignment:Text.AlignHCenter }
-        ScrollBar.vertical:ScrollBar {}
+        ScrollBar.vertical:SlimScrollBar {}
     }
     Text { visible:win.s.error.length>0;text:win.s.error;color:win.ink;font.pixelSize:11;wrapMode:Text.Wrap;Layout.fillWidth:true }
 }

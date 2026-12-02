@@ -23,6 +23,6 @@ ColumnLayout {
                 }
             }
         }
-        ScrollBar.vertical:ScrollBar {}
+        ScrollBar.vertical:SlimScrollBar {}
     }
 }

@@ -1,5 +1,11 @@
 # Third-party components
 
+OpenJarvis speech and OrchestratorAgent source is adapted under Apache-2.0 from
+https://github.com/open-jarvis/OpenJarvis, commit
+`13706f2b5b5ba6cac9ad31bc575d9e115213784f`. Its license and source hashes are in
+`doai/vendor/openjarvis/`; modifications and active integrations are documented
+in `docs/OPENJARVIS.md`. Distribution notices are in `licenses/openjarvis/`.
+
 Do AI 0.30 adds the unmodified pymobiledevice3 11.49.1 SDK (GPL-3.0) and its pinned dependencies in the isolated `iphone-runtime` folder. Upstream source, exact installed versions, setup and supported access are documented in `third_party/iphone-runtime/`; the release preserves package source files, supplied licenses and a separate inventory in `licenses/iphone-runtime`. Apple drivers are supplied by Apple and are not bundled. Do AI is not affiliated with Apple or 3uTools.
 
 The 13 anime head portraits were supplied by the user; transparent background variants were prepared for this local application. Character names and underlying designs belong to their respective rights holders. Original user images remain separate from the transparent runtime PNGs; no affiliation or endorsement is implied.

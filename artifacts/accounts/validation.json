@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-24",
+  "unit_and_regression_tests_passed": 35,
+  "test_files": ["tests/test_accounts.py", "tests/test_companion_controller.py", "tests/test_claude_console.py"],
+  "cancel_before_login_creates_no_controller": true,
+  "logout_stops_controller_and_requests_relogin": true,
+  "frozen_before_login_files": ["accounts.sqlite3"],
+  "native_ui_workflow": "ui-validation.json",
+  "frozen_existing_pages": "frozen-validation.json",
+  "frozen_note": "Phone page exceeded the first cold-run timeout; all 11 pages passed the repeat run with zero QML warnings.",
+  "real_email_delivery_tested": false,
+  "installed_exe_sha256": "F47A2C3E55B9E47A3CD1DA1C11A3456949874AA6EDBC65BF694C46A4BD1FF529"
+}

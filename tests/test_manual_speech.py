@@ -70,7 +70,7 @@ def test_name_retry_cannot_erase_a_negative_from_unprompted_audio():
     assert 'ашпа' in result and decode.call_count==2
 
 
-@pytest.mark.parametrize('ambiguous',['Кайдо, YouTube Tash','Кайто, ютуб-таш.','YouTube Bash','Ютуб, ваш'])
+@pytest.mark.parametrize('ambiguous',['Кайдо, YouTube Tash','Кайто, ютуб таш.','YouTube Bash','Ютуб, ваш'])
 def test_ambiguous_short_brand_command_does_not_reach_an_agent_for_guessing(ambiguous):
     with patch.object(local_voice,'transcribe',side_effect=['Кайто, Ютуб ваш',ambiguous]):
         result=local_voice.decode_wake_audio([0],'kk',Event(),'Kaito')
@@ -104,9 +104,16 @@ def test_empty_manual_followup_does_not_fall_back_to_another_language():
     stream=Mock();stream.__enter__=Mock(return_value=stream);stream.__exit__=Mock(return_value=False)
     def read(_):
         clock[0]+=.1
-        return np.full((1600,1),next(frames),dtype=np.float32),False
+        return np.full((1600,1),next(frames,0),dtype=np.float32),False
     stream.read.side_effect=read
     with patch('sounddevice.InputStream',return_value=stream),patch('doai.services.speech_activity.SpeechActivity',return_value=lambda a:bool(np.max(a))),patch('doai.services.voice.time.monotonic',side_effect=lambda:clock[0]),patch.object(local_voice,'transcribe',return_value='') as decode:
         assert record_and_transcribe('kk',Event(),Event(),auto_stop=True)==''
     assert decode.call_count==1 and decode.call_args.args[1]=='kk'
     assert decode.call_args.kwargs['fast'] and 'hint' not in decode.call_args.kwargs
+
+
+
+def test_verified_kazakh_youtube_ash_fused_by_headset_transcript():
+    with patch.object(local_voice,'transcribe',side_effect=['Кайто, Ютуб ваш','Кайто, Ютуб-таш']):
+        result=local_voice.decode_wake_audio([0],'kk',Event(),'Кайто')
+    assert wake_phrase(result,'Кайто')=='Ютуб аш'

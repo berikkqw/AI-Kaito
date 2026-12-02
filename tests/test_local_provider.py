@@ -108,6 +108,15 @@ def test_local_privacy_filter_and_invalid_calls():
     assert 'list_memory' not in [t['function']['name'] for t in calls[1][1]['tools']]
 
 
+def test_local_repeated_memory_write_is_dispatched_once():
+    tool = {'role': 'assistant', 'tool_calls': [{'function': {
+        'name': 'remember_fact', 'arguments': {'title': 'Color', 'text': 'Blue'}}}]}
+    p, _ = local([tool, tool, {'role': 'assistant', 'content': 'Saved.'}], share_personal_context=True)
+    execute = Mock(return_value={'id': 'test-fact'})
+    assert p.reply('Remember my color', [], execute, Event()) == 'Saved.'
+    execute.assert_called_once()
+
+
 def test_local_cloud_and_unsupported_attachments_never_sent():
     p, calls = local([], local_model='model:cloud')
     assert 'only accepts local' in p.reply('secret', [], Mock(), Event())

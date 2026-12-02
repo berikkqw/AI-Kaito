@@ -1,0 +1,14 @@
+{
+  "fileKey": "Zs7TYo2kwz6WHUtYUii31L",
+  "sessionId": "e0fdac57-0be2-485c-aec3-622c17a194d3",
+  "font": "Noto Sans",
+  "bold": "SemiBold",
+  "phase": "discovery-complete",
+  "scope": "44 product screens, small reusable UI component families, motion spec and prototype",
+  "discovery": {
+    "codeConnect": "None in Python source",
+    "file": "New empty file",
+    "library": "Simple Design System found; generic geometry and token model differ from Do AI Silver. Creating local product components.",
+    "font": "Segoe UI unavailable in Figma runtime; Noto Sans selected explicitly for this editable design. Windows application remains Segoe UI."
+  }
+}

@@ -26,13 +26,11 @@ vec4 eyeWarp(vec4 original,vec2 uv,vec2 center) {
     vec2 d=uv-center;
     float area=1.-smoothstep(.72,1.,length(d/vec2(.098,.090)));
     if(area<=0.)return original;
-    vec2 moved=d-vec2(lookX*.016,lookY*.010);
-    float opening=max(.07,1.-eyelid*.93);
-    vec2 sampled=vec2(moved.x,moved.y/opening);
-    vec4 skin=cell(center+vec2(sign(.51-center.x)*.08,d.y),frame);
-    float feature=1.-smoothstep(.055,.067,abs(sampled.y));
-    vec4 eye=mix(skin,cell(center+sampled,frame),feature);
-    return mix(original,eye,area);
+    // Continuous UV deformation: never paste a circular patch of cheek over eyes.
+    // Zero gaze and open lids are exactly the unmodified atlas.
+    vec2 offset=vec2(lookX*.010,lookY*.006)*area;
+    offset.y-=d.y*eyelid*.68*area;
+    return cell(uv-offset,frame);
 }
 void main() {
     vec2 uv=qt_TexCoord0;
@@ -40,36 +38,42 @@ void main() {
     float fringe=smoothstep(.29,.43,abs(uv.x-.51))*(1.-smoothstep(.60,.88,uv.y));
     uv.x-=hairSway*max(crown,fringe);
     uv.y-=hairSway*.25*crown*sin(uv.x*8.);
+    // Move the lower face continuously. Never resample a bounded circular
+    // patch around the mouth: small atlas textures expose its sampling seam.
+    float speaking=frame<.5?clamp(jaw,0.,1.):0.;
+    float lowerFace=smoothstep(.75,.93,uv.y);
+    uv.y-=speaking*.006*lowerFace;
+    uv.x=.51+(uv.x-.51)/(1.+speaking*.025*lowerFace);
     vec4 color=cell(uv,frame);
-    if(frame<.5) {
-        color=eyeWarp(color,uv,eyes.xy);
-        if(masked<.5)color=eyeWarp(color,uv,eyes.zw);
-    }
+    // Keep original eyes intact; head transform supplies gaze without circular patches.
     if(frame>.5 && frame<2.5) {
         // Emotions affect the face only; keep the silhouette and hair anchored.
         float faceArea=1.-smoothstep(.78,1.,length((uv-vec2(.51,.77))/vec2(.34,.20)));
         color=mix(cell(uv,0.),color,faceArea);
     }
-    if(jaw>.001 && frame<.5) {
-        vec2 d=uv-landmarks.xy;
-        float area=1.-smoothstep(.72,1.,length(d/vec2(.082,.075)));
-        if(masked>.5) {
-            // Kakashi speaks behind his mask; never paint a mouth over it.
-            color=cell(uv-vec2(0.,jaw*.008*area),frame);
-        } else if(area>0.) {
-            float opening=.12+.88*jaw;
-            vec2 mouthUV=landmarks.zw+vec2(d.x/(1.-mouthRound*.28+mouthWide*.24),d.y/opening);
-            vec4 lips=cell(mouthUV,6.);
-            // Outside the compressed mouth use the original cheek gradient.
-            vec4 skin=mix(cell(landmarks.xy+vec2(-.075,d.y),0.),
-                          cell(landmarks.xy+vec2(.075,d.y),0.),clamp(d.x/.15+.5,0.,1.));
-            float mouthArea=1.-smoothstep(.047,.055,abs(d.y/opening));
-            vec4 animated=mix(skin,lips,mouthArea);
-            color=mix(color,animated,area*smoothstep(0.,.10,jaw));
-        }
-    }
     float cheek=exp(-pow((uv.x-.28)/.065,2.)-pow((uv.y-.84)/.035,2.))
                +exp(-pow((uv.x-.74)/.065,2.)-pow((uv.y-.84)/.035,2.));
     color.rgb=mix(color.rgb,vec3(.98,.43,.51)*color.a,clamp(cheek*blush*.28,0.,.35));
+    if(speaking>.01 && masked<.5) {
+        vec2 m=uv-landmarks.xy;
+        // Feather a small rectangular skin repair over the baked neutral lip.
+        // No circular face patch and no black ellipse pasted on the portrait.
+        float repair=(1.-smoothstep(.070,.087,abs(m.x)))
+                    *(1.-smoothstep(.016,.030,abs(m.y)))*smoothstep(0.,.12,speaking);
+        vec4 skin=cell(vec2(uv.x,landmarks.y-.036),0.);
+        color=mix(color,skin,repair);
+        float w=.057+.014*clamp(mouthWide,0.,1.)-.005*clamp(mouthRound,0.,1.);
+        float x=clamp(m.x/w,-1.,1.);
+        float curve=max(0.,1.-x*x);
+        float top=-.004*curve;
+        float bottom=(.004+.028*speaking)*curve;
+        float aa=max(fwidth(m.y),.0015);
+        float mouth=(1.-smoothstep(w-aa,w+aa,abs(m.x)))
+                   *smoothstep(top-aa,top+aa,m.y)*(1.-smoothstep(bottom-aa,bottom+aa,m.y));
+        vec3 lip=mix(vec3(.38,.17,.15),vec3(.68,.29,.30),smoothstep(top,bottom,m.y));
+        float tongue=smoothstep(bottom*.42,bottom*.9,m.y)*curve;
+        lip=mix(lip,vec3(.93,.49,.51),tongue*.72);
+        color.rgb=mix(color.rgb,lip*color.a,mouth*smoothstep(0.,.13,speaking));
+    }
     fragColor=color*qt_Opacity;
 }

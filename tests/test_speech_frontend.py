@@ -48,6 +48,13 @@ def test_two_frame_onset_rejects_isolated_burst_without_silence_hangover(monkeyp
     assert gate.score == 0.0
 
 
+def test_wake_mode_rejects_weak_music_like_activity_but_accepts_sustained_speech(monkeypatch):
+    gate, _ = detector(monkeypatch, [.5, .6, .55, .9, .9, .9])
+    gate.wake_mode = True
+    block = np.ones(512, dtype=np.float32) * .02
+    assert [gate(block) for _ in range(6)] == [False, False, False, False, False, True]
+
+
 def test_shared_model_keeps_per_microphone_state(monkeypatch):
     first, session = detector(monkeypatch, [0.8] * 4)
     second = SpeechActivity()

@@ -4,7 +4,7 @@ import json,sys,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'.deps'),str(ROOT/'.builddeps')]
-target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/companion-036/DoAI/licenses'
+target=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist/companion-043/DoAI/licenses'
 target.mkdir(parents=True,exist_ok=True)
 rows=[]
 for distribution in metadata.distributions(path=[str(ROOT/'.deps')]):
@@ -56,3 +56,9 @@ if multilingual.exists():shutil.copytree(multilingual,target/'whisper-small',dir
 
 gowa=ROOT/'third_party/gowa'
 if gowa.exists():shutil.copytree(gowa,target/'gowa',dirs_exist_ok=True)
+
+jarvis=target/'openjarvis'
+jarvis.mkdir(exist_ok=True)
+for name in ('LICENSE','UPSTREAM.json'):
+    shutil.copyfile(ROOT/'doai/vendor/openjarvis'/name,jarvis/name)
+shutil.copyfile(ROOT/'docs/OPENJARVIS.md',jarvis/'INTEGRATION.md')

@@ -25,8 +25,8 @@ def screen_prompt(operation, language):
         'translate': ('Таңдалған бөліктегі мәтінді қазақшаға аудар. Оқылмайтын мәтінді ойдан қоспа.',
                       'Переведи текст в выделенной области на русский. Не додумывай неразборчивый текст.',
                       'Translate the selected text into English. Do not invent unreadable text.'),
-        'help': ('Таңдалған бөліктегі тапсырманы немесе қатені түсіндір және шешу қадамдарын ұсын. Өздігінен әрекет жасама.',
-                 'Объясни задачу или ошибку в выделенной области и предложи шаги решения. Ничего не выполняй автоматически.',
-                 'Explain the task or error in the selected area and suggest steps to resolve it. Do not execute actions automatically.'),
+        'help': ('Таңдалған аумақты талда. Сұрақ немесе тест болса, жауабын беріп, қысқаша түсіндір. Басқа мазмұн болса, мағынасын және қажет шешімін түсіндір. Өздігінен әрекет жасама.',
+                 'Проанализируй выделенную область. Если есть вопрос или тест, дай ответ и краткое объяснение. Для другого содержимого объясни смысл и предложи решение при необходимости. Ничего не выполняй автоматически.',
+                 'Analyze the selected area. Answer any visible question or quiz and briefly explain why. For other content, explain its meaning and suggest a solution if needed. Do not execute actions automatically.'),
     }
     return prompts.get(operation, prompts['explain'])[{'kk': 0, 'ru': 1, 'en': 2}.get(language, 2)]

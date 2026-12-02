@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import QtQuick.Window
 Item {
  id:root
  property string mood:"idle"
@@ -12,6 +13,10 @@ Item {
  property real glowStrength:.75
  property bool spectrum:false
  property bool animate:true
+ property bool musicListening:typeof win!=="undefined" && win.musicActive && ["idle","happy","sleepy"].indexOf(mood)>=0
+ property real musicPhase:0
+ NumberAnimation on musicPhase { id:musicMotion;from:0;to:Math.PI*2;duration:1800;loops:Animation.Infinite;running:root.live&&root.musicListening }
+ onMusicListeningChanged:if(!musicListening){musicMotion.stop();musicPhase=0}
  property real gazeX:0
  property real gazeY:0
  property real speechLevel:0
@@ -36,11 +41,11 @@ Item {
  property real power:0
  property bool blink:false
  property real jaw: speaking ? (speechMouth>=0?speechMouth:Math.min(1,Math.max(0,speechLevel)*2.2)) : mood==="surprised"?.48:0
- Behavior on jaw { enabled:root.live; NumberAnimation { id:jawEase; duration:root.live?45:0; easing.type:Easing.OutCubic } }
+ Behavior on jaw { enabled:root.live; NumberAnimation { id:jawEase; duration:root.live?95:0; easing.type:Easing.OutCubic } }
  property real lookX: Math.max(-1,Math.min(1,gazeX))
  property real lookY: Math.max(-1,Math.min(1,gazeY))
- Behavior on lookX { enabled:root.live; NumberAnimation { id:lookEaseX; duration:root.live?170:0; easing.type:Easing.OutCubic } }
- Behavior on lookY { enabled:root.live; NumberAnimation { id:lookEaseY; duration:root.live?170:0; easing.type:Easing.OutCubic } }
+ Behavior on lookX { enabled:root.live; NumberAnimation { id:lookEaseX; duration:root.live?240:0; easing.type:Easing.OutCubic } }
+ Behavior on lookY { enabled:root.live; NumberAnimation { id:lookEaseY; duration:root.live?240:0; easing.type:Easing.OutCubic } }
  property real eyelid:blink?1:0
  Behavior on eyelid { enabled:root.live; NumberAnimation { id:lidEase; duration:root.live?(root.blink?85:135):0; easing.type:Easing.InOutSine } }
  property real affection:delighted?1:0
@@ -50,15 +55,20 @@ Item {
  readonly property var face:facePoints[resolvedSkin]
  property bool transformed:false
  readonly property bool live:animate&&visible
- readonly property bool delighted:mood==="happy"||mood==="laughing"||mood==="shy"
+ readonly property bool delighted:mood==="happy"||mood==="laughing"||mood==="shy"||musicListening
  readonly property bool offended:mood==="offended"
  readonly property bool speaking:mood==="speaking"
  readonly property var profiles:({naruto:[1.2,8,2900,1350,"clone"],kakashi:[.35,3,4600,2400,"lightning"],sasuke:[.45,5,4000,2100,"lightning"],itachi:[.25,2,4900,2500,"crow"],mikasa:[.3,3,4200,2350,"wind"],sakura:[.85,6,3200,1650,"bloom"],gojo:[.95,9,3500,1850,"infinity"],levi:[.25,2,4700,2300,"wind"],yuji:[1.1,7,3000,1450,"curse"],nobara:[.9,8,3100,1600,"resonance"],l:[.35,15,5100,2450,"candy"],megumi:[.3,4,4400,2400,"shadow"],light:[.4,4,4300,2200,"paper"],eren:[1.0,8,3100,1500,"titan"]})
  readonly property string resolvedSkin:profiles[skin]?skin:"gojo"
  readonly property var profile:profiles[resolvedSkin]
  readonly property url atlas:"../ui/characters/chibi/"+resolvedSkin+".png"
+ // One atlas contains 4 x 2 frames. Size each frame for actual device pixels,
+ // with headroom for hair motion, rather than a 256 px frame for a 26 px pill.
+ readonly property int textureFrameSize: Math.min(512,Math.pow(2,Math.ceil(Math.log(Math.max(32,width*Screen.devicePixelRatio*1.25))/Math.LN2)))
  readonly property bool signature:mood==="special"||transformed
- readonly property int currentFrame:speaking?0:signature?7:delighted?1:offended?2:mood==="thinking"?3:mood==="sleepy"?4:0
+ // Frames 3/4 have a baked O-shaped mouth which becomes a black dot at pill size.
+ // Thinking uses the neutral lips; sleeping uses the closed-mouth sleep frame.
+ readonly property int currentFrame:speaking?0:signature?7:delighted?1:offended?2:mood==="sleepy"?5:0
  property int displayedFrame:0
  property int previousFrame:0
  property real blend:1
@@ -87,8 +97,9 @@ Item {
   property int frame:0
   property url sheet
   clip:true
-  Image { id:texture;visible:false;width:parent.width*4;height:parent.height*2;x:-(parent.frame%4)*parent.width;y:-Math.floor(parent.frame/4)*parent.height;source:parent.sheet;fillMode:Image.Stretch;sourceSize:Qt.size(root.width>140?2048:1024,root.width>140?1024:512);smooth:true;mipmap:true;asynchronous:false;cache:true }
+  Image { id:texture;visible:GraphicsInfo.api===GraphicsInfo.Software;width:parent.width*4;height:parent.height*2;x:-(parent.frame%4)*parent.width;y:-Math.floor(parent.frame/4)*parent.height;source:parent.sheet;fillMode:Image.Stretch;sourceSize:Qt.size(root.textureFrameSize*4,root.textureFrameSize*2);smooth:true;mipmap:true;asynchronous:false;cache:true }
   ShaderEffect {
+   visible:GraphicsInfo.api!==GraphicsInfo.Software
    anchors.fill:parent
    property var source:texture
    property real frame:parent.frame
@@ -107,8 +118,9 @@ Item {
   }
  }
  Item { id:portrait;anchors.centerIn:parent;width:parent.width*.90;height:parent.height*.90
+  transformOrigin:Item.Bottom
   transform:Translate { x:root.lookX*portrait.width*.025;y:root.lookY*portrait.height*.015-(root.live?root.breath*root.profile[0]*portrait.height*.012+root.manner*portrait.height*(root.resolvedSkin==="naruto"||root.resolvedSkin==="yuji"?.008:.002):0) }
-  rotation:root.live?(root.offended?root.bounce*root.profile[1]:(root.mood==="thinking"&&root.resolvedSkin==="l"?14:root.lookX*root.profile[1]*.25+root.affection*root.profile[1]*.45+root.manner*(root.resolvedSkin==="gojo"?2.4:root.resolvedSkin==="l"?1.8:.7))+root.bounce*root.profile[1]*.6):0
+  rotation:(root.live&&root.musicListening?Math.sin(root.musicPhase)*3.5:0)+ (root.live?(root.offended?root.bounce*root.profile[1]:(root.mood==="thinking"&&root.resolvedSkin==="l"?14:root.lookX*root.profile[1]*.25+root.affection*root.profile[1]*.45+root.manner*(root.resolvedSkin==="gojo"?2.4:root.resolvedSkin==="l"?1.8:.7))+root.bounce*root.profile[1]*.6):0)
   scale:root.live?1+root.breath*.009*root.profile[0]+root.bounce*.025*root.profile[0]+root.affection*.018:1
   HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.previousFrame;opacity:1-root.blend;visible:opacity>0 }
   HeadFrame { anchors.fill:parent;sheet:root.atlas;frame:root.displayedFrame;opacity:root.blend }

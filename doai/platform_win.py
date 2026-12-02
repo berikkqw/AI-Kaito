@@ -131,35 +131,74 @@ def volume_control(value=None,mute=None):
     finally:comtypes.CoUninitialize()
 
 
-def media_control(action='status',source='current'):
+_media_artwork_cache = (None, '', 0)
+
+def media_control(action='status',source='current',position=None,expected_title=None):
     import asyncio
     async def run():
+        global _media_artwork_cache
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager
         manager=await GlobalSystemMediaTransportControlsSessionManager.request_async()
-        session=next((s for s in manager.get_sessions() if 'spotify' in s.source_app_user_model_id.lower()),None) if source=='spotify' else manager.get_current_session()
+        sessions=list(manager.get_sessions())
+        if source=='spotify':session=next((s for s in sessions if 'spotify' in s.source_app_user_model_id.lower()),None)
+        elif source not in ('current','local',''):session=next((s for s in sessions if s.source_app_user_model_id==source),None)
+        else:session=next((s for s in sessions if int(s.get_playback_info().playback_status)==4),None) or manager.get_current_session()
         if session is None:return {'available':True,'session':False,'title':'','artist':'','playing':False,'position':0,'duration':0}
         actions={'play':'try_play_async','pause':'try_pause_async','toggle':'try_toggle_play_pause_async','next':'try_skip_next_async','previous':'try_skip_previous_async'}
-        if action in actions:
+        if action=='seek':
+            import math
+            value=float(position)
+            if not math.isfinite(value):raise ValueError('invalid_position')
+            props=await session.try_get_media_properties_async()
+            if expected_title is not None and props.title!=expected_title:raise ValueError('track_changed')
+            timeline=session.get_timeline_properties()
+            duration=(timeline.end_time-timeline.start_time).total_seconds()
+            if duration<=0 or not session.get_playback_info().controls.is_playback_position_enabled:raise OSError('seek_unavailable')
+            value=max(0,min(duration,value))+timeline.start_time.total_seconds()
+            if not await session.try_change_playback_position_async(round(value*10000000)):raise OSError('media_action_failed')
+        elif action in actions:
             if not await getattr(session,actions[action])():raise OSError('media_action_failed')
+            # Transport acknowledgement can precede the session's state event.
+            # Read after that event instead of publishing the pre-command state.
+            if action in ('play','pause'):
+                expected=4 if action=='play' else 5
+                for _ in range(6):
+                    if int(session.get_playback_info().playback_status)==expected:break
+                    await asyncio.sleep(.05)
         elif action!='status':raise ValueError('invalid_media_action')
         props=await session.try_get_media_properties_async()
         timeline=session.get_timeline_properties()
         state=session.get_playback_info()
-        result={'available':True,'session':True,'title':props.title,'artist':props.artist,'playing':int(state.playback_status)==4,
-                'position':timeline.position.total_seconds(),'duration':max(0,(timeline.end_time-timeline.start_time).total_seconds()),'artwork':''}
+        result={'available':True,'session':True,'source':session.source_app_user_model_id,'title':props.title,'artist':props.artist,'playing':int(state.playback_status)==4,
+                  'position':max(0,(timeline.position-timeline.start_time).total_seconds()),'duration':max(0,(timeline.end_time-timeline.start_time).total_seconds()),'artwork':'','sampledAt':time.time()*1000}
+        result['seekable']=bool(result['duration']>0 and getattr(getattr(state,'controls',None),'is_playback_position_enabled',False))
+        # Windows reports the position at last_updated_time, not at query time.
+        if result['playing'] and result['duration']>0:
+            from datetime import datetime, timezone
+            stamp=timeline.last_updated_time
+            if stamp.tzinfo is None:stamp=stamp.replace(tzinfo=timezone.utc)
+            elapsed=max(0,min(result['duration'],(datetime.now(timezone.utc)-stamp).total_seconds()))
+            result['position']=min(result['duration'],result['position']+elapsed*(state.playback_rate or 1))
+        cache_key=(result['source'],props.title,props.artist,getattr(props,'album_title',''),getattr(props,'track_number',0))
+        cached_key,cached_art,cached_at=_media_artwork_cache
+        if cached_art and cache_key==cached_key and time.monotonic()-cached_at<30:
+            result['artwork']=cached_art
+            return result
         if props.thumbnail:
             try:
                 from winrt.windows.storage.streams import DataReader
-                stream=await props.thumbnail.open_read_async()
-                if stream.size<=512000:
-                    reader=DataReader(stream);await reader.load_async(stream.size)
+                stream=await asyncio.wait_for(props.thumbnail.open_read_async(),timeout=.6)
+                if stream.size<=2000000:
+                    reader=DataReader(stream);await asyncio.wait_for(reader.load_async(stream.size),timeout=.6)
                     buffer=bytearray(stream.size);reader.read_bytes(buffer)
                     result['artwork']='data:'+stream.content_type+';base64,'+base64.b64encode(buffer).decode()
                     reader.close()
                 stream.close()
             except Exception:pass
+        _media_artwork_cache=(cache_key,result['artwork'],time.monotonic())
         return result
-    return asyncio.run(run())
+    async def bounded():return await asyncio.wait_for(run(),timeout=3)
+    return asyncio.run(bounded())
 
 
 def open_spotify():

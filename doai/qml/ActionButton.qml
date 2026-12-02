@@ -19,16 +19,19 @@ Button {
         scale:root.down?0.94:1
         Behavior on scale { NumberAnimation { duration:root.motion;easing.type:Easing.OutCubic } }
         Row { anchors.centerIn:parent;spacing:6
-            Icon { anchors.verticalCenter:parent.verticalCenter;width:["whatsapp","telegram","instagram"].indexOf(root.symbol)>=0?20:18;height:width;visible:root.symbol.length>0;name:root.symbol;color:root.foreground }
+            Item { anchors.verticalCenter:parent.verticalCenter;width:social||root.symbol==="music"?20:18;height:width;visible:root.symbol.length>0
+                readonly property bool social:["whatsapp","telegram","instagram"].indexOf(root.symbol)>=0
+                Image { anchors.fill:parent;visible:parent.social;source:parent.social?"../ui/icons/"+root.symbol+"-color.svg":"";sourceSize.width:64;sourceSize.height:64 }
+                Icon { anchors.fill:parent;visible:!parent.social;name:root.symbol;color:root.foreground }
+            }
             Text { id:label;visible:!root.iconOnly;width:Math.min(implicitWidth,Math.max(0,root.width-24-(root.symbol.length?22:0)));text:root.text;color:root.foreground;font.pixelSize:12;font.weight:Font.Medium;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight }
         }
     }
     background:Rectangle {
         color:root.primary?win.tint(root.accent,root.down?0.3:root.hovered?0.24:0.17):root.down||root.hovered?win.hoverFill:root.iconOnly?"transparent":win.raised
-        radius:Math.min(height/2,root.iconOnly?14:12);antialiasing:true
+        radius:Math.min(height/2,root.iconOnly?9:10);antialiasing:true
         border.width:root.activeFocus||root.primary||!root.iconOnly?1:0
         border.color:root.activeFocus?root.accent:root.primary?win.tint(root.accent,0.32):win.line
-        Rectangle { anchors.fill:parent;anchors.margins:1.5;radius:Math.max(0,parent.radius-1.5);visible:root.primary;color:"transparent";border.width:2.5;border.color:win.tint(root.accent,.1*(typeof win.lightStrength==="number"?win.lightStrength:.7));antialiasing:true }
         Behavior on color { ColorAnimation { duration:root.motion } }
         Behavior on border.color { ColorAnimation { duration:root.motion } }
     }
